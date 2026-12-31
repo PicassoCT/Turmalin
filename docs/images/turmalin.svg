@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="186" viewBox="0 0 1200 186" role="img" aria-labelledby="name">
+  <title id="name">Turmalin</title>
+  <!-- The callsign emblem and wordmark from the title screen, in Tide and Ember colours. -->
+  <defs>
+    <linearGradient id="stone" x2="0" y2="1">
+      <stop stop-color="#1b303a"/>
+      <stop offset=".54" stop-color="#101c26"/>
+      <stop offset="1" stop-color="#0b1019"/>
+    </linearGradient>
+    <linearGradient id="bone" x2=".15" y2="1">
+      <stop stop-color="#fff5df"/>
+      <stop offset=".58" stop-color="#fffdf5"/>
+      <stop offset="1" stop-color="#b6bfbe"/>
+    </linearGradient>
+    <linearGradient id="fire">
+      <stop stop-color="#4ee5ff"/><stop offset=".5" stop-color="#f8d7a4"/><stop offset="1" stop-color="#ff7046"/>
+    </linearGradient>
+    <pattern id="grid" width="100" height="58" patternUnits="userSpaceOnUse">
+      <path d="M0 0 100 58M100 0 0 58M0 0V58M50 0V29" stroke="#97ccdc" opacity=".055" fill="none"/>
+    </pattern>
+    <path id="wing" d="M0 54 68 93 0 132M0 38 96 93 0 148M0 22 124 93 0 164M0 6 152 93 0 180M20 0 180 93 20 186" stroke="currentColor" fill="none"/>
+  </defs>
+  <rect width="1200" height="186" rx="9" fill="url(#stone)"/>
+  <rect width="1200" height="186" rx="9" fill="url(#grid)"/>
+  <g opacity=".35">
+    <use href="#wing" color="#51d9ef"/>
+    <use href="#wing" transform="translate(1200) scale(-1 1)" color="#ff703b"/>
+  </g>
+  <path d="M37 18H496L508 25H692L704 18H1163M37 168H496L508 161H692L704 168H1163" fill="none" stroke="url(#fire)" opacity=".42"/>
+  <path d="m600 13 10 5-10 5-10-5zm0 150 10 5-10 5-10-5z" fill="#d2af80"/>
+  <g transform="translate(180 32) scale(2.65)">
+    <path fill="#f3e5cd" d="M1 12 23 0 45 12 39 16 23 8 7 16Z"/>
+    <path fill="#55e8ff" d="M2 17 20 27 20 45 12 40 12 31 2 25Z"/>
+    <path fill="#ff7349" d="M44 17 26 27 26 45 34 40 34 31 44 25Z"/>
+    <path fill="url(#fire)" d="M12 18 23 12 34 18 23 24Z"/>
+  </g>
+  <path transform="translate(340 42)" fill="url(#bone)" fill-rule="evenodd"
+    d="M0 1H78V22H52V101H26V22H0Z M87 1H113V80H140V1H166V88L153 101H100L87 88Z M179 1H245L258 14V54L247 65L264 101H235L220 68H205V101H179ZM205 22V47H232V22Z M273 1H302L321 51L340 1H369V101H345V47L329 85H313L297 47V101H273Z M401 1H437L464 101H437L433 82H404L400 101H374ZM409 62H428L419 22Z M472 1H498V80H542V101H472Z M552 1H578V101H552Z M592 1H618L654 59V1H679V101H653L617 44V101H592Z"/>
+</svg>

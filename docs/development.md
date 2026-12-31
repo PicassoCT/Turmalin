@@ -1,0 +1,175 @@
+# Turmalin development guide
+
+[Back to Turmalin](../README.md) · [Build and test](#build-and-test) · [Host a match](#host-a-match) · [Audio](#audio) · [Graphics](#graphics) · [Edit the chamber](#edit-the-chamber)
+
+## Workspace
+
+Use the repository root for the commands in this guide. The local development folder is called `TurmalinDev/`. Keep purchased models, working screenshots and generated exports outside Git. Selected public screenshots and the logo live in `docs/images/`. References to those folders describe local files.
+
+| Folder | Contents |
+| --- | --- |
+| [Turmalin/](../Turmalin/) | Game runtime. The browser loads `dist/`. The multiplayer host uses `server.js` and `package.json`. |
+| [models/](../models/) | The Cradle Max scene, spline source and Bridgehead installer |
+| [design/](../design/) | Editable models, textures, concept art, audio and asset tools |
+| `boughtModels/` | Purchased packs and their local derivatives |
+| `screenshots/` | Captures from play sessions |
+| [tools/](../tools/) and [tests/](../tests/) | Build scripts and automated checks |
+| `exports/` | Standalone builds, review viewers, packages, video, audio and images |
+
+### Where to make a change
+
+| Area | Entry points |
+| --- | --- |
+| Input, menus, tutorial, HUD and replay | [game.js](../Turmalin/dist/game.js) |
+| Movement, damage, bot routes, placement and scoring | [sim.js](../Turmalin/dist/sim.js), shared by the client and host |
+| First-person weapons, effects and architecture | [render.js](../Turmalin/dist/render.js), [ruins.js](../Turmalin/dist/ruins.js) and [cradle.js](../Turmalin/dist/cradle.js) |
+| Room geometry and hatches | [Chamber sources and export steps](../design/cross/README.md) |
+| Input validation, snapshots and room lifecycle | [net.js](../Turmalin/dist/net.js) and [server.js](../Turmalin/server.js) |
+| Offline HTML packaging | [bundle.js](../tools/bundle.js) |
+
+With the host running, refresh the browser after editing a client script. Restart the host after changing shared simulation or server code. Rebuild any standalone files separately.
+
+## Build and test
+
+Run these commands from the repository root with Node.js 20 or later and npm.
+
+```sh
+npm --prefix Turmalin install
+npm --prefix Turmalin test
+node tools/bundle.js --public
+```
+
+The test suite covers movement, combat, bot decisions, building, transport, the Cradle and tutorial cues. It loads the default chamber. The public bundle writes `exports/builds/Turmalin-public.html` and needs no installed packages. Keep new exports in the matching subfolder of `exports/`.
+
+Use `node tools/bundle.js` for the personal build at `exports/builds/Turmalin.html`. Keep that file local when it includes purchased art.
+
+The personal standalone build and direct localhost sessions load the optional boughtModels/work/local-art.js for the purchased spear and Atlach. The game uses 17,943, 4,793 or 1,199 triangles for Atlach according to distance and quality. The optional Blender script tools/bake-patina.py writes local-art-next.js with per-vertex occlusion for review. The source archive, public build and LAN clients use the procedural Lance and a skeletal spider. Keep the Max authoring tools and purchased files outside the directory served by the host.
+
+## Host a match
+
+Run these commands with Node.js 20 or later and npm. The host needs only the Turmalin folder and its installed dependencies.
+
+```sh
+cd Turmalin
+npm install
+npm start
+```
+
+Open [http://localhost:8080](http://localhost:8080) on the host. On other machines use the host's LAN address and the same port. Choose Multiplayer, enter the same 3–8 character room code, and join. First arrival sets capacity from 10 to 50. Bots fill vacant slots. When a match ends, leave to free the room or use a new code. The optional `PORT` environment variable changes the listen port.
+
+Open the game through the host’s HTTP address to fill in **Match server** automatically. If you open a local HTML file, its default is `ws://localhost:8080/match`. Replace `localhost` with the host address on other machines.
+
+For a separate frontend, set `GAME_ORIGIN` to its exact origin, including the scheme and any non-default port. An HTTPS page needs a secure WebSocket URL such as `wss://game.example.org/match`. Forward the WebSocket upgrade to the Node process. The server binds to all IPv4 interfaces. Use a trusted network or restrict access at the proxy. Room codes identify sessions and provide no authentication.
+
+Set `TURMALIN_PUBLIC=1` before starting the server when hosting behind a proxy or sharing the server. This disables optional local artwork on every request. A static host serves the game files and bot matches. Network rooms require a separate running match server.
+
+Use the same build for the host and all clients. The host validates inputs, advances at 60 ticks per second and sends quantized player states and events at 20 Hz. Clients predict movement, replay unacknowledged input, and interpolate remote actors. A short position history supports hit checks. The simulated 50-client tests cover tick execution, packets and WebSocket framing in memory. They do not measure WAN latency, packet loss, browser frame rates or real host capacity.
+
+### Check a room with two browsers
+
+1. Start the server and open its address in two browser profiles. Pick a different callsign in each.
+2. Create a 5v5 room in the first profile and enter the same code in the second. Hold **Tab** to check for two human names and eight AI slots.
+3. Switch class on the base deck, move and fire in one window. Check the other window for the same action. Close the second window and check that a bot takes the empty slot.
+
+If the menu loads but joining fails, check **Match server** first. A remote player using `localhost` will try to join their own machine. If the browser reports a room asset mismatch, refresh both clients from the same host and rebuild any standalone copy.
+
+## Audio
+
+Falling stones push air through their vents. The low rumble and metallic scrape follow the moving formation, growing as it accelerates and passes nearby. A bass impact and three returning echoes mark contact. The controller hears the drop in the center of the stereo field. The Sound effects setting controls both phases.
+
+Gunfire layers a shot with a bolt and return stroke. A nearby bullet pans to the side where its trajectory passes you. Surface hits can trigger a ricochet. The recordings from Freesound are bundled for offline use. See [Sound.txt](../Turmalin/dist/Sound.txt) for source links, licenses and editing credits.
+
+### Tutorial voice
+
+The Cradle guides all eleven lessons. Press B to hear a step again or N to skip. The wall kick cue starts on contact. The drop prompt plays only if you are still placing your first stone after the controls are explained. Movement and input stay live during narration. Pausing or finishing a step fades the line.
+
+The [13 original guide takes](../design/audio/snippets/tutorial/) are 48 kHz mono WAV files. To refresh the offline guide bank, install SoX and run `node design/audio/tutorial/pack.cjs`. Run `node tests/guide-test.js` to check the cue order with a simulated audio clock.
+
+### Arena commentator
+
+[The Herald](../design/audio/herald/README.md) announces changes of team at DropIn, Fast Fall and the collapse of one or more layers. Each event has a distinctive sequence of machine tones and alien syllables. Switch it off independently in Settings under Arena commentator. The tutorial keeps the channel clear for the Cradle.
+
+### The Cradle
+
+The [listening room](../design/pods/index.html) lets you hear all eight takes and switch between four paintings. The [Max model](../models/Turmalin-Cradle01.max), [editing notes](../models/Cradle/README.md) and [sound notes](../design/pods/README.md) share the same design.
+
+## Graphics
+
+### Title artwork
+
+[The Abyss](../design/title/Abyss.png) looks straight down the shaft past two falling duelists. The late spectators still have front-row seats. [Compare the paintings](../design/title/index.html) side by side or drag the divider across them. Select First battle study to see the earlier camera angle.
+
+Run `node design/title/bundle.cjs` to create `exports/viewers/Turmalin-Title-Comparison.html`. This offline edition also includes the current menu overlay so you can check the same controls against all three paintings.
+
+### Gallery captures
+
+The [README logo](images/turmalin.svg) uses the title screen lettering and team colours. The README and field manual show staged gameplay from the public 0.5.17 build. Use a public build for repository screenshots so they show the assets players get from a fresh clone.
+
+After making the personal build, run `node tools/gallery-review.cjs` from the project root with Playwright available to Node and Chrome installed at `/usr/bin/google-chrome` (or set `CHROME` to its executable) to capture the eight views and write `exports/viewers/Turmalin-0.5.18-Gallery.html`.
+
+The moving gallery shares a seamless bone material across the skeletal guests and all three Atlach meshes. Pores, shrinkage cracks, mineral stains and traces of gilding follow the rack as it rises. PBR controls the variable surface roughness and metallic flecks. Normal Maps controls the relief independently.
+
+## Carved galleries and lava
+
+The local effects preview is `exports/video/Turmalin-Standards-and-Fire.mp4`. The fixed wall banners and shorter moving banners show the two teams. Braziers and rocket exhaust use a noise field for the flame volume. Glowing fragments streak along their flight paths. The final shot follows a lava death.
+
+The shared simulation defines the pillar positions for movement, hits, paths and rendering. The network asset version was advanced for the changed collision layout. Use the same build on clients and server.
+
+Distance controls mesh and shader detail even when adaptive detail is off. At a 78° field of view and full scale the lava grid drops from 25,088 to 1,800 triangles above 40 m and to two above 100 m. Fine cracks, small currents and stone normals fade sooner. The controller view uses the flat mesh and the overview shader. The main channels still move. Magnification increases the detail range. The stone piers and ornaments share coarse meshes at distance, with different switch distances on approach and retreat to avoid flicker. Hits and collision are independent of graphics detail.
+
+The game ships with the packed flow field and both stone textures. To rebuild those assets after changing the artwork, run `node design/bake-caldera.cjs` with `@napi-rs/canvas` installed. Then rebuild the standalone game as usual. The flow field is sampled as linear data. The stone texture uses sRGB with tangent-space normals.
+
+Open design/visual-review/lava/index.html to compare the painting with the Chrome capture, watch a five-second clip, or switch between builds from the same camera. The earlier art review remains available. Run `python3 design/bundle-lava.py` to update the offline viewer.
+
+## Graphics and performance
+
+Open Settings from the main menu and choose Benchmark to run 49 simulated opponents plus the camera player with 3,144 of 3,200 cells filled. After warm-up, the 15-second sweep reports average, 99th percentile, slowest frame, frames at or below 30 FPS and actual render size. It tests local gameplay and rendering. Network transport has its own test. Performance varies with hardware and scene.
+
+See [Graphics and performance](field-manual.md#graphics-and-performance) for detail levels and player settings.
+
+## Armor and weapons
+
+Open design/lineup/index.html for the armory. See design/lineup/README.md for the static Max spline studies and animated GLB models. Open design/lineup/cube/index.html to compare the original violet concept and white reference with staged game renders. Use Before / after to compare the previous and current textures at the same gallery exit. The weapon and HUD were hidden for the chamber comparisons.
+
+Run `python3 design/bundle-armory.py` to refresh the offline armory in `exports/viewers/Turmalin-Armory.html`.
+
+The three fighter bodies, ten weapons, sentry, Skyspear and airborne bonuses use the fitted surface maps in Turmalin/dist/relic*.jpg. The color map, normal map and packed roughness and metalness map share a 2048 × 2048 layout. The green channel of the packed map controls roughness and the blue channel controls metalness. The three body studies in design/lineup/models have these maps embedded. The private Lance retains its purchased artwork.
+
+Run `node design/bake-finishes.cjs` with `@napi-rs/canvas` installed to rebuild the maps from design/finishes/metals.png. Run `node design/export-models.cjs` to update the three GLBs. Run `node tools/bundle.js` to rebuild the standalone game.
+
+## Weapon effects
+
+Open design/visual-review/arsenal/index.html for the archived 0.5.7 and 0.5.6 comparison of thirteen weapons and traps. The new materials, full Fang turn and thinner Railgun wake appear in the 0.5.8 armory. Each pairs a painting with staged game clips and stereo sound. Switch between 0.5.7 and 0.5.6 above the clip. Study 12 includes a separate demonstration of all four ways the tether breaks. The Railgun penetration test is the opening view. Use the arrow keys to browse. Choose Still to restore the contact frame. The current Fang adds a directional guard and harmless bullet ricochets to the blade clashes shown in the archive.
+
+The full-resolution concept sheets, prompts, clips and isolated Skyspear demonstration are in the same folder. Run `python3 design/bundle-effects.py` to rebuild the offline viewer.
+
+## Earlier visual review
+
+Open design/visual-review/index.html to compare seven art references with staged offscreen game renders. It shows the empty opening, first stone, gallery, greatsword, Spiral firing from the hip and through the sights, the Railgun charge and beam, and the DropIn HUD.
+
+The shaft and the default chamber use tangent-space normal maps. The stone maps are included in Turmalin/dist. To rebake after changing the 1024 × 1024 source tiles, run `node design/bake-normals.js` with ImageMagick installed, then `node tools/bundle.js`. The chamber uses a separate 1536 × 1536 material atlas shared by its recessed lights, sliding hatches and floor plates. See design/cross/README.md for the bake process and Turmalin-Vault.glb. Custom GLB chambers use their own materials.
+
+## Edit the chamber
+
+Use a numbered copy of Turmalin-Cube02.max and keep the named parts, pivots, scale and parent hierarchy. Leave it open with Bridgehead connected for export. See design/cross/README.md for the model files, preview and build steps.
+
+## Legacy static room importer
+
+Importing a static room replaces the chamber and disables its machinery and panel logic. The chamber tests require the default asset.
+
+Open design/Room-template.glb in a 3D editor. It includes a simple blockout and transparent collision proxies. The default chamber draws its panels from Turmalin/dist/vault.jpg and Turmalin/dist/vault-normal.jpg. The template gives you its dimensions for building your own mesh.
+
+* The glTF origin is floor center, metres, Y up. Fit visible geometry between X and Z ±4 m and Y 0 to 7.62 m. In Blender, use Z up and export with the standard glTF Y-up conversion.
+* The legacy importer supplies the 8 m square floor and roof on an 8 m storey. Keep the central 2.4 m of both axes free from floor to ceiling. This makes four aligned openings. Keep the area below the hatch clear.
+* Give solid obstacles separate box proxies named COL_ followed by a unique name. Their world-aligned bounding boxes drive collision and ray tests. Include them in the export. They are removed from the rendered scene. Delete unused proxies. Keep the visible artwork clear of the walkable paths too.
+* Use a static binary GLB with embedded resources, ordinary materials, no mesh compression, no rigs and no animated nodes. Keep material count low for instancing.
+* Keep a copy of your source. The importer replaces Turmalin/dist/room.js. Rebuild, restart the host and refresh clients together. Each import gets a version tag to prevent joining with different collision files.
+
+```sh
+node design/import.js path/to/my-room.glb
+node tools/bundle.js
+```
+
+To restore the moving chamber use `node design/import.js --reset` and rebuild. Run `node design/template.js` to recreate the unmodified GLB template.
+
+Third-party notices are in Turmalin/dist/Three.txt, Turmalin/dist/Font.txt and Turmalin/dist/Sound.txt. The Three.js GLTFLoader and triangle conversion helper are bundled as classic scripts. The server dependency is ws.
