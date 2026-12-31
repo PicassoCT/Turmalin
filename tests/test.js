@@ -1348,3 +1348,87 @@ console.log('Heavy rockets, variable charge blasts, release, hit interruption, i
  w.trigger(bot,u);assert(r.spent&&bot.stats.intercepts===1);
 }
 console.log('Outward blast throw, airborne direction, cover, edge immunity and bot interception passed')
+// A full charge buys one timed wall run, with no second jump charge to spend.
+{
+ function course(){
+ const w=empty(),p=w.players[0];
+ w.room(-.5,1.5,1,0,0,3);
+ for(let j=.5;j>=-3.5;j--)w.room(.5,j,2,1,0,1);
+ place(p,-1.85,13,16);
+ return {w,p}
+ }
+ const go={yaw:.22,pitch:.081,run:true};
+ function start(w,p,run=true){
+ tick(w,90,{0:{...go,wind:true}});
+ w.step({0:{...go,run,launch:true}});
+ tick(w,29,{0:{...go,run}});
+ }
+ {
+ const {w,p}=course();
+ start(w,p);
+ assert(p.wall>85&&p.wallFace===-1&&p.safeFall&&!p.dash&&p.compact);
+ assert.equal(p.stats.wallRuns,1);
+ const clone=empty(),state=Net.unpack(Net.pack(w,true).buffer);
+ clone.syncRooms(state.cells);const q=Object.assign(clone.players[0],state.players[0]);
+ assert.equal(p.wall,q.wall);assert.equal(p.wallFace,q.wallFace);
+ // Cross panel seams, turn away to fire, then kick clear with a tap.
+ for(let i=0;i<38;i++){
+ let u={...go,yaw:-.6,fire:i===7,wind:i>=33&&i<37,launch:i===37};
+ clone.predict(q,u);w.step({0:u});
+ assert.equal(p.wall,q.wall);assert.equal(p.wallFace,q.wallFace);
+ assert(Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<.03);
+ if(i<37)assert(p.wall&&p.vz<-15&&p.y>16.7)
+ }
+ assert(!p.wall&&p.wallFace===0&&p.vx<-9&&p.vy>7&&p.safeFall&&p.mag===29);
+ assert.equal(p.stats.wallKicks,1);assert.equal(p.stats.jumps,1);
+ assert.equal(q.stats.wallKicks,0);assert(w.events.some(e=>e[0]==='wallKick'));
+ assert.equal(p.jet,67);
+ w.add(box(-9,8,-22,14,1,24));
+ tick(w,95);
+ assert(p.ground&&!p.compact&&!p.safeFall&&p.hp===100)
+ }
+ {
+ const {w,p}=course();start(w,p,false);assert(p.dash&&!p.wall);
+ w.step({0:go});assert(p.wall);
+ w.step({0:{...go,run:false}});assert(!p.wall&&!p.dash);
+ tick(w,25,{0:go});assert(!p.wall&&p.vy<-7);
+ w.spawn(p);assert(!p.wallFace&&!p.wall)
+ }
+ {
+ const {w,p}=course();start(w,p);assert(p.wall);
+ w.rebuild([]);w.step({0:go});assert(!p.wall&&!p.dash)
+ }
+ {
+ const {w,p}=course();start(w,p);assert(p.wall);
+ w.detonate({type:5,heavy:true,x:p.x,y:p.y+1,z:p.z-9.65,owner:0,team:0});
+ assert(p.hp>0&&p.hp<100&&!p.wall);
+ }
+ {
+ const {w,p}=course();start(w,p);
+ let left=p.wall;tick(w,left-1,{0:go});assert.equal(p.wall,1);
+ w.step({0:go});assert(!p.wall&&!p.ground&&p.safeFall);
+ tick(w,6,{0:go});assert(!p.wall&&p.vy<-4)
+ }
+ // Test the four shaft walls, including travel in either axis, and
+ // refuse ordinary jumps, head-on dashes, force fields and floor edges.
+ for(let face of [-1,1,-2,2]){
+ let w=empty(),p=w.players[0],n=Math.sign(face),side=Math.abs(face)===1;
+ place(p,side?-n*44.58:22,side?0:-n*44.6,3.8);
+ const u={run:true,pitch:0,yaw:side?0:Math.PI/2};
+ Object.assign(p,{ground:false,compact:1,safeFall:1,flight:84,vx:side?0:14,vz:side?-14:0});
+ w.step({0:u});assert(!p.wall);
+ p.dash=48;w.step({0:u});assert.equal(p.wallFace,face);
+ p.jet=0;w.step({0:{...u,launch:true}});
+ assert(!p.wall&&p.vy>8&&n*(side?p.vx:p.vz)>9)
+ }
+ {
+ const {w,p}=course();place(p,-1,6,17);
+ Object.assign(p,{ground:false,charge:90});
+ w.step({0:{...go,yaw:Math.PI/2,launch:true}});
+ tick(w,15,{0:{...go,yaw:Math.PI/2}});
+ assert(!p.wall&&p.dash&&p.x<0);
+ place(p,0,45.43,2);assert(!w.wallSupport(p,-2));
+ place(p,39.84,0,7.5);assert(!w.wallSupport(p,-1))
+ }
+ console.log('Huntjump wall runs, four walls, fire, kick, cover loss, blast, safe landing and prediction passed')
+}

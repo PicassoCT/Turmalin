@@ -21,6 +21,13 @@ function rocketPower(ticks){
 }
 const gunType=p=>p.spiral?3:p.role===3?4:p.role===1&&p.launcher===7?7:p.role===0&&p.launcher?p.launcher:p.role;
 const huntTicks=480,chargeTicks=90,maxRange=23.6,tapTicks=10;
+// Convert the powered part of a Huntjump into a single timed run.
+// Signed faces are outward normals (+/-1 for X, +/-2 for Z).
+const wallLimit=p=>Math.round(p.flight*96/84);
+function leaveWall(p){p.wall=p.wallFace=0}
+function wallSide(p){
+ return -Math.sign(p.wallFace)*(Math.abs(p.wallFace)===1?Math.cos(p.yaw):Math.sin(p.yaw))
+}
 function spiralStats(ticks){
  const rpm=240*Math.pow(3.75,clamp(ticks/90,0,1));
  return {rpm,damage:Math.round(10+12*(rpm-240)/660),interval:60/rpm}
@@ -54,6 +61,7 @@ function applyPush(p,v,force,throwSpeed=0){
  const grounded=p.ground;
  impulse(p,v,force);
  if(!throwSpeed||p.dead)return;
+ leaveWall(p);
  const along=p.vx*v.x+p.vy*v.y+p.vz*v.z;
  const delta=Math.min(throwSpeed,Math.max(0,22-along));
  p.vx+=v.x*delta;p.vz+=v.z*delta;
@@ -84,7 +92,7 @@ function launchPlan(p){
 const dropIn={i:-4.5,j:-.5},dropOut={i:4.5,j:.5};
 const reserved=(i,j)=>i===dropIn.i&&j===dropIn.j;
 function box(x,y,z,w,h,d,k='deck',team=-1){return {x,y,z,w,h,d,k,team}}
-function actor(i,bot=true){return {id:i,stats:{assists:0,streak:0,best:0,damage:0,taken:0,healed:0,shots:0,hits:0,heads:0,hooks:0,sentries:0,sentryHits:0,rockets:0,grenades:0,intercepts:0,fang:0,mines:0,spears:0,jumps:0,caps:0,control:0,stones:0,cubes:0,crushes:0,layers:0,cost:0,paid:0},name:names[i],team:i%2,bot,form:i%3,role:Math.floor(i/2)%4,kills:0,deaths:0,spearCount:0}}
+function actor(i,bot=true){return {id:i,stats:{assists:0,streak:0,best:0,damage:0,taken:0,healed:0,shots:0,hits:0,heads:0,hooks:0,sentries:0,sentryHits:0,rockets:0,grenades:0,intercepts:0,fang:0,mines:0,spears:0,jumps:0,wallRuns:0,wallKicks:0,caps:0,control:0,stones:0,cubes:0,crushes:0,layers:0,cost:0,paid:0},name:names[i],team:i%2,bot,form:i%3,role:Math.floor(i/2)%4,kills:0,deaths:0,spearCount:0}}
 function overlap(p,b,r=.36){return !b.off&&Math.abs(b.x-p.x)<b.w/2+r&&Math.abs(b.z-p.z)<b.d/2+r}
 function ray(o,v,b,limit,hit,stone,pose){
  if(b.off)return limit;
@@ -626,7 +634,7 @@ class World{
  p.nextRole=-1;
  p.releaseReel=false;
  let side=sign(p.team),slot=Math.floor(p.id/2);
- Object.assign(p,{x:((slot+2)%5-2)*3,y:this.lifts[p.team].y,z:side*(50+Math.floor(slot/5)*1.05),yaw:p.team?Math.PI:0,pitch:-.035,kx:0,kz:0,vx:0,vy:0,vz:0,hp:100,mag:30,res:60,launcher:0,compact:0,guide:null,hop:null,spiral:false,spin:0,rail:0,heavy:0,cd:0,load:0,dead:0,blade:false,draw:0,cut:0,strike:0,recovery:0,sxCut:0,syCut:0,ground:true,lift:p.team,jet:huntTicks,charge:0,dash:0,braked:0,safeFall:0,crouch:false,slide:0,shield:2.5,hurt:0,boost:0,air:0,blocked:0,leaping:false,plan:null,ascent:null,watch:null,railMark:null,tubeReady:0,post:0,perch:null,takeoff:null,routeLift:null,patrol:slot%2?(p.team?2:3):p.team,direction:(slot%2?-1:1)*side,brain:null,node:null,seen:0,delay:0,goal:null,skillCD:0,scan:0,guard:0,ride:null,step:0,lock:0,still:0,sx:0,sz:0})
+ Object.assign(p,{x:((slot+2)%5-2)*3,y:this.lifts[p.team].y,z:side*(50+Math.floor(slot/5)*1.05),yaw:p.team?Math.PI:0,pitch:-.035,kx:0,kz:0,vx:0,vy:0,vz:0,hp:100,mag:30,res:60,launcher:0,compact:0,guide:null,hop:null,spiral:false,spin:0,rail:0,heavy:0,cd:0,load:0,dead:0,blade:false,draw:0,cut:0,strike:0,recovery:0,sxCut:0,syCut:0,ground:true,lift:p.team,jet:huntTicks,charge:0,dash:0,wall:0,wallFace:0,braked:0,safeFall:0,crouch:false,slide:0,shield:2.5,hurt:0,boost:0,air:0,blocked:0,leaping:false,plan:null,ascent:null,watch:null,railMark:null,tubeReady:0,post:0,perch:null,takeoff:null,routeLift:null,patrol:slot%2?(p.team?2:3):p.team,direction:(slot%2?-1:1)*side,brain:null,node:null,seen:0,delay:0,goal:null,skillCD:0,scan:0,guard:0,ride:null,step:0,lock:0,still:0,sx:0,sz:0})
  }
  event(k,...a){this.events.push([k,...a])}
  rain(n=3){
@@ -725,7 +733,7 @@ class World{
  enter(p){
  if(p.dead||this.defending(p))return false;
  if(this.control>=0)this.exit(true);
- this.reignDrops=0;p.stats.caps++;p.charge=p.spin=p.rail=p.heavy=0;this.control=p.id;this.end=this.t+25;if(!this.cursor)this.next();this.event('in',p.id);return true
+ leaveWall(p);this.reignDrops=0;p.stats.caps++;p.charge=p.spin=p.rail=p.heavy=0;this.control=p.id;this.end=this.t+25;if(!this.cursor)this.next();this.event('in',p.id);return true
  }
  blockedSpawn(shape=this.piece%shapes.length){
  if(!this.highest||this.highest.level<layers)return false;
@@ -784,7 +792,7 @@ class World{
  exit(transfer=false){
  let p=this.players[this.control];if(!p)return;
  let exit=this.outlet,launch=exit.y<0;
- Object.assign(p,{...exit,lift:-1,kx:0,kz:0,vx:0,vy:launch?14:0,vz:0,shield:1.2,lock:1.5,ground:!launch,jet:p.jet,charge:0,dash:0,braked:0,safeFall:0,guide:null,hop:null,ride:null});
+ Object.assign(p,{...exit,lift:-1,kx:0,kz:0,vx:0,vy:launch?14:0,vz:0,shield:1.2,lock:1.5,ground:!launch,jet:p.jet,charge:0,dash:0,wall:0,wallFace:0,braked:0,safeFall:0,guide:null,hop:null,ride:null});
  if(launch){p.vx=6;p.yaw=Math.PI/2;p.pitch=.24}
  this.event('out',p.id);this.control=-1;
  if(this.cursor&&!transfer){
@@ -1233,6 +1241,40 @@ class World{
  }
  return band.subsets[key]=subset
  }
+ // Check actual support at the feet. Ignore floor lips, doors, the force
+ // field and rotating hulls. A vanished layer or open hatch ends contact.
+ wallSupport(p,face){
+ if(p.y<lavaY||p.y>=shaftTop+2*H)return false;
+ const alongX=Math.abs(face)===2,n=Math.sign(face);
+ const normal=alongX?p.z:p.x,along=alongX?p.x:p.z;
+ const near=distance=>Math.abs(distance)<.026;
+ if(!alongX&&near(normal+n*44.58)&&Math.abs(along)<=44.6)return true;
+ if(alongX&&near(normal+n*44.6)&&Math.abs(along)>9.15)return true;
+ const y=p.y+.42;
+ for(let b of this.around(p)){
+ if(b.off||y<b.y-b.h||y>b.y)continue;
+ if(b.k!=='wall'&&b.k!=='buttress'&&b.k!=='bastion'&&b.k!=='altar'&&b.k!=='seal')continue;
+ const width=alongX?b.w:b.d;
+ if(Math.abs(along-(alongX?b.x:b.z))>width*.5+.003)continue;
+ const depth=alongX?b.d:b.w;
+ if(b.k==='seal'&&(b.h<1||depth>1))continue;
+ if(near(normal-(alongX?b.z:b.x)-n*(depth*.5+.16)))return true
+ }
+ return false
+ }
+ catchWall(p){
+ if(!p.dash||!p.compact||p.guide||Math.abs(p.vy)>9)return;
+ // Require real speed along the face. Head-on collisions still slide.
+ for(const face of [-1,1,-2,2]){
+ const alongX=Math.abs(face)===2,n=Math.sign(face);
+ const tangent=alongX?p.vx-p.kx:p.vz-p.kz;
+ if(Math.abs(tangent)<6.5||n*(alongX?p.vz:p.vx)>.45||!this.wallSupport(p,face))continue;
+ p.wallFace=face;p.wall=wallLimit(p);p.dash=0;p.skim=0;
+ if(alongX)p.vz=p.kz=0;else p.vx=p.kx=0;
+ p.vy=clamp(p.vy,.95,2.4);
+ return
+ }
+ }
  move(p,u,predict=false){
  let start=(this.cursor||this.drops.length)&&{x:p.x,y:p.y,z:p.z};
  this.ride(p,u);
@@ -1254,7 +1296,25 @@ class World{
  let speed=(p.crouch?3.3:u.ads?4.1:u.run?9.8:6.7)*(p.boost?1.26:1),a=1-Math.exp(-dt*(p.slide?1.25:p.ground?17:5));
  let ix=(x*c+z*s)/len,iz=(x*s-z*c)/len;
  if(p.blade)speed*=p.strike?.56:p.draw?.66:.84;
- if(p.ground){p.vx+=(ix*speed-p.vx)*a;p.vz+=(iz*speed-p.vz)*a}
+ if(p.wall){
+ const alongX=Math.abs(p.wallFace)===2,n=Math.sign(p.wallFace);
+ const tap=u.jump||u.launch&&p.charge<=tapTicks;
+ if(p.ground||p.dead||p.crouch||!this.wallSupport(p,p.wallFace))leaveWall(p);
+ else if(tap){
+ // A short Space release kicks clear even on an empty jet.
+ if(alongX)p.vz=n*10;else p.vx=n*10;
+ p.vy=8.6;leaveWall(p);
+ if(!predict){p.stats.wallKicks++;this.event('wallKick',p.id)}
+ }else if(!u.run||--p.wall<=0)leaveWall(p)
+ }
+ if(p.wall){
+ // Keep the incoming tangent while allowing independent look and fire.
+ // Braking can end the run. Recoil and other forces still go through the sweep.
+ const alongX=Math.abs(p.wallFace)===2,key=alongX?'vx':'vz';
+ const input=alongX?ix:iz;
+ const decel=input*p[key]<-2?19:1.55;
+ p[key]-=Math.sign(p[key])*decel*dt
+ }else if(p.ground){p.vx+=(ix*speed-p.vx)*a;p.vz+=(iz*speed-p.vz)*a}
  else{
  // Preserve aerial momentum. Limit steering by acceleration, independent of frame rate.
  let dx=ix*speed-p.vx,dz=iz*speed-p.vz;
@@ -1283,7 +1343,7 @@ class World{
  if(u.launch&&p.charge>tapTicks){
  let plan=launchPlan(p);
  if(plan.power>0){
- p.compact=1;p.guide=this.guideJump(p,plan);p.vx=plan.vx;p.vy=plan.vy;p.vz=plan.vz;p.dash=p.flight=plan.ticks;p.skim=plan.clearance;
+ leaveWall(p);p.compact=1;p.guide=this.guideJump(p,plan);p.vx=plan.vx;p.vy=plan.vy;p.vz=plan.vz;p.dash=p.flight=plan.ticks;p.skim=plan.clearance;
  p.jet=Math.max(0,p.jet-Math.round(plan.power*huntTicks));p.safeFall=1;
  p.ground=false;p.lift=-1;p.ride=null;p.slide=0;
  if(!predict){p.stats.jumps++;this.event('launch',p.id,plan.power)}
@@ -1330,7 +1390,8 @@ class World{
  }
  // A fast lift is solid under passengers, with no side walls across the landings.
  let prev=p.y;
- if(!p.dash)p.vy-=24*dt;
+ if(p.wall)p.vy-=2.2*dt;
+ else if(!p.dash)p.vy-=24*dt;
  else if(p.skim&&p.flight){
  let i=p.flight-p.dash;p.y+=p.skim*(skim((i+1)/p.flight)-skim(i/p.flight))
  }
@@ -1348,7 +1409,13 @@ class World{
  if(!predict&&!p.safeFall&&impact>22&&!(p.ground&&Math.abs(p.z)>=45&&Math.abs(p.x)<9.5&&(p.y===rimY||p.lift>this.flagLift))){
  this.hurt(p,p,Math.ceil((impact-22)*6),false,null,false,null,true);this.event('impact',p.id)
  }
- p.compact=0;p.guide=null;p.dash=p.safeFall=p.braked=0
+ leaveWall(p);p.compact=0;p.guide=null;p.dash=p.safeFall=p.braked=0
+ }else if(p.wall){
+ const tangent=Math.abs(p.wallFace)===2?p.vx:p.vz;
+ if(Math.abs(tangent)<5||!this.wallSupport(p,p.wallFace))leaveWall(p)
+ }else if(p.dash&&u.run&&!p.crouch&&!p.dead){
+ this.catchWall(p);
+ if(p.wall&&!predict)p.stats.wallRuns++
  }
  p.step+=Math.hypot(p.vx,p.vz)*dt;
  p.air=p.ground?0:p.air+dt
@@ -1373,7 +1440,7 @@ class World{
  if(!q.hp){
  q.stats.streak=0;
  for(let [key,t] of Object.entries(q.wounds||{}))if(+key!==p.id&&this.t-t<=8)this.players[key].stats.assists++;
- q.wounds=null;q.deaths++;q.dead=3.2;q.rail=q.heavy=0;this.disarm(q.id);
+ q.wounds=null;q.deaths++;q.dead=3.2;leaveWall(q);q.rail=q.heavy=0;this.disarm(q.id);
  // Remove every incoming and outgoing line immediately, even for lethal
  // hook impacts or kills after this tick's cable update. No respawn links.
  if(this.hooks.length)this.hooks=this.hooks.filter(h=>{
@@ -2479,7 +2546,7 @@ class World{
  }
 }
 World.token=0;
-return {warhead,rocketPower,maxDrops,fangTicks,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
+return {wallLimit,wallSide,warhead,rocketPower,maxDrops,fangTicks,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
 })();
 if(typeof module!=='undefined')module.exports=Sim;
 

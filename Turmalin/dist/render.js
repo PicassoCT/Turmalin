@@ -2809,7 +2809,7 @@ const ash=new T.Points(embers,new T.ShaderMaterial({
  }`
 }));
 ash.frustumCulled=false;scene.add(ash);
-let effects=[],kick=0,hit=0,hitRoll=0,hitPitch=0,ads=0,zoom=0,fall=0,lastVy=0,model='',sway=0;
+let effects=[],kick=0,hit=0,hitRoll=0,hitPitch=0,ads=0,zoom=0,fall=0,lastVy=0,model='',sway=0,bank=0;
 const aura=new T.MeshBasicMaterial({transparent:true,opacity:.26,blending:T.AdditiveBlending,depthWrite:false,fog:false});
 const railLamp=light(scene,glowColors[4],0,0,0,0,11);
 let beams=[];
@@ -3352,7 +3352,7 @@ function wake(p,dt){
  if(!path)wakes.set(q.id,path=[]);
  for(let node of path)node.life-=dt;
  while(path.length&&path[0].life<=0)path.shift();
- if(q.dash>0&&!q.dead&&q.id!==world.control&&q.id!==p.id){
+ if((q.dash>0||q.wall)&&!q.dead&&q.id!==world.control&&q.id!==p.id){
  const prev=path[path.length-1];
  if(!prev||Math.hypot(q.x-prev.x,q.y-prev.y,q.z-prev.z)>.12){
  const tip=side=>[q.x+.19*side*Math.cos(q.yaw)-.22*Math.sin(q.yaw),q.y+1.23+side*.074,q.z+.19*side*Math.sin(q.yaw)+.22*Math.cos(q.yaw)];
@@ -3720,6 +3720,8 @@ function frame(p,dt,u){
  }effects=effects.filter(f=>f.life>0);
  let speed=Math.min(1,Math.hypot(p.vx,p.vz)/8.5),bob=p.step*1.45;
  let motion=settings.motion?1:0;
+ // Roll around the viewing axis so the reticle stays on the firing ray.
+ bank+=((p.wall&&!god&&!p.dead?Sim.wallSide(p):0)-bank)*(1-Math.exp(-dt*12));
  zoom+=(speed-zoom)*(1-Math.exp(-7*dt));
  ads+=((u.ads?1:0)-ads)*(1-Math.exp(-19*dt));
  kick*=Math.exp(-20*dt);hit*=Math.exp(-9*dt);impactLight.intensity*=Math.exp(-24*dt);
@@ -3736,8 +3738,8 @@ function frame(p,dt,u){
  stepOffset*=Math.exp(-dt*20);
  camera.position.set(p.x,p.y+(p.dead?.38:1.58-sway)+motion*(Math.sin(bob*2)*.027*zoom-fall-stepOffset),p.z);
  let effort=p.blade&&p.strike?Math.sin(2*Math.PI*p.strike/Sim.bladeDuration(p.cut)):0;
- camera.rotation.set(viewPitch+motion*(kick*.009+.019*effort+hitPitch*hit),-viewYaw,p.dead?-.39:motion*(hit*hitRoll-.024*u.x*zoom+.004*Math.sin(bob)*zoom+effort*p.sxCut*.029),'YXZ');
- camera.fov=settings.fov-ads*(Sim.gunType(p)===4&&!p.blade?settings.fov*.65:24)+motion*zoom*4
+ camera.rotation.set(viewPitch+motion*(kick*.009+.019*effort+hitPitch*hit),-viewYaw,p.dead?-.39:motion*(bank*.127*(1-.72*ads)+hit*hitRoll-.024*u.x*zoom+.004*Math.sin(bob)*zoom+effort*p.sxCut*.029),'YXZ');
+ camera.fov=settings.fov-ads*(Sim.gunType(p)===4&&!p.blade?settings.fov*.65:24)+motion*(zoom*4+Math.abs(bank)*2)
  }
  if(!p.dead)lastDeath=null;
  else if(p.dead<=1.15&&lastDeath)fatalView(p.dead,dt);

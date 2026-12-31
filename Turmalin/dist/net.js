@@ -1,7 +1,7 @@
 'use strict';
 const Net=(()=>{
 const game=typeof module==='undefined'?Sim:require('./sim.js');
-const fields={x:100,y:100,z:100,vx:100,vy:100,vz:100,kx:100,kz:100,yaw:4000,pitch:4000,hp:10,dead:100,shield:100,mag:1,spiral:1,spin:1,rail:1,heavy:1,res:1,cd:10000,load:1000,slide:100,crouch:1,ground:1,jet:1,charge:1,dash:1,flight:1,skim:10000,safeFall:1,braked:1,lift:1,kills:1,deaths:1,spearCount:1,skillCD:100,guard:100,scan:100,boost:100,hurt:100,step:10,role:1,nextRole:1,form:1,blade:1,compact:1,launcher:1,draw:1,strike:1,cut:1,sxCut:1000,syCut:1000,recovery:1,releaseReel:1,strikeYaw:4000,strikePitch:4000};
+const fields={x:100,y:100,z:100,vx:100,vy:100,vz:100,kx:100,kz:100,yaw:4000,pitch:4000,hp:10,dead:100,shield:100,mag:1,spiral:1,spin:1,rail:1,heavy:1,res:1,cd:10000,load:1000,slide:100,crouch:1,ground:1,jet:1,charge:1,dash:1,wall:1,wallFace:1,flight:1,skim:10000,safeFall:1,braked:1,lift:1,kills:1,deaths:1,spearCount:1,skillCD:100,guard:100,scan:100,boost:100,hurt:100,step:10,role:1,nextRole:1,form:1,blade:1,compact:1,launcher:1,draw:1,strike:1,cut:1,sxCut:1000,syCut:1000,recovery:1,releaseReel:1,strikeYaw:4000,strikePitch:4000};
 const keys=Object.keys(fields),encode=new TextEncoder(),decode=new TextDecoder();
 function pack(w,full){
  let arr=new Int16Array(2+w.players.length*keys.length);
@@ -84,7 +84,7 @@ class Host{
  w.events.length=0;this.finished=w.over
  }}
 }
-return {Host,pack,unpack,setup,safeName,version:'17/'+game.Room.version}
+return {Host,pack,unpack,setup,safeName,version:'18/'+game.Room.version}
 })();
 if(typeof module!=='undefined')module.exports=Net;
 

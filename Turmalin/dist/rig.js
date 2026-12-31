@@ -6,11 +6,19 @@ function CombatRig(T,Sim){
  const V=T.Vector3,step=1/90,clamp=Sim.clamp;
  function pose(p,t){
  const cs=Math.cos(p.yaw),sn=Math.sin(p.yaw),squid=p.form===2,low=p.crouch;
- const joints=[],speed=Math.min(1,Math.hypot(p.vx,p.vz)/5),phase=p.step*1.48;
+ const joints=[],speed=Math.min(1,Math.hypot(p.vx,p.vz)/5),phase=p.step*(p.wall?Math.PI/3.2:1.48);
  const dip=low?.63:p.dash?.22:0,breath=.012*Math.sin(3*t+p.id)+.018*Math.cos(phase*2)*speed;
  const lean=low?.19:speed*.078,hover=squid?.043*Math.sin(t*3+p.id):0;
  const place=(x,y,z)=>new V(p.x+cs*x+sn*z,p.y+y,p.z+sn*x-cs*z);
- const body=(x,y,z)=>place(x,y-dip+breath+hover,z+lean*(y-.88));
+ // Brace the feet on the wall, lean the shoulders toward open space.
+ // The normal stays in world space even when the runner looks sideways.
+ const nx=Math.abs(p.wallFace)===1?Math.sign(p.wallFace):0;
+ const nz=Math.abs(p.wallFace)===2?Math.sign(p.wallFace):0;
+ const body=(x,y,z)=>{
+ let v=place(x,y-dip+breath+hover,z+lean*(y-.88));
+ if(p.wall){v.x+=nx*y*.207;v.z+=nz*y*.207}
+ return v
+ };
  joints.push(body(0,.886,0),body(0,1.435,0),body(0,1.645,.015));
  for(let k=0;k<2;k++){
  const s=2*k-1,g=Math.sin(phase)*s*speed,up=Math.max(0,Math.cos(phase)*s)*speed;
@@ -27,6 +35,11 @@ function CombatRig(T,Sim){
  joints[k+9]=body(s*.12,.873,0);
  let airborne=p.dash||!p.ground,split=airborne?(k?.25:-.23):g*.29;
  let ankle=place(s*(low?.237:.178),.095+(airborne?(k?.21:.069):up*.132),split-(low?.16:.024));
+ if(p.wall){
+ const across=-.084+.25*up,reach=g*.33;
+ ankle.set(p.x+nx*across+Math.sign(p.vx)*reach*Math.abs(nz),
+ p.y+.24+.14*up+s*.095,p.z+nz*across+Math.sign(p.vz)*reach*Math.abs(nx))
+ }
  let hip=joints[k+9],knee=ankle.clone().lerp(hip,.5);
  let bend=Math.sqrt(Math.max(.004,.409**2-.25*ankle.distanceToSquared(hip)));
  knee.x+=sn*bend+cs*s*(low?.131:.015);knee.z-=cs*bend-sn*s*(low?.131:.015);

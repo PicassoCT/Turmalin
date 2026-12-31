@@ -157,7 +157,7 @@ function stopHunt(decay=.012){
 function huntHum(p){
  if(!ac||!samples.huntTurbine||!opts.sound||paused||ending||w.control===id||p.dead){stopHunt();return}
  const charging=p.charge>Sim.tapTicks&&p.jet>0,flying=p.dash>0;
- if(!charging&&!flying){stopHunt(huntMotor&&huntMotor.flying?.052:.018);return}
+ if(!charging&&!flying&&!p.wall){stopHunt(huntMotor&&huntMotor.flying?.052:.018);return}
  const t=ac.currentTime,power=charging?Sim.launchPlan(p).power:0;
  if(charging){
  const progress=(p.charge-Sim.tapTicks)/(Sim.chargeTicks-Sim.tapTicks);
@@ -176,6 +176,16 @@ function huntHum(p){
  }else if(huntRise){fadeHunt(huntRise,.016);huntRise=null}
  if(!huntMotor)huntMotor=huntSource(samples.huntTurbine,true);
  const motor=huntMotor;
+ // Keep the turbine spinning low under alternating footfalls.
+ if(p.wall){
+ const foot=Math.floor(p.step/3.2);
+ if(foot!==motor.foot){
+ const pan=Sim.wallSide(p)*.71;
+ sample('bolt',.15,foot%2?.62:.54,pan,0,1800);
+ sample('skip',.079,.66,pan,.009,3300);
+ fx(92,.11,.11);motor.foot=foot
+ }
+ }else motor.foot=null;
  if(flying){
  const remaining=clamp(p.dash/p.flight,0,1),thrust=Math.min(1,remaining*5);
  const strength=clamp(p.flight/84,0,1);
@@ -193,8 +203,8 @@ function huntHum(p){
  motor.level.gain.setTargetAtTime(.17+(huntRoar?.32:.37)*thrust,t,.024)
  }else{
  if(huntRoar){fadeHunt(huntRoar,.016);huntRoar=null}
- motor.src.playbackRate.setTargetAtTime(.46+.39*power,t,.042);
- motor.level.gain.setTargetAtTime(.074+.11*power,t,.05)
+ motor.src.playbackRate.setTargetAtTime((p.wall?.73:.46)+.39*power,t,.042);
+ motor.level.gain.setTargetAtTime((p.wall?.15:.074)+.11*power,t,.05)
  }
  motor.flying=flying
 }
@@ -409,6 +419,7 @@ function manual(exit){
  click();modal('Field manual',`<p>First to the score limit wins. The higher score takes the match after ten minutes. The abyss is watching. Keep moving under open sky. F8 downloads a screenshot. Esc releases your mouse without an overlay. Press Esc again or click to return. P opens the menu. Press L to switch class on your base deck or choose a class for your next respawn.</p>
  <dl><dt>W A S D</dt><dd>Move</dd><dt>Mouse / LMB</dt><dd>Look / fire</dd><dt>RMB / R</dt><dd>Aim or use secondary fire / reload</dd><dt>Shift / C</dt><dd>Sprint / crouch or slide</dd><dt>Space</dt><dd>Tap to jump / hold to charge</dd><dt>F / T</dt><dd>Class ability / lay mine</dd><dt>Tab / P</dt><dd>Scores / menu</dd></dl>
  <p>Tap Space for a normal jump. Hold to charge Huntjump, then release to launch where you aim. Full charge takes 1.5 seconds. Full range is 23.6 m. The line under health shows energy. Shorter launches use less. Energy refills in eight seconds or instantly on a kill. Steer with WASD in the air. Huntjump protects your next landing. Even at zero charge, tap Space just before touching down to brake and avoid all fall damage.</p>
+ <p>Wall run • Huntjump at a shallow angle along a shaft wall or a settled cube. Hold Shift as you make contact. Keep aiming and firing while you run. Tap Space to kick away, even with no energy. Release Shift to drop. A full jump gives up to 1.6 seconds on the wall. Gaps, corners and landing end the run.</p>
  <p>V toggles the Fang or the Trapper’s Lance. Both thrust, sweep and parry. Use 1 for your class gun, 2 for the blade and 3 for Spiral. Hold fire with Spiral to ramp from 240 to 900 rounds per minute. Body hits rise from 10 to 22 damage. Release to reset. All guns draw from your ammunition pool. Tap primary fire with the Fang for a forward stab. Hold for 0.4 seconds until the meter fills and release for one complete 360° swing. You can turn while charging. With the Trapper’s Lance, hold still for a thrust or drag to sweep. The swing pulls you forward. Leave space near ledges. A blade can intercept another active blade.</p>
  <p>Gunfire pushes you back and hits push enemies along the shot. Crouch or aim down sights to brace. Spiral kicks harder as it spins up. Watch your footing near open hatches.</p>
  <p>Choose Sniper in Class for the Railgun. Hold fire for ${Sim.railSeconds} seconds. It fires automatically through cover and every enemy in line. Release early to cancel. Right click for magnification. Press F for a two-second Echo scan out to 80 m. Particle trails draw attention from 16 m around the muzzle. Keep moving to avoid the spear.</p>
@@ -485,6 +496,10 @@ function playEvent(e){
  fx(b?142:330,g,.33);sample(b?'bolt':'return',g*2,.72);
  if(mine)say(b?'HATCH SEALED':'HATCH OPEN',1.2)
  }else if(k==='obstructed'&&mine)say('PASSAGE OCCUPIED',1.2);
+ else if(k==='wallKick'){
+ sample('return',.42*vol,.71);sample('bolt',.31*vol,.62);
+ if(mine){fx(0,.27,.25,1400);fx(150,.14,.18)}
+ }
  else if(k==='brake'&&mine){fx(0,.19,.15,600);fx(150,.12,.17)}
  else if(k==='impact'&&mine){damage=.64;fx(0,.56,.27,380);fx(73,.29,.26)}
  else if(k==='cut'){fx(0,.23*vol,.47,720);fx(89,.18*vol,.36)}
@@ -574,6 +589,7 @@ const lessons=[
  ['Fang','Press 2. Tap left click to stab.'],
  ['Sweep','Hold left click until the meter fills. Release for one 360° swing.'],
  ['Huntjump','Aim up at the open hatch. Hold Space until full, then release.'],
+ ['Wall run','Hold Shift and Space. Release Space at full charge. Tap it on the wall.'],
  ['DropIn','Walk forward and jump onto the orange flag. E also takes it.'],
  ['Build','WASD moves. Q/E turn. R/Z tip. Space drops. First contact stops the whole stone.'],
  ['Scoring','A stone costs 10. A full 10 × 10 layer pays 2,000. Press X to return.'],
@@ -596,40 +612,49 @@ function stage(n){
  w.room(.5,.5,0,0,0,3);Object.assign(p,{x:4,y:.375,z:6.25,lift:-1});pitch=1.2
  }
  if(n===6){
+ // A shallow, pre-aimed run over lava with a wide green catch platform.
+ for(let j of [1.5,2.5])w.room(-.5,j,1,0,0,3);
+ for(let j of [.5,-.5,-1.5,-2.5,-3.5])w.room(.5,j,2,1,0,1);
+ for(let j of [-1.5,-2.5,-3.5])for(let i of [-1.5,-.5])w.room(i,j,1,0,0,4);
+ Object.assign(p,{x:-1.85,y:16,z:13,lift:-1});yaw=.22;pitch=.055
+ }
+ if(n===7){
  const x=Math.min(-41.4,w.entry.x-5.8);
  Object.assign(p,{x,y:0,z:w.entry.z,lift:-1});yaw=Math.PI/2
  }
- if(n>6){
+ if(n>7){
  w.piece=0;w.enter(p);
- if(n>=8){w.room(1.5,2.5,0,0,0,1);w.room(2.5,2.5,0,0,0,1);w.room(1.5,3.5,0,0,0,1)}
- if(n===9)w.exit()
+ if(n>=9){w.room(1.5,2.5,0,0,0,1);w.room(2.5,2.5,0,0,0,1);w.room(1.5,3.5,0,0,0,1)}
+ if(n===10)w.exit()
  }
  p.yaw=yaw;p.pitch=pitch;w.events=[]
 }
 function teach(){
  let [p,q]=w.players,n=lesson.step;
  w.time=600;w.over=false;p.still=q.still=0;
- if(n===7||n===8)w.end=w.t+25;
- if(n===9){p.shield=10;return}
+ if(n===8||n===9)w.end=w.t+25;
+ if(n===10){p.shield=10;return}
  if(lesson.done){
  if(w.t>=lesson.done){
- if(n===6||n===7){lesson={step:n+1,time:w.t,done:0};noticeEnd=0}
+ if(n===7||n===8){lesson={step:n+1,time:w.t,done:0};noticeEnd=0}
  else stage(n+1)
  }
  return
  }
- if(p.dead||n===5&&p.y<0||n===7&&w.control!==id){stage(n);return}
- let ok=[Math.hypot(p.x,p.z-51)>2,p.vy>3,q.hp<100,p.strike&&p.cut===1,p.strike&&p.cut===2,p.y>8.38,w.control===id,w.cells.length>0,w.control!==id][n];
- if(ok){lesson.done=w.t+.58;fx(550,.1,.15)}
+ if(p.dead||n===5&&p.y<0||n===8&&w.control!==id||n===6&&(p.y<13||p.ground&&p.z<8)){stage(n);return}
+ let ok=[Math.hypot(p.x,p.z-51)>2,p.vy>3,q.hp<100,p.strike&&p.cut===1,p.strike&&p.cut===2,p.y>8.38,w.events.some(e=>e[0]==='wallKick'),w.control===id,w.cells.length>0,w.control!==id][n];
+ if(ok){lesson.done=w.t+(n===6?1.12:.58);fx(550,.1,.15)}
 }
 function teachHud(){
- const [name,instruction]=lessons[lesson.step],X=innerWidth,y=innerHeight*.155;
+ const [name,tip]=lessons[lesson.step],X=innerWidth,y=innerHeight*.155;
+ const instruction=lesson.step!==6?tip:lesson.done?'Kick complete. You can also release Shift to drop.':w.players[id].wall?'Tap Space to kick to the green roof.':tip;
  const width=Math.min(610,X-36);
  rect((X-width)/2,y-26,width,85,'#071219f2');
  const color=lesson.done?'#56ffcd':orange;
  rect((X-width)/2,y-26,3,85,color);
- text((lesson.step+1)+' / 10    '+(lesson.done?'COMPLETE':name),X/2,y-6,17,color);
- text(instruction,X/2,y+18,Math.min(16,(X-60)/instruction.length*1.86),white);
+ text((lesson.step+1)+' / '+lessons.length+'    '+(lesson.done?'COMPLETE':name),X/2,y-6,17,color);
+ g.font='16px ops';
+ text(instruction,X/2,y+18,16*Math.min(1,(width-32)/g.measureText(instruction.toUpperCase()).width),white);
  text('B   RESTART STEP      N   SKIP      P   MENU',X/2,y+42,13,'#abc0c8')
 }
 let acc=0,roomName='',startTime=0;
@@ -662,7 +687,9 @@ function receive(ack,s){
  for(let u of pending.slice(-12))w.predict(prev,u);
  // Blend only small corrections. Death, flags and large errors snap.
  if(!prev.ride&&Math.hypot(prev.x-px,prev.y-py,prev.z-pz)<.7){
- prev.x+=.6*(px-prev.x);prev.z+=.6*(pz-prev.z);if(!prev.ground)prev.y+=.45*(py-prev.y)
+ if(Math.abs(prev.wallFace)!==1)prev.x+=.6*(px-prev.x);
+ if(Math.abs(prev.wallFace)!==2)prev.z+=.6*(pz-prev.z);
+ if(!prev.ground)prev.y+=.45*(py-prev.y)
  }}
  if(!lastSnap)for(let q of s.players)if(q.id!==id)Object.assign(w.players[q.id],q);
  frames.push({time,s});if(frames.length>6)frames.shift();lastSnap=time;
@@ -760,13 +787,13 @@ function pause(){
 function report(){
  const columns={
  Combat:['Kills','Deaths','Assists','Best streak','Damage','Taken','Aim','Head hits','Healing'],
- Arsenal:['Shots','Hits','Rockets','Grenades','Intercepts','Melee hits','Mines','Spears','Huntjumps','Hooks','Sentries','Sentry hits'],
+ Arsenal:['Shots','Hits','Rockets','Grenades','Intercepts','Melee hits','Mines','Spears','Huntjumps','Wall runs','Kicks','Hooks','Sentries','Sentry hits'],
  Shaft:['Captures','Control','Stones','Cubes','Crushes','Layers','Costs','Payout','Net']
  };
  const row=(p,tab)=>{
  const s=p.stats;
  if(tab==='Combat')return [p.kills,p.deaths,s.assists,s.best,s.damage,s.taken,s.shots?Math.round(s.hits/s.shots*100)+'%':'–',s.heads,s.healed];
- if(tab==='Arsenal')return [s.shots,s.hits,s.rockets,s.grenades,s.intercepts,s.fang,s.mines,s.spears,s.jumps,s.hooks,s.sentries,s.sentryHits];
+ if(tab==='Arsenal')return [s.shots,s.hits,s.rockets,s.grenades,s.intercepts,s.fang,s.mines,s.spears,s.jumps,s.wallRuns,s.wallKicks,s.hooks,s.sentries,s.sentryHits];
  return [s.caps,Math.round(s.control/60)+'s',s.stones,s.cubes,s.crushes,s.layers,-s.cost,s.paid,p.kills-s.cost+s.paid]
  };
  let out='<div class="summary">';
@@ -861,7 +888,7 @@ window.addEventListener('keydown',e=>{
  if(paused||panel.open)return;
  if(lesson&&!e.repeat){
  if(k==='KeyB'){stage(lesson.step);return}
- if(k==='KeyN'||k==='Enter'&&lesson.step===9){if(lesson.step===9)menu();else stage(lesson.step+1);return}
+ if(k==='KeyN'||k==='Enter'&&lesson.step===lessons.length-1){if(lesson.step===lessons.length-1)menu();else stage(lesson.step+1);return}
  }
  if(k==='Space'&&!e.repeat&&opts.sound)audio();
  if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k))e.preventDefault();
@@ -1095,9 +1122,15 @@ function combatHud(p,X,Y,now){
  rect(left,top,span,5,'#ffffff3f');rect(left,top,span*plan.power,5,col);
  for(let i=1;i<4;i++)rect(left+span*i/4-1,top-2,1,9,white);
  if(span>202)text(plan.power>=1?'RELEASE':(p.charge/60).toFixed(2)+' S',X/2,top-17,13,white)
- }else if(p.safeFall)text('Safe landing',L,base-55,15,c,'left');
- else if(!ready)text('Huntjump   '+Math.ceil((Sim.huntTicks-p.jet)/60)+'s',L,base-55,15,c,'left');
- else text('Hold Space   /   Huntjump',L,base-55,14,c,'left');
+ }
+ if(p.wall){
+ const y=base-(p.nextRole>=0?81:55);
+ text('Wall run',L,y,15,c,'left');
+ text('Space  /  Kick',L+width,y,14,white,'right');
+ segments(L,y+12,p.wall/Sim.wallLimit(p),c,1,2)
+ }else if(!winding&&p.safeFall)text('Safe landing',L,base-55,15,c,'left');
+ else if(!winding&&!ready)text('Huntjump   '+Math.ceil((Sim.huntTicks-p.jet)/60)+'s',L,base-55,15,c,'left');
+ else if(!winding)text('Hold Space   /   Huntjump',L,base-55,14,c,'left');
  if(p.blade){
  text(bladeName(p).toUpperCase(),R,base-20,29,white,'right');segments(R-width,base,1-p.recovery/(p.cut===2?63:51),orange,1,3)
  }else{
