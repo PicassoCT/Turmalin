@@ -2874,7 +2874,30 @@ function collector(q,mine=false){
  q.z+v.z*2.08+side*Math.sin(q.yaw)-drop*Math.sin(q.pitch)*Math.cos(q.yaw)]
 }
 function drawRails(p,dt){
- let closest=Infinity,budget=2100;railLamp.intensity=0;
+ let closest=Infinity,budget=2100;railLamp.intensity=0;railLamp.color.setHex(glowColors[4]);
+ for(const q of world.players)if(q.heavy>0&&!q.dead&&q.id!==world.control){
+ const f=q.heavy/Sim.warhead.ticks,mine=q.id===p.id,b=collector(q,mine),d=dist3(p,q);
+ if(d>85)continue;
+ const heat=.78+.22*Math.sin(q.heavy*(.09+.017*f));
+ const size=(mine?.11:.32)*(1+1.6*f);
+ glint(b,0xff4616,size*(4+heat));
+ if(d<closest){
+ railLamp.position.set(...b);railLamp.color.setHex(0xff5115);
+ railLamp.intensity=heat*(3+28*f);closest=d
+ }
+ // Embers wind in around the barrel. Keep the centre clear for aiming.
+ const v=Sim.aim(q.yaw,q.pitch),count=mine?34:d<29?25:10;
+ for(let j=0;j<count;j++){
+ let t=(q.heavy*.008+j*.618)%1;
+ const spin=u=>{
+ const a=6.28*(j*.137+u*(.65+f)+q.heavy*.002);
+ const r=(.04+.56*(1-u))*(mine?.74:1.55);
+ const x=Math.cos(a)*r,y=Math.sin(a)*r,z=(1-u)*.74;
+ return [b[0]+x*Math.cos(q.yaw)+v.x*z,b[1]+y+v.y*z,b[2]+x*Math.sin(q.yaw)+v.z*z]
+ };
+ fleck(spin(t),spin(t+.029),.009+.01*f,j%3?hot:ivory,.74*f+.18)
+ }
+ }
  for(let q of world.players)if(q.rail&&!q.dead&&q.id!==world.control){
  let f=q.rail/Sim.railTicks,mine=q.id===p.id,b=collector(q,mine),d=Math.hypot(q.x-p.x,q.y-p.y,q.z-p.z);
  let r=(mine?.09:.18)+f*(mine?.13:.49),col=glowColors[4];
@@ -2901,7 +2924,7 @@ function drawRails(p,dt){
  rod(a,b,.07*hot,0xffffff,flat);
  rod(a,b,.18*hot,glowColors[4],aura);
  rod(a,b,.37*hot*hot,0x82ff18,plume);
- if(hot>.6){railLamp.position.set(...a);railLamp.intensity=112*hot}
+ if(hot>.6){railLamp.color.setHex(glowColors[4]);railLamp.position.set(...a);railLamp.intensity=112*hot}
  }
  for(let i=0;i<4;i++)stash.push({geo:ionSheet,material:ions,color:new T.Color(age/ionTime,i,0),m:basis});
  beam.age+=dt
@@ -3116,22 +3139,45 @@ function burningBody(d,range){
  fleck([x-.009,y-.028,z],[x,y,z],.013,0xff9a28,2.1*fuel*(1-u))
  }
 }
-function fireball(at,size){
+// The pressure front is a world-space shell at the actual blast radius.
+// A brighter, smaller core boils up behind it and cools to smoke.
+const pressure=new T.ShaderMaterial({
+ transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+ vertexShader:`varying vec3 tint; varying vec3 n; varying vec3 eye;
+ void main(){
+ vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
+ n=normalMatrix*mat3(instanceMatrix)*normal;eye=-p.xyz;tint=instanceColor;
+ gl_Position=projectionMatrix*p;
+ }`,
+ fragmentShader:`varying vec3 tint; varying vec3 n; varying vec3 eye;
+ void main(){
+ float a=abs(dot(normalize(n),normalize(eye)));
+ float shell=exp(-a*a*56.)+.25*exp(-a*3.5);
+ gl_FragColor=vec4(tint*shell,1.);
+ }`
+});
+function fireball(at,size,power=0){
  let mesh=clouds.find(o=>!o.visible);
  if(!mesh){
  if(clouds.length>=8)mesh=clouds.shift();
  else{
  mesh=new T.Mesh(billboard,new T.ShaderMaterial({
- depthWrite:false,transparent:true,side:T.DoubleSide,uniforms:{age:{value:0},salt:{value:0}},
+ depthWrite:false,transparent:true,side:T.DoubleSide,uniforms:{age:{value:0},salt:{value:0},power:{value:0}},
  vertexShader:`varying vec2 v;
  void main(){v=uv*2.-1.;vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);p.xy+=position.xy*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*p;}`,
- fragmentShader:`varying vec2 v;uniform float age,salt;
+ fragmentShader:`varying vec2 v;uniform float age,salt,power;
  float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
  float n(vec2 p){vec2 q=floor(p),u=fract(p);u*=u*(3.-2.*u);return mix(mix(hash(q),hash(q+vec2(1,0)),u.x),mix(hash(q+vec2(0,1)),hash(q+1.),u.x),u.y);}
  float f(vec2 p){return n(p)*.49+n(p*2.15)*.27+n(p*4.74)*.15+n(p*10.4)*.09;}
  void main(){
- vec2 uv=v-vec2(0.,.28*age);float d=length(uv);
+ vec2 uv=v-vec2(0.,(.28+.14*power)*age);float d=length(uv);
+ if(d>1.08)discard;
  vec2 p=uv*(6.-3.*age)+vec2(salt,-age*2.);
+ if(power>0.){
+ // Curl the hot gas into rolling lobes around a rising column.
+ float turn=power*(f(uv*4.+salt+age*1.7)-.5)*1.58;
+ p=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*uv*(4.9-2.6*age)+vec2(salt,-age*3.7);
+ }
  float m=f(p+f(p*2.)*1.35);
  float turbulence=(m-.5)*.49+(f(p*3.1)-.5)*.23;
  float radius=.12+.48*(1.-exp(-age*10.));
@@ -3139,7 +3185,17 @@ function fireball(at,size){
  float fire=clamp(2.6*edge+1.4*turbulence+.44-age*1.44,0.,1.);
  vec3 c=mix(vec3(.095,.064,.065),vec3(.98,.244,.034),smoothstep(.0,.37,fire));
  c=mix(c,vec3(1.,.945,.61),smoothstep(.3,1.,fire));
+ if(power>0.){
+ float soot=f(p*2.85+m*3.+vec2(0.,age*2.1));
+ float heat=fire+(soot-.58)*1.27+.24*(1.-age)-.16*age;
+ vec3 coal=mix(vec3(.048,.038,.045),vec3(.29,.215,.18),soot);
+ vec3 ember=mix(coal,vec3(.81,.057,.006),smoothstep(.015,.38,heat));
+ ember=mix(ember,vec3(1.,.51,.032),smoothstep(.31,.77,heat));
+ ember=mix(ember,vec3(1.,.965,.74),smoothstep(.72,1.12,heat));
+ c=mix(c,ember,power);
+ }
  float opacity=smoothstep(-.075,.07,edge)*(1.-smoothstep(.4,1.,age));
+ opacity*=1.-smoothstep(.88,1.,length(v));
  float shock=(1.-smoothstep(.0,.019,abs(length(v)-age*2.48+.04*turbulence)))*.32;
  float glow=.32*exp(-d*3.7)*(1.-age);
  gl_FragColor=vec4(c+shock+glow*vec3(1.,.53,.1),max(opacity,glow+shock));
@@ -3149,14 +3205,15 @@ function fireball(at,size){
  clouds.push(mesh)
  }
  mesh.visible=true;mesh.position.set(...at);mesh.scale.setScalar(size*2.18);
- mesh.material.uniforms.age.value=0;mesh.material.uniforms.salt.value=rand()*50
+ mesh.material.uniforms.age.value=0;mesh.material.uniforms.salt.value=rand()*50;
+ mesh.material.uniforms.power.value=power;mesh.userData.rate=1/(.595+power*.92)
 }
 let wakes=new Map(),flashes=[];
 const plume=new T.MeshBasicMaterial({transparent:true,opacity:.23,blending:T.AdditiveBlending,depthWrite:false});
 // Retain samples of each live projectile, including the actual bounce points.
 // This also works for interpolated rounds and replay, where object identity changes.
 const roundPaths=new Map();
-function projectiles(dt){
+function projectiles(dt,viewer){
  const live=new Set();
  for(const r of world.rounds){
  const at=[r.x,r.y,r.z],c=r.sticky?team(r.team):glowColors[r.type],rocket=r.type===5&&!r.sticky;
@@ -3175,6 +3232,38 @@ function projectiles(dt){
  side.normalize();
  const up=new V().crossVectors(dir,side);
  const point=(d,s=0,h=0)=>at.map((v,i)=>v+dir.getComponent(i)*d+side.getComponent(i)*s+up.getComponent(i)*h);
+ if(r.heavy){
+ // One large ribbed casing with a rotating crown around a live ruby nose.
+ // The actual flare sits on the projectile, occluded like any other light.
+ const age=Sim.warhead.life-r.life,d=dist3(viewer,r);
+ if(viewer.id===r.owner&&age<.13)continue;
+ rod(point(-1.07),point(.18),.88,iron);
+ rod(point(.1),point(.78),1.01,brassDark,mat,spike);
+ for(const k of [-.95,-.71,-.25,.04])rod(point(k),point(k+.074),.985,brassEdge);
+ for(let j=0;j<6;j++){
+ const a=j*Math.PI/3+age*2.6;
+ const rib=(z,h,s=0)=>point(z,h*Math.cos(a+s),h*Math.sin(a+s));
+ rod(rib(.64,.19),rib(.04,.51),.144,brassEdge);
+ rod(rib(.04,.51),rib(-.78,.51,.28),.183,black);
+ rod(rib(.07,.604),rib(-.71,.59,.28),.049,0xff4911,flat);
+ rod(rib(-.33,.48),rib(-1.26,.79,.34),.184,brassEdge,mat,spike);
+ rod(rib(-.9,.38),rib(-1.26,.79,.34),.084,metal);
+ rod(rib(-.95,.32),rib(-1.79,.58,.5),.214,0xffffff,flameVolume,cube)
+ }
+ const pulse=.5+.5*Math.sin(age*15.3),nose=point(.79);
+ orb(...nose,.42,.42,.42,0xff1205,flat);
+ glint(nose,0xff0301,Math.max(3.9,d*.11)*(1+.25*pulse));
+ glint(point(.91),0xff0803,1.9+.66*pulse);
+ orb(...point(.97),.142,.142,.142,0xffdfae,flat);
+ const tail=-2.51-pulse*.31;
+ rod(point(-.98),point(tail),.86,0xffffff,flameVolume,cube);
+ glint(point(-1.24),0xff7224,2.4);
+ fleck(point(tail-.6),point(-1.13),.18,ivory,1.07);
+ for(let j=0;j<14;j++){
+ const u=(j*.618+age*2.5)%1,dx=Math.sin(j*8)*u*.6,dy=Math.cos(j*11)*u*.6;
+ fleck(point(-1.51-u*3,dx,dy),point(-1.19-u*3,dx,dy),.028,hot,1-u)
+ }
+ }else{
  rod(point(-.56),point(.03),.271,iron);
  rod(point(-.04),point(.39),.282,metal,mat,spike);
  for(let d of [-.54,-.22,.005])rod(point(d),point(d+.044),.295,brassEdge);
@@ -3196,6 +3285,7 @@ function projectiles(dt){
  let x=Math.sin(j*39)*t*.25,y=Math.cos(j*11)*t*.21;
  fleck(point(-.62-t*1.5,x,y),point(-.82-t*1.71,x,y),.021*(1-t),hot,1.-t)
  }
+ }
  }else{
  orb(...at,.44,.44,.44,brassDark);
  orb(...at,.448,.25,.448,c,flat);
@@ -3206,7 +3296,7 @@ function projectiles(dt){
  const a=path[i-1].at,b=path[i].at,k=1-path[i-1].age/.34;
  if(rocket){
  if(path[i].age<.073)continue;
- fleck(a,b,.238*k,0xcd8664,.17*k);
+ fleck(a,b,(r.heavy?.44:.238)*k,0xcd8664,.17*k);
  }else{
  rod(a,b,.152*k,c,plume);
  rod(a,b,.046*k,0x9bffdc,flat)
@@ -3280,12 +3370,24 @@ function wake(p,dt){
  }
  }
  }
- projectiles(dt);
+ projectiles(dt,p);
  for(let f of flashes){
  let age=1-f.life/f.duration;
  if(f.kind){drawContact(f,age);f.life-=dt;continue}
  let r=f.size*(.26+Math.min(1,age*3)*.74);
  const at=f.at;
+ if(f.wave){
+ const u=Math.min(1,age*1.72),diameter=2*f.wave*(1-(1-u)*(1-u));
+ if(u<1&&diameter>.001){
+ const tint=new T.Color(0xff9534).multiplyScalar((1-u)*.81*f.power);
+ orb(...at,diameter,diameter,diameter,tint,pressure)
+ }
+ if(age<.28)glint(at,ivory,12*(1-age/.28)*f.power);
+ const energy=(1-age)*(1-age)*f.power;
+ if(energy*214>impactLight.intensity){
+ impactLight.position.set(...at);impactLight.color.setHex(0xff6821);impactLight.intensity=energy*214
+ }
+ }
  if(f.size>1){
  for(let k=0;k<27;k++){
  let a=k*2.4,r=f.size*(.26+age*1.43)*(.7+.4*Math.sin(k*57));
@@ -3322,10 +3424,21 @@ function event(e,me){
  const from=e[2],to=e[3],c=team(world.players[e[1]].team);
  effects.push({from,to,life:.065,c});burst(to,c,9);pulseAt(from,c,.36,.093);pulseAt(to,c,.24,.14)
  }
- if(e[0]==='tube'&&e[1]===me)discharge();
+ if(e[0]==='tube'&&e[1]===me){
+ discharge();if(e[4]){flashAge=.127;flash.intensity=7;kick=1.62}
+ }
  if(e[0]==='blast'){
  const pt=e.slice(1,4);
- fireball(pt,e[4]===5?2.45:1.9);pulseAt(pt,hot,e[4]===5?2.45:1.9,.38);burst(pt,hot,49);burst(pt,ivory,26);
+ const power=e[6]||0,size=e[4]===5?2.45+power*7:1.9;
+ fireball(pt,size,power);
+ if(power){
+ flashes.push({at:pt,life:.84,duration:.84,size:size*.7,wave:7.2+(Sim.warhead.radius-7.2)*power,power});
+ for(let j=0;j<88*power;j++){
+ const a=j*2.4,b=rand()*2-1,k=Math.sqrt(1-b*b),v=9+rand()*19;
+ sparks.push({o:pt.slice(),v:[v*k*Math.cos(a),v*b+5,v*k*Math.sin(a)],age:0,ttl:.31+rand()*.65})
+ }
+ }else pulseAt(pt,hot,size,.38);
+ burst(pt,hot,49);burst(pt,ivory,26);
  impactLight.position.set(...pt);impactLight.color.setHex(hot);impactLight.intensity=76
  }
  if(e[0]==='dissolve')for(let [x,z,h] of e[2]){
@@ -3593,7 +3706,7 @@ function frame(p,dt,u){
  offering(natural?13:14+s.team,s.x,y,s.z,(s.x+s.z)*.32+(inFlight?y*.13:0),0,tilt);
  if(inFlight)rod([s.x,y+5.25,s.z],[s.x,y+9.62,s.z],.093,color,flat,spike)
  }
- for(let m of clouds)if(m.visible&&(m.material.uniforms.age.value+=dt*1.68)>1)m.visible=false;
+ for(let m of clouds)if(m.visible&&(m.material.uniforms.age.value+=dt*m.userData.rate)>1)m.visible=false;
  drawStream(dt);wake(p,dt);muzzleLamp.intensity*=Math.exp(-20*dt);drawRails(p,dt);
  if(effects.length>480)effects.splice(0,effects.length-480);
  for(let f of effects){
@@ -3642,6 +3755,7 @@ function frame(p,dt,u){
  if(model!==p.form+':'+type){model=p.form+':'+type;weapon(p.form,type)}
  if(type===7&&w.hooks.some(h=>h.owner===p.id&&h.reel))rotor.rotation.z+=dt*8;
  if(type===3)rotor.rotation.z+=dt*(p.spin?Sim.spiralStats(p.spin).rpm*Math.PI/60:.62);
+ if(type===5&&p.heavy>0)flash.intensity=.14+1.78*p.heavy/Sim.warhead.ticks;
  if(type===4&&p.rail)flash.intensity=.08+1.6*p.rail/Sim.railTicks;
  muzzle.visible=flashAge>0;
  if(muzzle.visible){
@@ -3681,7 +3795,7 @@ function dispose(){
  for(let tex of [relicColor,relicNormal,relicMR])if(tex)tex.dispose();
  for(let g of garments.values())g.dispose();
  relicShell.dispose();biolight.dispose();bladeMat.dispose();dome.dispose();
- weaponMetal.dispose();weaponLight.dispose();for(let kit of arsenal.values())for(let a of kit.meshes)a.geo.dispose();if(copy)copy.dispose();heatSheet.material.dispose();heatSheet.geometry.dispose();plume.dispose();aura.dispose();gleam.dispose();if(flare){flare.material.map.dispose();flare.material.dispose()}scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hands.traverse(o=>{if(o.isInstancedMesh)o.dispose()});mosaicMap.dispose();tex.dispose();for(let g of [lavaClose,lavaMid,lavaFlat])if(g!==lava.geometry)g.dispose();furnace.dispose();flecks.dispose();field.dispose();for(let m of [shrine,paving,masonry]){m.map.dispose();if(m.normalMap)m.normalMap.dispose()}for(let t of [engraving,etched])if(t)t.dispose();glyphMap.dispose();glowTex.dispose();renderer.dispose()}
+ weaponMetal.dispose();weaponLight.dispose();for(let kit of arsenal.values())for(let a of kit.meshes)a.geo.dispose();if(copy)copy.dispose();heatSheet.material.dispose();heatSheet.geometry.dispose();plume.dispose();pressure.dispose();aura.dispose();gleam.dispose();if(flare){flare.material.map.dispose();flare.material.dispose()}scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hands.traverse(o=>{if(o.isInstancedMesh)o.dispose()});mosaicMap.dispose();tex.dispose();for(let g of [lavaClose,lavaMid,lavaFlat])if(g!==lava.geometry)g.dispose();furnace.dispose();flecks.dispose();field.dispose();for(let m of [shrine,paving,masonry]){m.map.dispose();if(m.normalMap)m.normalMap.dispose()}for(let t of [engraving,etched])if(t)t.dispose();glyphMap.dispose();glowTex.dispose();renderer.dispose()}
 return {adapt,fatal:()=>lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard}
 }
 

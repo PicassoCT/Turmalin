@@ -335,7 +335,8 @@ console.log('Both sides build upright at home, leave between drops and withstand
  place(one,0,44,8);place(two,0,41,8);two.hp=3000;two.hurt=999;
  let shots=[],dmg=[];
  for(let i=0;i<135;i++){
- arena.step({0:{yaw:0,pitch:-.13,spiral:true,fire:true,ads:true}});
+ // Keep the entire spread on the torso as recoil increases separation.
+ arena.step({0:{yaw:0,pitch:-.11,spiral:true,fire:true,ads:true}});
  for(let e of arena.events){
  if(e[0]==='shot'){shots.push(i);assert.equal(e[7],3);assert(e[12]);assert(e[5])}
  if(e[0]==='hit')dmg.push(e[3])
@@ -1164,7 +1165,8 @@ console.log('First contact, walkable bridge, rotated overhang, covered holes, ne
  assert.equal(p.stats.layers,1);assert.equal(m.score[0],1990)
 }
 console.log('Three parallel drops, staging, rays, transfer, unique ids, shared landing column and mid-flight clear passed');
-for(const launcher of [5,6]){
+{
+ const launcher=6;
  const m=empty(3),[p,q,f]=m.players;
  place(p,0,10,24);place(q,3,-4,24);place(f,1,1,24);
  m.add(box(0,33,0,9,12,.5));
@@ -1183,7 +1185,7 @@ for(const launcher of [5,6]){
 }
 {
  const m=empty(3),[p,q]=m.players;place(p,0,10,24);place(q,-5,2,24);
- m.add(box(0,33,0,9,12,.5));m.trigger(p,{launcher:5,sticky:true});
+ m.add(box(0,33,0,9,12,.5));m.trigger(p,{launcher:6,sticky:true});
  for(let i=0;i<36;i++)m.stepRound(m.rounds[0]);
  p.cd=0;m.trigger(p,{launcher:6,sticky:true});
  m.mines.push({x:4,y:0,z:0,owner:p.id,team:p.team,life:57},{owner:q.id,sticky:true,life:1});
@@ -1196,7 +1198,7 @@ for(const launcher of [5,6]){
 {
  const m=empty(),p=m.players[0];const lift=m.lifts[2];
  place(p,lift.x,lift.z,lift.y+4);p.pitch=-Math.PI/2;
- m.trigger(p,{launcher:5,sticky:true});
+ m.trigger(p,{launcher:6,sticky:true});
  for(let i=0;i<18;i++)m.stepRound(m.rounds[0]);
  const a=m.mines[0];assert(a&&a.mount.lift===lift);
  const y=a.y;lift.y+=3;m.followCharge(a);assert(Math.abs(a.y-y-3)<.001);
@@ -1205,7 +1207,7 @@ for(const launcher of [5,6]){
 {
  const m=empty(2),[p,q]=m.players;m.enter(q);
  const c=m.cursor,b=c.poses[0];place(p,b.x+2.25,b.z,b.y+11);p.pitch=-Math.PI/2;
- m.trigger(p,{launcher:5,sticky:true});
+ m.trigger(p,{launcher:6,sticky:true});
  for(let i=0;i<16;i++)m.stepRound(m.rounds[0]);
  const a=m.mines[0];assert(a&&a.mount.uid===c.uid);
  const start=a.y;m.command(q,{tilt:true,drop:true});for(let i=0;i<70;i++)m.command(q,{});
@@ -1214,11 +1216,11 @@ for(const launcher of [5,6]){
  m.followCharge(a);m.settle();m.followCharge(a);
  assert(a.life&&a.mount.uid==null&&a.y<25,'stays attached through landing')
 }
-console.log('Sticky launchers, arming, cover, long lifetime, disarming, lift and rotating stone mounts passed')
+console.log('Grenade sticky launcher, arming, cover, long lifetime, disarming, lift and rotating stone mounts passed')
 {
  const host=new Net.Host(2);host.join('a',{role:0,name:'Sticky'});host.join('b',{role:0,name:'Target'});
  const w=host.w,p=w.players[0];place(p,0,10,24);w.add(box(0,33,0,9,12,.5));
- host.input('a',[{seq:1,yaw:0,pitch:0,launcher:5,sticky:true}]);
+ host.input('a',[{seq:1,yaw:0,pitch:0,launcher:6,sticky:true}]);
  let last;
  for(let i=0;i<36;i++)host.step((id,ack,frame)=>{last=Net.unpack(frame.buffer)});
  assert.equal(p.mag,15);assert(last.mines.some(m=>m.sticky&&m.owner===p.id));
@@ -1227,3 +1229,122 @@ console.log('Sticky launchers, arming, cover, long lifetime, disarming, lift and
  w.trigger(p,{fire:true,launcher:7});assert(w.events.some(e=>e[0]==='emptyLauncher'&&e[2]===4))
 }
 console.log('Authoritative secondary input, disconnect cleanup and empty harpoon passed')
+{
+ const {warhead,railSeconds}=require('../Turmalin/dist/sim.js');
+ assert.equal(railSeconds,5);assert.equal(warhead.ticks,600);assert.equal(warhead.radius,12);
+ const w=empty(),p=w.players[0],hold={launcher:5,heavy:true};
+ place(p,0,10,24);w.trigger(p,{launcher:5,sticky:true});
+ assert(!w.mines.length&&!w.rounds.length);
+ for(let i=0;i<599;i++)w.trigger(p,hold);
+ assert.equal(p.heavy,599);assert.equal(p.mag,30);assert(!w.rounds.length);
+ w.trigger(p,{launcher:5});assert(!p.heavy&&p.mag===30);
+ w.trigger(p,hold);w.trigger(p,{launcher:6});assert(!p.heavy);
+ for(let i=0;i<600;i++)w.trigger(p,hold);
+ assert.equal(w.rounds.length,1);const r=w.rounds[0];
+ assert(r.heavy&&!r.sticky&&p.heavy<0&&p.mag===0&&p.stats.rockets===1);
+ assert(Math.abs(Math.hypot(r.vx,r.vy,r.vz)-warhead.speed)<1e-8);assert(p.vz>10);
+ for(let i=0;i<800;i++){w.weaponTimers(p);w.trigger(p,hold)}
+ assert.equal(w.rounds.length,1,'one per press, even after auto-reload');
+ w.trigger(p,{launcher:5});w.trigger(p,{launcher:5,fire:true});
+ assert.equal(w.rounds.length,2);assert(!w.rounds[1].heavy&&p.mag===24);
+ p.cd=0;w.trigger(p,hold);assert(p.load&&!p.heavy);
+ p.load=0;p.res=0;w.trigger(p,hold);assert(p.heavy<0&&p.mag===24);
+ assert(w.events.some(e=>e[0]==='emptyLauncher'&&e[2]===30))
+}
+{
+ // Use identical targets with extra health to measure the full damage gradient.
+ for(const ticks of [1,60,330,599,600]){
+ const w=empty(6),[carrier,shooter,near,friend,edge,other]=w.players;
+ place(carrier,0,0,24);place(shooter,0,28,24);place(near,6,0,24);
+ place(friend,-6,0,24);place(edge,11.9,0,24);place(other,22,0,24);
+ near.hp=edge.hp=500;
+ for(let i=0;i<ticks;i++)w.trigger(carrier,{launcher:5,heavy:true});
+ if(ticks<600){
+ w.bulletHit(shooter,carrier,ticks===330?120:5,false,{x:0,y:0,z:-1},[0,25,28],[0,25,0]);
+ assert(carrier.dead&&!carrier.heavy);assert(!w.rounds.length);
+ assert.equal(shooter.kills,1);assert.equal(carrier.deaths,1);
+ }else{
+ const r=w.rounds[0];r.y=25;w.detonate(r,shooter);w.detonate(r,shooter);
+ }
+ const blasts=w.events.filter(e=>e[0]==='blast');assert.equal(blasts.length,1);
+ const t=Math.max(0,(ticks-60)/540);
+ assert(Math.abs(blasts[0][6]-t)<.00001);
+ assert.deepEqual(blasts[0].slice(1,4),[0,25,0]);
+ assert.equal(500-near.hp,Math.ceil((185+175*t)*(1-6/(7.2+4.8*t))));
+ assert.equal(friend.hp,100);assert.equal(shooter.stats.intercepts,1);
+ assert.equal(edge.hp<500,ticks>=599)
+ }}
+{
+ const w=empty(4),[p,q,f]=w.players;
+ place(p,0,0,24);place(q,0,14,24);place(f,1,1,24);
+ const hold={launcher:5,heavy:true};w.trigger(p,hold);
+ const v={x:0,y:0,z:-1};
+ p.shield=1;w.bulletHit(q,p,12,false,v);p.shield=0;
+ w.bulletHit(f,p,12,false,v);w.hurt(q,p,5,false,null,false,[-1]);
+ assert(p.heavy===1&&!p.dead&&!w.events.some(e=>e[0]==='blast'));
+ w.trigger(p,{launcher:5});w.bulletHit(q,p,12,false,v);assert(!p.dead);
+ q.pitch=q.yaw=0;w.trigger(p,hold);w.trigger(q,{fire:true,ads:true});
+ assert(p.dead&&f.dead&&q.kills===2&&q.stats.intercepts===1);
+ assert.equal(w.events.filter(e=>e[0]==='blast').length,1)
+}
+for(const rail of [false,true]){
+ const w=empty(5),[p,q,by,ally,outside]=w.players;
+ place(p,0,22,24);place(q,0,-18,24);place(by,7,0,24);place(ally,-3,0,24);place(outside,-12.1,0,24);
+ p.pitch=0;p.heavy=599;w.trigger(p,{launcher:5,heavy:true});let r=w.rounds[0];
+ for(let i=0;i<101;i++)w.stepRound(r);
+ assert(!r.spent);q.yaw=Math.PI;q.pitch=0;
+ if(rail){q.role=3;q.rail=299}
+ w.trigger(q,{fire:true,ads:true});assert(r.spent&&by.dead);
+ assert(!q.dead&&!ally.dead&&!outside.dead);
+ assert.equal(q.stats.intercepts,1);assert.equal(q.kills,rail?2:1)
+}
+{
+ const w=empty(3),[p,q,f]=w.players;
+ place(p,0,18,24);place(q,0,-2,24);place(f,0,14,24);
+ w.add(box(0,30,0,10,10,.5));
+ p.pitch=0;p.heavy=599;w.trigger(p,{launcher:5,heavy:true});
+ const r=w.rounds[0];for(let i=0;i<120&&!r.spent;i++)w.stepRound(r);
+ assert(r.spent&&r.z>.8&&r.z<1.1);assert.equal(q.hp,100);
+ assert.equal(w.events.filter(e=>e[0]==='blast').length,1)
+}
+{
+ const h=new Net.Host(2);h.join('a',{name:'Carrier',role:0});h.join('b',{name:'Observer',role:0});
+ const w=h.w,p=w.players[0];place(p,12,42,24);place(w.players[1],12,-42,24);
+ const state=Net.unpack(Net.pack(w,true).buffer),pred=empty(2),c=pred.players[0];
+ Object.assign(c,state.players[0]);let last;
+ for(let i=1;i<=600;i++){
+ const u={seq:i,yaw:0,pitch:0,heavy:true,launcher:5};
+ h.input('a',[u]);pred.predict(c,u);h.step((id,ack,frame)=>{last=Net.unpack(frame.buffer)});
+ if(i%3===0){assert.equal(last.players[0].heavy,c.heavy);assert.equal(last.players[0].mag,c.mag)}
+ }
+ assert.equal(last.rounds.length,1);assert(last.rounds[0].heavy&&last.players[0].mag===0);
+ assert.equal(pred.rounds.length,0);assert.equal(w.rounds.length,1)
+}
+console.log('Heavy rockets, variable charge blasts, release, hit interruption, interception, cover and online prediction passed')
+{
+ // The lethal zone ends before the wave does. Survivors on opposite sides
+ // of the core must leave the deck in opposite directions, even off a lift.
+ const w=empty(10),[owner,a,,b,,wall,,edge,,below]=w.players;
+ place(owner,0,26,24);place(a,9,0,24);place(b,-9,0,24);place(wall,0,-9,24);place(edge,12.05,0,24);
+ place(below,0,0,14.5);below.ground=false;a.lift=3;a.ride={uid:4,n:1};
+ w.add(box(0,30,-5,4,10,.5));
+ w.detonate({type:5,heavy:true,uid:3,owner:owner.id,team:0,x:0,y:25,z:0});
+ assert(!a.dead&&!b.dead&&a.hp===10&&b.hp===10);
+ assert(a.vx>12&&b.vx<-12&&a.vy>5&&b.vy>5);
+ assert(!a.ground&&a.lift===-1&&!a.ride&&!b.ground);
+ assert(below.vy<-7&&!below.dead);
+ for(let q of [wall,edge])assert(q.hp===100&&!q.vx&&!q.vy&&!q.vz);
+ for(let i=0;i<15;i++)w.move(a,{yaw:0,pitch:0});
+ assert(a.x>11&&a.y>24.4,'the shock carries momentum beyond the initial frame')
+}
+{
+ const w=empty(2),[shooter,bot]=w.players;
+ place(shooter,0,26,24);place(bot,0,-20,24);bot.yaw=Math.PI;bot.pitch=0;
+ shooter.pitch=0;shooter.heavy=599;w.trigger(shooter,{launcher:5,heavy:true});
+ const r=w.rounds[0],u={yaw:bot.yaw,pitch:bot.pitch,z:1};
+ w.defendRocket(bot,u);assert(!u.fire,'no instantaneous response');
+ for(let i=0;i<113;i++)w.stepRound(r);
+ w.defendRocket(bot,u);assert(u.fire&&u.ads&&u.launcher===0);
+ w.trigger(bot,u);assert(r.spent&&bot.stats.intercepts===1);
+}
+console.log('Outward blast throw, airborne direction, cover, edge immunity and bot interception passed')

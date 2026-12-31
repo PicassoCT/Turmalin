@@ -12,6 +12,13 @@ const shapes=[[[0,0],[1,0],[0,1]],[[0,0],[1,0]],[[0,0]],[[0,0],[1,0],[-1,0]],[[0
 // The hue belongs to the formation and stays with its rooms after landing.
 const palette=['#ff842f','#518bff','#ffdb39','#24e5ff','#49eb8a','#bb71ff','#ff4964'];
 const railSeconds=5,railTicks=Math.round(railSeconds/dt),railRadius=2*S;
+// The heavy warhead spans three cube widths at the edge of its blast.
+const warhead=Object.freeze({ticks:Math.round(10/dt),ammo:30,radius:S*1.5,damage:360,speed:13,life:9,body:.68});
+// The first second has the standard payload. The remaining nine seconds
+// linearly increase both falloff distance and peak damage.
+function rocketPower(ticks){
+ return clamp((ticks*dt-1)/(warhead.ticks*dt-1),0,1)
+}
 const gunType=p=>p.spiral?3:p.role===3?4:p.role===1&&p.launcher===7?7:p.role===0&&p.launcher?p.launcher:p.role;
 const huntTicks=480,chargeTicks=90,maxRange=23.6,tapTicks=10;
 function spiralStats(ticks){
@@ -41,9 +48,24 @@ function impulse(p,dir,force){
  p.vy+=up;
  if(p.ground&&p.vy>dt*24){p.ground=false;p.lift=-1;p.ride=null}
 }
-function recoilBody(p,u){
+// A heavy pressure wave carries survivors into normal airborne movement.
+// Keep the sustained part out of the short-lived recoil damping channel.
+function applyPush(p,v,force,throwSpeed=0){
+ const grounded=p.ground;
+ impulse(p,v,force);
+ if(!throwSpeed||p.dead)return;
+ const along=p.vx*v.x+p.vy*v.y+p.vz*v.z;
+ const delta=Math.min(throwSpeed,Math.max(0,22-along));
+ p.vx+=v.x*delta;p.vz+=v.z*delta;
+ // The floor deflects a shallow blast upward. In flight, preserve the
+ // vertical direction, including the downward push from a detonation above.
+ const up=grounded?Math.max(.63,v.y):v.y;
+ p.vy+=Math.sign(up)*Math.min(Math.abs(up*delta),Math.max(0,14-Math.sign(up)*p.vy));
+ if(p.vy>dt*24){p.ground=false;p.lift=-1;p.ride=null;p.slide=0}
+}
+function recoilBody(p,u,force=gunForce(p,false)){
  const brace=p.ground&&!p.slide?(p.crouch?.55:1)*(u.ads?.76:1):1;
- impulse(p,aim(p.yaw,p.pitch),-gunForce(p,false)*brace)
+ impulse(p,aim(p.yaw,p.pitch),-force*brace)
 }
 // A straight powered flight that sheds thrust over its final fifth.
 // Normalize the integral so the aimed distance remains exactly the charge.
@@ -314,6 +336,10 @@ function blades(w){
  }
  }
  }
+}
+function roundBounds(r){
+ const radius=r.heavy?warhead.body+.1:.42;
+ return box(r.x,r.y+radius,r.z,2*radius,2*radius,2*radius)
 }
 function mineBounds(m,d){return box(m.x,m.y+.35,m.z,d,m.sticky?.7:.35,d)}
 function unit(a,b){let x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,l=Math.hypot(x,y,z)||.0001;return {x:x/l,y:y/l,z:z/l,l}}
@@ -591,7 +617,7 @@ class World{
  if(role===p.role)return;
  if(!this.canSwitchClass(p)){p.nextRole=role;return}
  // Keep the ammo pool, reload, cooldowns, health, energy and deployed devices.
- Object.assign(p,{role,blade:false,draw:0,strike:0,cut:0,spin:0,rail:0,launcher:0,spiral:false,releaseReel:false,guard:0,scan:0});
+ Object.assign(p,{role,blade:false,draw:0,strike:0,cut:0,spin:0,rail:0,heavy:0,launcher:0,spiral:false,releaseReel:false,guard:0,scan:0});
  for(let h of this.hooks)if(h.owner===p.id)h.reel=false
  }
  spawn(p){
@@ -600,7 +626,7 @@ class World{
  p.nextRole=-1;
  p.releaseReel=false;
  let side=sign(p.team),slot=Math.floor(p.id/2);
- Object.assign(p,{x:((slot+2)%5-2)*3,y:this.lifts[p.team].y,z:side*(50+Math.floor(slot/5)*1.05),yaw:p.team?Math.PI:0,pitch:-.035,kx:0,kz:0,vx:0,vy:0,vz:0,hp:100,mag:30,res:60,launcher:0,compact:0,guide:null,hop:null,spiral:false,spin:0,rail:0,cd:0,load:0,dead:0,blade:false,draw:0,cut:0,strike:0,recovery:0,sxCut:0,syCut:0,ground:true,lift:p.team,jet:huntTicks,charge:0,dash:0,braked:0,safeFall:0,crouch:false,slide:0,shield:2.5,hurt:0,boost:0,air:0,blocked:0,leaping:false,plan:null,ascent:null,watch:null,railMark:null,tubeReady:0,post:0,perch:null,takeoff:null,routeLift:null,patrol:slot%2?(p.team?2:3):p.team,direction:(slot%2?-1:1)*side,brain:null,node:null,seen:0,delay:0,goal:null,skillCD:0,scan:0,guard:0,ride:null,step:0,lock:0,still:0,sx:0,sz:0})
+ Object.assign(p,{x:((slot+2)%5-2)*3,y:this.lifts[p.team].y,z:side*(50+Math.floor(slot/5)*1.05),yaw:p.team?Math.PI:0,pitch:-.035,kx:0,kz:0,vx:0,vy:0,vz:0,hp:100,mag:30,res:60,launcher:0,compact:0,guide:null,hop:null,spiral:false,spin:0,rail:0,heavy:0,cd:0,load:0,dead:0,blade:false,draw:0,cut:0,strike:0,recovery:0,sxCut:0,syCut:0,ground:true,lift:p.team,jet:huntTicks,charge:0,dash:0,braked:0,safeFall:0,crouch:false,slide:0,shield:2.5,hurt:0,boost:0,air:0,blocked:0,leaping:false,plan:null,ascent:null,watch:null,railMark:null,tubeReady:0,post:0,perch:null,takeoff:null,routeLift:null,patrol:slot%2?(p.team?2:3):p.team,direction:(slot%2?-1:1)*side,brain:null,node:null,seen:0,delay:0,goal:null,skillCD:0,scan:0,guard:0,ride:null,step:0,lock:0,still:0,sx:0,sz:0})
  }
  event(k,...a){this.events.push([k,...a])}
  rain(n=3){
@@ -699,7 +725,7 @@ class World{
  enter(p){
  if(p.dead||this.defending(p))return false;
  if(this.control>=0)this.exit(true);
- this.reignDrops=0;p.stats.caps++;p.charge=p.spin=p.rail=0;this.control=p.id;this.end=this.t+25;if(!this.cursor)this.next();this.event('in',p.id);return true
+ this.reignDrops=0;p.stats.caps++;p.charge=p.spin=p.rail=p.heavy=0;this.control=p.id;this.end=this.t+25;if(!this.cursor)this.next();this.event('in',p.id);return true
  }
  blockedSpawn(shape=this.piece%shapes.length){
  if(!this.highest||this.highest.level<layers)return false;
@@ -1327,7 +1353,7 @@ class World{
  p.step+=Math.hypot(p.vx,p.vz)*dt;
  p.air=p.ground?0:p.air+dt
  }
- hurt(p,q,d,head=false,push=null,crushing=false,impact=null,fall=false){
+ hurt(p,q,d,head=false,push=null,crushing=false,impact=null,fall=false,shot=impact&&impact[0]>=0){
  if(q.dead||q.id===this.control||!crushing&&q.shield>0&&p!==q)return;
  // Give a Trapper credit when the tether pulls an opponent into the lava
  // or a fatal fall. Other self-inflicted damage stays self-inflicted.
@@ -1336,6 +1362,10 @@ class World{
  if(this.t-q.pulledAt<1.6&&this.players[q.pulledBy]&&q.team!==this.players[q.pulledBy].team)p=this.players[q.pulledBy]
  }
  if(!crushing&&q.guard&&p!==q)d=Math.round(.6*d);const actual=Math.min(q.hp,d);
+ // A direct weapon hit cooks off the loaded round, even if the hit is
+ // itself fatal. Clear the charge first so its own blast cannot recurse.
+ const interrupted=shot&&actual>0&&p.team!==q.team&&q.heavy>0?q.heavy:0;
+ if(interrupted){q.heavy=0;q.mag=Math.max(0,q.mag-warhead.ammo)}
  q.stats.taken+=actual;
  if(p!==q){p.stats.damage+=actual;if(head)p.stats.heads++;if(!q.wounds)q.wounds={};q.wounds[p.id]=this.t}
  q.hp=Math.max(0,q.hp-d);q.hurt=4;
@@ -1343,7 +1373,7 @@ class World{
  if(!q.hp){
  q.stats.streak=0;
  for(let [key,t] of Object.entries(q.wounds||{}))if(+key!==p.id&&this.t-t<=8)this.players[key].stats.assists++;
- q.wounds=null;q.deaths++;q.dead=3.2;q.rail=0;this.disarm(q.id);
+ q.wounds=null;q.deaths++;q.dead=3.2;q.rail=q.heavy=0;this.disarm(q.id);
  // Remove every incoming and outgoing line immediately, even for lethal
  // hook impacts or kills after this tick's cable update. No respawn links.
  if(this.hooks.length)this.hooks=this.hooks.filter(h=>{
@@ -1359,12 +1389,17 @@ class World{
  if(p!==q){p.stats.best=Math.max(p.stats.best,++p.stats.streak);p.kills++;p.jet=huntTicks;this.score[p.team]++}
  // Send a single launch pose. Physics and draw cost stay on the client.
  this.event('kill',p.id,q.id,head,[q.x,q.y,q.z,q.yaw,q.pitch,q.step,q.crouch,q.vx,q.vy,q.vz,q.form,q.role,push,crushing],loot,impact)
- }}
+ }
+ if(interrupted){
+ const round={owner:q.id,team:q.team,type:5,heavy:true,chargeTicks:interrupted,x:q.x,y:q.y+(q.crouch?.56:1),z:q.z};
+ this.detonate(round,p)
+ }
+ }
  bulletHit(p,q,d,head,v,from,at){
  if(q.dead||q.id===this.control||q.shield>0||p.team===q.team)return;
  let force=gunForce(p,true)*(q.guard?.6:1)*(q.ground&&q.crouch&&!q.slide?.72:1);
  let push=[v.x*force,v.y*force,v.z*force];
- this.hurt(p,q,d,head,push,false,at?[gunType(p),from,at]:null);
+ this.hurt(p,q,d,head,push,false,at?[gunType(p),from,at]:null,false,true);
  // In a tick, defer the physical response until every player has moved.
  if(this.pushes)this.pushes.push({q,v,force});else impulse(q,v,force)
  }
@@ -1528,37 +1563,59 @@ class World{
  m.life=0;this.event('bang',m.x,m.y,m.z,'mine');
  for(let [q,d] of enemies)this.hurt(this.players[m.owner],q,Math.round(155-d*19))
  }
- launchRound(p,u,predict){
- const type=p.launcher,rocket=type===5,sticky=!!u.sticky,price=sticky?15:rocket?6:4;
+ // Positive counts are charging ticks. -1 latches this hold until release.
+ // Clients can request a hold but only this simulation can finish a charge.
+ chargeRocket(p,u,predict){
+ if(p.heavy<0||p.load||p.cd>.000051||u.reload)return;
+ if(p.mag<warhead.ammo){
+ if(p.mag+p.res>=warhead.ammo)p.load=1.55;
+ else{
+ p.heavy=-1;
+ if(!predict)this.event('emptyLauncher',p.id,warhead.ammo)
+ }
+ return
+ }
+ if(++p.heavy<warhead.ticks)return;
+ p.heavy=-1;
+ this.launchRound(p,u,predict,true)
+ }
+ launchRound(p,u,predict,heavy=false){
+ const type=p.launcher,rocket=type===5,sticky=type===6&&!!u.sticky;
+ const price=heavy?warhead.ammo:sticky?15:rocket?6:4;
  if(p.mag<price){
  if(p.mag+p.res>=price&&!p.load)p.load=1.55;
  else if(!predict)this.event('emptyLauncher',p.id,price);
  return
  }
- p.mag-=price;p.cd=sticky?1.4:rocket?1.65:1.15;p.shield=0;recoilBody(p,u);
+ p.mag-=price;p.cd=heavy?2.4:sticky?1.4:rocket?1.65:1.15;p.shield=0;recoilBody(p,u,heavy?10.5:undefined);
  if(predict)return;
  if(!sticky)p.stats[rocket?'rockets':'grenades']++;
- const v=aim(p.yaw,p.pitch),speed=sticky?25:rocket?16:21;
+ const v=aim(p.yaw,p.pitch),speed=heavy?warhead.speed:sticky?25:rocket?16:21;
  let round={uid:++this.roundId,owner:p.id,team:p.team,type,x:p.x,y:p.y+(p.crouch?.94:1.58),z:p.z,
- vx:v.x*speed,vy:v.y*speed+(rocket?0:3),vz:v.z*speed,life:rocket?7:2.35,sticky};
- this.rounds.push(round);this.event('tube',p.id,type,u.seq||0)
+ vx:v.x*speed,vy:v.y*speed+(rocket?0:3),vz:v.z*speed,life:heavy?warhead.life:rocket?7:2.35,sticky,heavy};
+ this.rounds.push(round);this.event('tube',p.id,type,u.seq||0,heavy)
  }
- detonate(r,shooter=null){
+ detonate(r,shooter=null,direct=null){
  if(r.spent)return;
  r.spent=true;if(shooter&&shooter.team!==r.team)shooter.stats.intercepts++;
- let source=shooter||this.players[r.owner],reach=r.type===5?7.2:6;
+ const source=shooter||this.players[r.owner],rocket=r.type===5;
+ const power=r.heavy?rocketPower(r.chargeTicks==null?warhead.ticks:r.chargeTicks):0;
+ const reach=rocket?7.2+(warhead.radius-7.2)*power:6;
+ const damage=rocket?185+(warhead.damage-185)*power:165,force=14*(1+power);
  for(let m of this.sentries)if(m.team!==source.team){
  const v=unit(r,{x:m.x,y:m.y+.61,z:m.z});
- if(v.l<reach&&this.blockRay(r,v,v.l)>=v.l-.04)this.damageSentry(m,165*(1-v.l/reach))
+ if(v.l<reach&&this.blockRay(r,v,v.l)>=v.l-.04)this.damageSentry(m,(165+(warhead.damage-165)*power)*(1-v.l/reach))
  }
- this.event('blast',r.x,r.y,r.z,r.type,shooter?shooter.id:-1);
+ this.event('blast',r.x,r.y,r.z,r.type,shooter?shooter.id:-1,power,r.chargeTicks!=null?r.owner:-1);
  for(let q of this.players){
  if(q.dead||q.id===this.control||q.team===source.team&&q!==source)continue;
  const dir=unit(r,{x:q.x,y:q.y+(q.crouch?.56:1),z:q.z});
  if(dir.l>=reach||this.blockRay(r,dir,dir.l)<dir.l-.02)continue;
  const f=1-dir.l/reach;
- this.hurt(source,q,Math.ceil(f*(r.type===5?185:165)),false,[dir.x*10*f,dir.y*10*f,dir.z*10*f],false,[-1,[r.x,r.y,r.z],[q.x,q.y+(q.crouch?.56:1),q.z]]);
- if(this.pushes)this.pushes.push({q,v:dir,force:14*f});else impulse(q,dir,14*f)
+ this.hurt(source,q,Math.ceil(f*damage),false,[dir.x*10*f,dir.y*10*f,dir.z*10*f],false,[-1,[r.x,r.y,r.z],[q.x,q.y+(q.crouch?.56:1),q.z]],false,q===direct);
+ const throwSpeed=power*18*Math.sqrt(f);
+ if(this.pushes)this.pushes.push({q,v:dir,force:force*f,throwSpeed});
+ else applyPush(q,dir,force*f,throwSpeed)
  }
  }
  stepRound(r){
@@ -1574,15 +1631,30 @@ class World{
  if(r.life<=0||r.y<=lavaY||Math.abs(r.x)>45||Math.abs(r.z)>55||r.y>288)r.spent=true;
  return
  }
- let at=this.blockRay(r,v,stride+.13),hit=false;
+ // Sweep the nose and the four sides of the oversized casing so a
+ // near miss against a hatch rim detonates on the near side of the wall.
+ const radius=r.heavy?warhead.body:.13,limit=stride+radius;
+ let at=this.blockRay(r,v,limit),hit=false;
+ if(r.heavy){
+ const h=Math.hypot(v.x,v.z),x=h?v.z/h:1,z=h?-v.x/h:0;
+ const ring=radius*.89;
+ for(const sign of [-1,1]){
+ const k=sign*ring;
+ for(const [a,b,c] of [[x,0,z],[v.y*z,v.z*x-v.x*z,-v.y*x]]){
+ const mid={x:r.x+k*a,y:r.y+k*b,z:r.z+k*c};
+ const d=this.blockRay(mid,v,stride+.31);
+ if(d<stride+.31)at=Math.min(at,d+radius-.31)
+ }
+ }
+ }
  for(let q of this.players){
  if(q.dead||q.id===this.control||q.team===r.team)continue;
- let h=q.crouch?1.12:1.82,d=ray(r,v,box(q.x,q.y+h+.13,q.z,1.02,h+.26,1.02),at);
- if(d<at){at=d;hit=true}
+ let h=q.crouch?1.12:1.82,w=.76+radius*2,d=ray(r,v,box(q.x,q.y+h+radius,q.z,w,h+radius*2,w),at);
+ if(d<at){at=d;hit=q}
  }
- let solid=at<stride+.13,travel=solid?Math.max(0,at-.14):stride;
+ let solid=at<limit,travel=solid?Math.max(0,at-radius-.01):stride;
  r.x+=travel*v.x;r.y+=travel*v.y;r.z+=travel*v.z;r.life-=dt;
- if(hit||solid&&rocket||r.life<=0||r.y<=lavaY||Math.abs(r.x)>45||Math.abs(r.z)>55||r.y>288){this.detonate(r);return}
+ if(hit||solid&&rocket||r.life<=0||r.y<=lavaY||Math.abs(r.x)>45||Math.abs(r.z)>55||r.y>288){this.detonate(r,null,hit);return}
  if(solid){
  // Probe the three axes at contact so a glancing bounce keeps its tangent.
  let axis=null,best=Infinity;
@@ -1616,7 +1688,7 @@ class World{
  if(d<range)hits.push([q,at(d),o.y+v.y*d>b.y+h-.39])
  }
  for(let m of this.sentries)if(m.team!==p.team&&ray(o,v,box(m.x,m.y+1.23,m.z,.86,1.23,.86),range)<range)this.damageSentry(m,150);
- for(let r of this.rounds)if(!r.spent&&ray(o,v,box(r.x,r.y+.42,r.z,.84,.84,.84),range)<range)this.detonate(r,p);
+ for(let r of this.rounds)if(!r.spent&&ray(o,v,roundBounds(r),range)<range)this.detonate(r,p);
  p.stats.shots++;if(hits.some(([q])=>!q.shield))p.stats.hits++;
  this.event('rail',p.id,at(0),[x,y,z],marks,hits.map(h=>h[1]));
  for(let [q,point,head] of hits)this.bulletHit(p,q,head?225:150,head,v,at(0),point)
@@ -1644,7 +1716,7 @@ class World{
  for(let m of this.sentries)if(m.hp>0&&m.team!==p.team){let d=ray(o,v,box(m.x,m.y+1.23,m.z,.86,1.23,.86),near);if(d<near){near=d;victim=m}}
  for(let m of this.mines)if(m.team!==p.team){let d=ray(o,v,mineBounds(m,.7),near);if(d<near){near=d;victim=m}}
  for(let r of this.rounds)if(!r.spent){
- let d=ray(o,v,box(r.x,r.y+.42,r.z,.84,.84,.84),near);
+ let d=ray(o,v,roundBounds(r),near);
  if(d<near){near=d;victim=r}
  }
  let pt=[o.x+v.x*near,o.y+v.y*near,o.z+v.z*near];
@@ -2237,7 +2309,31 @@ class World{
  (!!q||this.defending(p)&&range<16)&&!this.sentries.some(m=>m.owner===p.id);
  }
  u.trap=p.role===1&&p.ground&&p.res>=50&&Math.abs(p.z)<19&&this.tick%180===p.id&&!this.mines.some(m=>m.owner===p.id);
+ if(this.rounds.length&&!u.blade&&!p.strike&&!p.load&&p.mag&&!p.rail)this.defendRocket(p,u);
  return u
+ }
+ defendRocket(p,u){
+ // React only to an approaching flare in view, allowing a closing rocket
+ // time to cross a room before a defender can respond.
+ const eye={x:p.x,y:p.y+(p.crouch?.94:1.58),z:p.z};
+ for(const r of this.rounds){
+ if(!r.heavy||r.spent||r.team===p.team)continue;
+ const lag=.57+.085*((p.id*5+r.uid)%8)-.09*this.skill;
+ if(warhead.life-r.life<lag)continue;
+ const v=unit(eye,r);
+ if(v.l>31||v.l<2||v.x*r.vx+v.y*r.vy+v.z*r.vz>-warhead.speed*.78)continue;
+ const turn=Math.atan2(v.x,-v.z)-p.yaw,delta=Math.atan2(Math.sin(turn),Math.cos(turn));
+ if(Math.abs(delta)>1.12||this.blockRay(eye,v,v.l)<v.l-.2)continue;
+ const target=Math.asin(v.y),rate=.036+.012*this.skill;
+ const yaw=p.yaw+clamp(delta,-rate,rate);
+ const side=u.x||0,forward=u.z||0,angle=yaw-u.yaw;
+ u.x=side*Math.cos(angle)-forward*Math.sin(angle);
+ u.z=side*Math.sin(angle)+forward*Math.cos(angle);
+ u.yaw=yaw;u.pitch=p.pitch+clamp(target-p.pitch,-rate,rate);
+ u.launcher=0;u.spiral=p.role===3;u.ads=true;u.reload=false;
+ u.fire=Math.abs(delta)<.048&&Math.abs(target-p.pitch)<.048;
+ return
+ }
  }
  weaponTimers(p){
  p.cd=Math.max(0,p.cd-dt);
@@ -2255,7 +2351,13 @@ class World{
  if(gunType(p)!==4||p.blade||!u.fire||p.load||!p.mag||u.reload)p.rail=0;
  if(!p.spiral||p.blade||!u.fire||p.load||!p.mag||u.reload)p.spin=0;
  if(!p.blade&&(!p.mag||u.reload)&&p.mag<30&&p.res&&!p.load){p.load=1.55;if(!predict)this.event('load',p.id)}
- if(!p.blade&&(gunType(p)===5||gunType(p)===6)&&u.sticky){
+ if(!p.blade&&gunType(p)===5&&u.heavy){
+ if(p.heavy>0&&(u.reload||p.load||p.mag<warhead.ammo))p.heavy=0;
+ this.chargeRocket(p,u,predict);
+ return
+ }
+ p.heavy=0;
+ if(!p.blade&&gunType(p)===6&&u.sticky){
  if(!p.load&&p.cd<=.000051)this.launchRound(p,u,predict);
  return
  }
@@ -2333,7 +2435,7 @@ class World{
  if(this.sentries.length)this.sentries=this.sentries.filter(m=>this.stepSentry(m));
  for(let r of this.rounds)this.stepRound(r);
  this.rounds=this.rounds.filter(r=>!r.spent);
- for(let {q,v,force} of this.pushes)if(q.id!==this.control)impulse(q,v,force);
+ for(let {q,v,force,throwSpeed} of this.pushes)if(q.id!==this.control)applyPush(q,v,force,throwSpeed);
  this.pushes=null;
  blades(this);
  for(const c of this.drops.slice())if(c.locked&&!this.over)this.settle(c);
@@ -2377,7 +2479,7 @@ class World{
  }
 }
 World.token=0;
-return {maxDrops,fangTicks,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
+return {warhead,rocketPower,maxDrops,fangTicks,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
 })();
 if(typeof module!=='undefined')module.exports=Sim;
 

@@ -1,7 +1,7 @@
 'use strict';
 const Net=(()=>{
 const game=typeof module==='undefined'?Sim:require('./sim.js');
-const fields={x:100,y:100,z:100,vx:100,vy:100,vz:100,kx:100,kz:100,yaw:4000,pitch:4000,hp:10,dead:100,shield:100,mag:1,spiral:1,spin:1,rail:1,res:1,cd:10000,load:1000,slide:100,crouch:1,ground:1,jet:1,charge:1,dash:1,flight:1,skim:10000,safeFall:1,braked:1,lift:1,kills:1,deaths:1,spearCount:1,skillCD:100,guard:100,scan:100,boost:100,hurt:100,step:10,role:1,nextRole:1,form:1,blade:1,compact:1,launcher:1,draw:1,strike:1,cut:1,sxCut:1000,syCut:1000,recovery:1,releaseReel:1,strikeYaw:4000,strikePitch:4000};
+const fields={x:100,y:100,z:100,vx:100,vy:100,vz:100,kx:100,kz:100,yaw:4000,pitch:4000,hp:10,dead:100,shield:100,mag:1,spiral:1,spin:1,rail:1,heavy:1,res:1,cd:10000,load:1000,slide:100,crouch:1,ground:1,jet:1,charge:1,dash:1,flight:1,skim:10000,safeFall:1,braked:1,lift:1,kills:1,deaths:1,spearCount:1,skillCD:100,guard:100,scan:100,boost:100,hurt:100,step:10,role:1,nextRole:1,form:1,blade:1,compact:1,launcher:1,draw:1,strike:1,cut:1,sxCut:1000,syCut:1000,recovery:1,releaseReel:1,strikeYaw:4000,strikePitch:4000};
 const keys=Object.keys(fields),encode=new TextEncoder(),decode=new TextDecoder();
 function pack(w,full){
  let arr=new Int16Array(2+w.players.length*keys.length);
@@ -27,7 +27,7 @@ function safeName(s){return String(s||'').replace(/[^a-zA-Z0-9 _-]/g,'').trim().
 function setup(p,config){
  p.name=safeName(config.name);p.form=[0,1,2].includes(config.form)?config.form:0;p.role=[0,1,2,3].includes(config.role)?config.role:0;p.bot=false;p.spearCount=0;p.nextRole=-1
 }
-const flags=['sticky','sentry','hatch','spiral','wind','launch','jump','use','run','ads','crouch','skill','trap','fire','reload','exit','drop','tilt','roll','blade','draw'];
+const flags=['heavy','sticky','sentry','hatch','spiral','wind','launch','jump','use','run','ads','crouch','skill','trap','fire','reload','exit','drop','tilt','roll','blade','draw'];
 function sanitize(u){
  if(!u||!Number.isFinite(u.yaw)||!Number.isFinite(u.pitch)||!Number.isSafeInteger(u.seq)||u.seq<0||u.seq>2147483647)return null;
  let v={seq:u.seq,yaw:u.yaw%(2*Math.PI),pitch:game.clamp(u.pitch,-1.52,1.52)};
@@ -72,7 +72,7 @@ class Host{
  let w=this.w,inputs={};
  for(let [id,c] of this.clients){
  let u=c.queue.shift();
- if(u){c.ack=u.seq;c.held={launcher:u.launcher,spiral:u.spiral,wind:u.wind,x:u.x,z:u.z,yaw:u.yaw,pitch:u.pitch,run:u.run,crouch:u.crouch,ads:u.ads,fire:u.fire,blade:u.blade,draw:u.draw};c.idle=0}
+ if(u){c.ack=u.seq;c.held={launcher:u.launcher,spiral:u.spiral,wind:u.wind,x:u.x,z:u.z,yaw:u.yaw,pitch:u.pitch,run:u.run,crouch:u.crouch,ads:u.ads,fire:u.fire,heavy:u.heavy,blade:u.blade,draw:u.draw};c.idle=0}
  else if(c.held&&++c.idle<=6)u={...c.held};
  if(u){if(u.fire)u.rewind=this.history[Math.max(0,this.history.length-5-Math.min(6,c.lag||0))];inputs[c.p.id]=u}
  }
@@ -84,7 +84,7 @@ class Host{
  w.events.length=0;this.finished=w.over
  }}
 }
-return {Host,pack,unpack,setup,safeName,version:'16/'+game.Room.version}
+return {Host,pack,unpack,setup,safeName,version:'17/'+game.Room.version}
 })();
 if(typeof module!=='undefined')module.exports=Net;
 

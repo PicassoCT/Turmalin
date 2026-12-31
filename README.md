@@ -1,4 +1,4 @@
-# Turmalin 0.5.10
+# Turmalin 0.5.11
 
 A desktop-browser prototype of a vertical team blood sport. Three.js r159, WebGL, fixed 60 Hz simulation, and a Node WebSocket host. All artwork, geometry and effects are included locally.
 
@@ -25,7 +25,7 @@ Every match starts with an empty shaft. Bot builders rotate pieces upright to es
 
 | Input | Action |
 | --- | --- |
-| Mouse, primary and secondary buttons | Look, fire and aim. With a Warrior launcher equipped, right-click fires a sticky mine. |
+| Mouse, primary and secondary buttons | Look, fire and aim. With a Warrior launcher equipped, right-click uses its secondary attack. |
 | WASD, Shift, C | Move, sprint, crouch or slide |
 | L | Change class |
 | G as Trapper | Aim at a landed center hatch within 6.5 m to seal or reopen it |
@@ -47,7 +47,13 @@ The line under health shows the available energy. A shorter leap uses proportion
 
 With the Fang equipped, tap primary fire for a 105-damage stab. Hold for 0.4 seconds until the lower meter fills and release for one 360° swing. A swing deals 72 damage once per enemy, including enemies behind you. Look around freely while charging. The camera stays under your control throughout the turn. Watch the forward pull near ledges. Walls block blade contact and active blades can clash.
 
-Right-click with either Warrior launcher equipped to shoot a sticky charge for 15 rounds. The rocket tube fires it straight. The grenade tube lobs it. The charge arms 0.75 seconds after hitting a solid surface. It rides lifts and rotating stones, detects visible enemies within 2.6 m and deals splash damage within 5 m. Base shields absorb charges. A disappearing support, the shooter's death or disconnection disarms the charge. Left-click retains the normal launcher shot.
+[Watch the heavy rocket in flight and its interception](exports/video/Turmalin-Heavy-Rocket.mp4). The clip starts with the final two seconds of charging. It ends with a half-speed view of a shot interrupting the charge and the blast throwing two survivors apart.
+
+As a Warrior, equip the rocket launcher with 4. Hold the right mouse button for 10 seconds to fire a single heavy rocket. A full magazine of 30 rounds is required. Release early to cancel for free. A direct, damaging enemy shot during charging ignites the round at your position. The first second carries a normal payload. Peak damage then grows linearly from 185 to 360, and the radius grows from 7.2 m to 12 m. Solid cover blocks both damage and knockback. The pressure wave can hurl survivors off their feet or off a lift.
+
+Watch for the pulsing red flare on the rocket’s nose. It flies at 13 m/s for up to nine seconds. Shoot it down before it gets close. The blast happens at the point of interception and counts for the defender. The defender can still get caught in the blast. Bots can react to visible incoming heavy rockets.
+
+With the grenade launcher on 5, right-click to lob a sticky charge for 15 rounds. The charge arms 0.75 seconds after hitting a solid surface. It rides lifts and rotating stones, detects visible enemies within 2.6 m and deals splash damage within 5 m. Base shields absorb charges. A disappearing support, the shooter's death or disconnection disarms the charge. Left-click retains the normal launcher shot.
 
 The Warrior carries a Vesper rifle and can harden its armor. Use 4 for a rocket travelling at 16 m/s for up to seven seconds, or 5 for a bouncing grenade with a 2.35-second fuse. Each uses six or four rounds respectively. A direct hit or a bullet interception detonates either. Blast radii are 7.2 m and 6 m. Cover blocks damage, and an interceptor owns the resulting blast. Stay clear of your own splash damage. The Trapper has a precise Thorn lance, scans nearby enemies and spends 50 instead of 60 rounds per mine. The Medic’s Bloom fires rapidly and Mend restores 50 health within 11 m. The classes share an 18-second ability cooldown duration. Ride a team base to resupply. Green drops heal, blue shields and yellow boosts speed. Supplies can be buried in a newly placed room.
 
