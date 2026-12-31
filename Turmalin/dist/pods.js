@@ -52,7 +52,7 @@ function ElevatorPods(ac,mix,bank,decode){
   track.filter.frequency.setTargetAtTime(900+6600*volume,now,.08);
   track.gain.gain.setTargetAtTime(track.level*volume,now,.08)
  }
- function update(w,id,audible,tutorial){
+ function update(w,id,audible,tutorial,announcing=false){
   const p=w.players[id],now=ac.currentTime;
   // The decks sit 100 m apart, so at most one suspended stack is audible.
   const side=p.z<0?1:0,lift=w.lifts[side];
@@ -76,7 +76,8 @@ function ElevatorPods(ac,mix,bank,decode){
   nextMove=now+.035;
   const t=Math.min(1,(26-distance)/18),volume=t*t*(3-2*t);
   if(bed)place(bed,p,lift,volume,now);
-  if(voice)place(voice,p,lift,volume,now)
+  // Keep the foreground clear for the arena loudspeakers.
+  if(voice)place(voice,p,lift,announcing?volume*.19:volume,now)
  }
  return {begin,update,stop}
 }

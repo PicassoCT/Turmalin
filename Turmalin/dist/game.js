@@ -14,7 +14,7 @@ const icons={
 };
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+icons[k]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
-const opts={name:'Rook',form:0,role:0,count:10,skill:1,fov:78,sens:1,motion:true,quality:1,adaptive:true,pbr:true,normals:true,sound:true};
+const opts={name:'Rook',form:0,role:0,count:10,skill:1,fov:78,sens:1,motion:true,quality:1,adaptive:true,pbr:true,normals:true,sound:true,commentary:true};
 try{Object.assign(opts,JSON.parse(localStorage.turmalin||'{}'))}catch{}
 function save(){try{localStorage.turmalin=JSON.stringify(opts)}catch{}$('callsign').textContent=opts.name;$('sound').innerHTML=icon(opts.sound?'on':'off')}
 save();
@@ -27,7 +27,7 @@ let w=null,id=0,arena=null,paused=false,ending=false,net=null,seq=0,pending=[],o
 let keys={},edge={},yaw=0,pitch=0,ads=false,fire=false,locked=false,drag=false,tab=false,notice='',noticeEnd=0,damage=0,hit=0,kick=0,feed=[],frag=0,aimHead=false;
 let ac,noise;
 const samples={};
-let mix,whizTime=-1,pods;
+let mix,whizTime=-1,pods,herald;
 function pcmBuffer(data,rate){
  const bytes=atob(data),buf=ac.createBuffer(1,bytes.length/2,rate),out=buf.getChannelData(0);
  for(let j=0;j<out.length;j++){
@@ -39,6 +39,7 @@ function loadSamples(){
  if(typeof ShotAudio==='undefined')return;
  mix=ac.createDynamicsCompressor();mix.threshold.value=-12;mix.ratio.value=5;mix.connect(ac.destination);
  for(let [key,data] of Object.entries(ShotAudio))samples[key]=pcmBuffer(data,32000);
+ if(typeof HeraldBank!=='undefined'&&typeof ArenaHerald!=='undefined')herald=ArenaHerald(ac,mix,HeraldBank,pcmBuffer);
  if(typeof PodBank!=='undefined'&&typeof ElevatorPods!=='undefined')pods=ElevatorPods(ac,mix,PodBank,pcmBuffer);
  // Bake a short flexing shaft once. Its higher modes die before the low
  // one settles. The same oscillation drives the tip-anchored visual.
@@ -459,11 +460,12 @@ function settings(exit){
  <label>PBR shading <input type="checkbox" id="pbr" ${opts.pbr?'checked':''}></label>
  <label>Normal maps <input type="checkbox" id="normals" ${opts.normals?'checked':''}></label>
  <label>Camera motion <input type="checkbox" id="motion" ${opts.motion?'checked':''}></label>
- <label>Sound effects <input type="checkbox" id="audio" ${opts.sound?'checked':''}></label>`+button('apply','Apply')+(!w?button('testFps','Benchmark   ·   50 players',true):''),exit);
+ <label>Sound effects <input type="checkbox" id="audio" ${opts.sound?'checked':''}></label>
+ <label>Arena commentator <input type="checkbox" id="commentary" ${opts.commentary?'checked':''}></label>`+button('apply','Apply')+(!w?button('testFps','Benchmark   ·   50 players',true):''),exit);
  if(!w)$('testFps').onclick=()=>{$('apply').click();beginTest()};
  $('apply').onclick=()=>{
  let materials=opts.adaptive!==$('adaptive').checked||opts.pbr!==$('pbr').checked||opts.normals!==$('normals').checked;
- Object.assign(opts,{adaptive:$('adaptive').checked,pbr:$('pbr').checked,normals:$('normals').checked,sens:+$('sens').value,fov:+$('fov').value,motion:$('motion').checked,sound:$('audio').checked,quality:[.6,.8,1][+$('quality').value]});
+ Object.assign(opts,{adaptive:$('adaptive').checked,pbr:$('pbr').checked,normals:$('normals').checked,sens:+$('sens').value,fov:+$('fov').value,motion:$('motion').checked,sound:$('audio').checked,commentary:$('commentary').checked,quality:[.6,.8,1][+$('quality').value]});
  save();if(arena&&materials){arena.dispose();arena=Arena(view,w,opts)}else if(arena)arena.resize();if(exit)exit();else panel.close()
  }}
 $('settings').onclick=()=>settings();
@@ -685,8 +687,11 @@ function start(count,room){
  console.error(e);menu();modal('Graphics unavailable','<p>Turmalin needs WebGL and hardware acceleration. Open the game in a desktop browser with WebGL enabled.</p>');return
  }
  home.hidden=true;panel.close();ending=false;paused=false;clear();capture();
- pods?.begin();
+ pods?.begin();herald?.begin();
  say((w.players[id].team?'EMBER':'TIDE')+'    /    FIRST TO '+w.goal,3.8)
+}
+function announce(events,initial=false){
+ herald?.update(w,events,opts.sound&&opts.commentary&&!lesson&&!paused&&!ending&&!document.hidden,initial)
 }
 function receive(ack,s){
  let prev=w.players[id],time=performance.now(),p=s.players[id],reset=!!prev.dead!==!!p.dead||s.control!==w.control;
@@ -710,6 +715,7 @@ function receive(ack,s){
  if(!prev.ground)prev.y+=.45*(py-prev.y)
  }}
  if(!lastSnap)for(let q of s.players)if(q.id!==id)Object.assign(w.players[q.id],q);
+ announce(s.events,!lastSnap);
  frames.push({time,s});if(frames.length>6)frames.shift();lastSnap=time;
  for(let e of s.events)playEvent(e);
  if(s.stats)s.stats.forEach((v,i)=>Object.assign(w.players[i],{stats:v,kills:s.players[i].kills,deaths:s.players[i].deaths}));
@@ -747,7 +753,7 @@ function releaseMouse(){
  ungrabbed=paused=true;clear();
  if(document.pointerLockElement)document.exitPointerLock()
 }
-function clear(){for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();pods?.stop();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
+function clear(keepHerald=false){if(!keepHerald)herald?.stop();for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();pods?.stop();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
 function capture(){
  try{let a=view.requestPointerLock();if(a&&a.catch)a.catch(()=>say('DRAG TO LOOK   /   CLICK TO FIRE'))}catch{}
 }
@@ -835,7 +841,8 @@ function report(){
  }}
 }
 function finish(){
- if(ending)return;ending=true;clear();if(document.pointerLockElement)document.exitPointerLock();
+ // A layer payout usually ends the round on the very tick of the clear.
+ if(ending)return;ending=true;clear(!!lastLayer&&lastLayer.t===w.t);if(document.pointerLockElement)document.exitPointerLock();
  let p=w.players[id],score=w.topOut==null?w.score[p.team]-w.score[1-p.team]:w.topOut===p.team?-1:1;
  let results=report();
  modal(score===0?'Draw':score>0?'Victory':'Defeat',(w.topOut==null?'':'<p>'+(w.topOut?'EMBER':'TIDE')+' BLOCKED THE SPAWN &nbsp; / &nbsp; TOP OUT</p>')+results.out+(lastLayer&&w.t-lastLayer.t<1?'<p>'+lastLayer.label+'</p>':'')+'<p>'+p.kills+' eliminations · '+p.deaths+' deaths</p>'+(!online?button('again','Play again'):'')+button('leave','Main menu',true),menu,'Rite complete');
@@ -843,7 +850,7 @@ function finish(){
 }
 document.addEventListener('pointerlockchange',()=>{let was=locked;locked=document.pointerLockElement===view;if(was&&!locked&&w&&!paused&&!ending)releaseMouse()});
 window.addEventListener('blur',()=>{clear();if(!bench&&w&&!paused&&!ending)releaseMouse()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pods?.stop()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pods?.stop();herald?.stop()}});
 view.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('wheel',e=>{
  if(w&&!paused&&!ending&&w.control===id){e.preventDefault();arena.zoomBoard(e.deltaY*(e.deltaMode===1?16:1))}
@@ -950,6 +957,7 @@ function advance(){
  }else{
  let dead=p.dead,role=p.role,next=p.nextRole;w.step({[id]:u});if(lesson)teach();
  if(dead&&!p.dead){yaw=p.yaw;pitch=p.pitch;classChanged(p,role,next)}
+ announce(w.events);
  for(let e of w.events)playEvent(e);w.events.length=0;if(w.over)finish()
  }return u
 }
@@ -1441,7 +1449,7 @@ function loop(now){
  if(online)interpolate(now);
  railHum(w.players[id]);huntHum(w.players[id]);stoneMotion(w.players[id]);fallingSpears(w.players[id]);
  let p=w.players[id];if(!p.dead){p.yaw=yaw;p.pitch=pitch}
- if(!online||lastSnap)pods?.update(w,id,opts.sound&&!paused&&!ending&&!document.hidden,!!lesson);
+ if(!online||lastSnap)pods?.update(w,id,opts.sound&&!paused&&!ending&&!document.hidden,!!lesson,!!herald?.active());
  if(p.dead||w.control===id)stroke=release=null;
  // Render between ticks without changing authoritative movement state.
  let x=p.x,y=p.y,z=p.z;
