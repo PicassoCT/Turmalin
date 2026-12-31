@@ -734,6 +734,13 @@ for(let s of [-1,1]){
 // One transparent pass for the entire gallery. Trace the edges of the buried
 // sheets inside the slab instead of sorting overlapping transparent meshes.
 const glass=new T.MeshBasicMaterial({transparent:true,opacity:.075,depthWrite:false});
+// Record the actual surfaces, including the changing depth of the wall panels.
+// The rail's gameplay range extends a little beyond the gallery glass.
+const railWalls=[];
+function outerPanel(x,y,z,w,h,d,color,material=mat){
+ railWalls.push(Sim.box(x,y+h/2,z,w,h,d,'outer'));
+ part(x,y,z,w,h,d,color,material)
+}
 glass.onBeforeCompile=s=>{
  s.uniforms.minerals={value:field};
  s.vertexShader='varying vec3 paneWorld;\n'+s.vertexShader.replace('#include <project_vertex>',`
@@ -789,10 +796,10 @@ for(let s of [1,-1]){
  for(let a of [1,-1]){
  for(let k=0;k<12;k++){
  let x=(11+k*4.4)*a;
- part(x,129,s*49.5,4.2,280,4+rand()*2,iron,panel);
+ outerPanel(x,129,s*49.5,4.2,280,4+rand()*2,iron,panel);
  for(let y=-9;y<264;y+=8)glow(x,y,s*45.4,2.1,.11,.14,y%3?hot:ivory)
  }
- part(a*9.9,129,s*50,.9,280,11,black,panel);
+ outerPanel(a*9.9,129,s*50,.9,280,11,black,panel);
  for(let i=0;i<4;i++)part(a*(8.4+i*.29),129,s*53,.13,280,.13,metal,mat,cyl);
  for(let x of [40.2,43.25])for(let z of [11,17,28,32])part(s*x,129,a*z,.24,280,.24,black);
  for(let i=0;i<5;i++){
@@ -808,15 +815,15 @@ for(let s of [1,-1]){
  part(x,height,s*40.84,1,.39,1,0x90714f,mat,cyl);
  glow(x,height+.25,s*40.84,.7,.095,.7,hot)
  }}
- part(0,129,s*57,22,280,2,iron,panel);
+ outerPanel(0,129,s*57,22,280,2,iron,panel);
  for(let x of [-8,-4,4,8])glow(x,129,s*54.9,.13,280,.1,team(s<0?1:0));
  for(let k=-7;k<=7;k++){
- part(45.55*s,129,k*8,.6,280,.72,black,panel);
+ outerPanel(45.55*s,129,k*8,.6,280,.72,black,panel);
  glow(45.2*s,129,k*8,.1,280,.09,0xff9d46);
- part(45.55*s,129,k*8+4,.32,280,7.7,0x68cbe0,glass);
+ outerPanel(45.55*s,129,k*8+4,.32,280,7.7,0x68cbe0,glass);
  }
  for(let y=-8;y<284;y+=8){
- part(s*45.5,y,0,.7,.49,114,iron);
+ outerPanel(s*45.5,y,0,.7,.49,114,iron);
  if(y>264){
  // Meet the end beams at the inner edge. Overlapping the corners
  // put two different sets of panel UVs on the same horizontal face.
@@ -3245,6 +3252,7 @@ ash.frustumCulled=false;scene.add(ash);
 let effects=[],kick=0,hit=0,hitRoll=0,hitPitch=0,ads=0,zoom=0,fall=0,lastVy=0,model='',sway=0,bank=0;
 const aura=new T.MeshBasicMaterial({transparent:true,opacity:.26,blending:T.AdditiveBlending,depthWrite:false,fog:false});
 const railLamp=light(scene,glowColors[4],0,0,0,0,11);
+const spall=railDebris(T,Sim,world,scene,railWalls,rand);
 let beams=[];
 // Fixed endpoints in world space. A short hot core leaves four strands of
 // ionised gas. Taper near the muzzle so the shooter can see through the wake.
@@ -3906,6 +3914,7 @@ function event(e,me){
  let a=collector({...q,x:o[0],y:o[1]-(q.crouch?.94:1.58),z:o[2],yaw:Math.atan2(end[0]-o[0],o[2]-end[2]),pitch:Math.atan2(end[1]-o[1],Math.hypot(end[0]-o[0],end[2]-o[2]))},mine);
  if(mine){discharge();flashAge=.125;flash.intensity=8}
  ionWake(a,end);
+ spall.strike(o,end,camera.position);
  for(let point of [a,...marks,end]){burst(point,glowColors[4],24);burst(point,0xffffff,12)}
  for(let point of hits){
  pulseAt(point,glowColors[4],.64,.17);burst(point,0xd5ff7c,12);burst(point,red,6)
@@ -4200,6 +4209,7 @@ function frame(p,dt,u){
  }
  for(let m of clouds)if(m.visible&&(m.material.uniforms.age.value+=dt*m.userData.rate)>1)m.visible=false;
  drawStream(dt);wake(p,dt);muzzleLamp.intensity*=Math.exp(-20*dt);drawRails(p,dt);
+ spall.advance(dt,god);
  if(effects.length>480)effects.splice(0,effects.length-480);
  for(let f of effects){
  if(f.from){
@@ -4319,7 +4329,11 @@ function dispose(){
 // Compile a representative bay against the actual arena lights during load.
 // Turning to face the banquet no longer creates its material programs at once.
 renderer.compile?.(sampleFeast,camera,scene);
-return {adapt,fatal:()=>lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard}
+renderer.compile?.(spall.mesh,camera,scene);
+function clearImpacts(){
+ beams.length=effects.length=0;impactLight.intensity=0;spall.clear()
+}
+return {adapt,fatal:()=>lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard,clearImpacts}
 }
 
 
@@ -4426,4 +4440,145 @@ function fossilFinish(material,tile,normals){
  };
  return material
 }
-if(typeof module!=='undefined')module.exports={fossilFinish};
+// Intersect the authoritative rail segment, not the offset muzzle trail.
+// The fixed prefix contains the galleries, piers, parapets and stone sills.
+// Player-built rooms, combatants and moving lifts never enter this query.
+function railCuts(Sim,world,walls,start,end){
+ const [x,y,z]=start,o={x,y,z},b={x:end[0],y:end[1],z:end[2]};
+ const dx=b.x-x,dy=b.y-y,dz=b.z-z,len=Math.hypot(dx,dy,dz);
+ if(len<.001)return [];
+ const v={x:dx/len,y:dy/len,z:dz/len},back={x:-v.x,y:-v.y,z:-v.z};
+ const hit={},spans=[],cuts=[];
+ let limit=len+.0001,wall;
+ for(const panel of walls){
+ const a=Sim.ray(o,v,panel,limit,hit);
+ if(a>0&&a<limit){limit=a;wall=hit.normal}
+ }
+ for(let i=0;i<world.fixedCount;i++){
+ const box=world.boxes[i];
+ if(Math.max(y,b.y)<box.y-box.h||Math.min(y,b.y)>box.y)continue;
+ const a=Sim.ray(o,v,box,limit,hit);
+ if(a>=limit)continue;
+ const enter=hit.normal,exit=len-Sim.ray(b,back,box,len+.0001,hit);
+ if(exit>a+.001)spans.push({a,enter,exit,leave:hit.normal})
+ }
+ function add(t,n,outer=false){
+ if(t>.001)cuts.push({x:x+t*v.x,y:y+t*v.y,z:z+t*v.z,n,outer})
+ }
+ // Merge touching solids. A joint inside a parapet has no exposed face.
+ spans.sort((a,b)=>a.a-b.a);
+ for(let i=0;i<spans.length;i++){
+ let span=spans[i];
+ add(span.a,span.enter);
+ while(i+1<spans.length&&spans[i+1].a<=span.exit+.015){
+ const next=spans[++i];if(next.exit>span.exit)span=next
+ }
+ if(span.exit<Math.min(limit,len)-.001)add(span.exit,span.leave)
+ }
+ if(wall)add(limit,wall,true);
+ return cuts
+}
+
+// One opaque, instanced batch. A chipped five-sided flake has two uneven
+// fracture surfaces. The outer edge catches more light than the inner ridges.
+function railDebris(T,Sim,world,scene,walls,random=Math.random){
+ const rim=[[-.34,-.46,0],[.09,-.36,0],[.48,-.17,0],[.18,.61,0],[-.40,.07,0]];
+ const positions=[],corners=[];
+ for(const side of [1,-1])for(let i=0;i<rim.length;i++){
+ const a=rim[i],b=rim[(i+1)%rim.length];
+ positions.push(...(side>0?a:b),...(side>0?b:a),-.09*side,-.13,.14*side);
+ corners.push(1,0,0,0,1,0,0,0,1)
+ }
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('corner',new T.Float32BufferAttribute(corners,3));
+ geometry.computeVertexNormals();
+ const shader=new T.ShaderMaterial({
+ vertexShader:`
+ attribute vec3 corner;
+ varying vec3 edge,N,eye;
+ varying float heat;
+ void main(){
+ mat3 m=mat3(instanceMatrix);
+ vec3 scale2=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
+ N=normalize(m*(normal/max(scale2,vec3(.0000001))));
+ vec4 p=instanceMatrix*vec4(position,1.);
+ eye=cameraPosition-p.xyz;edge=corner;heat=instanceColor.r;
+ gl_Position=projectionMatrix*viewMatrix*p;
+ }`,
+ fragmentShader:`
+ varying vec3 edge,N,eye;
+ varying float heat;
+ void main(){
+ vec3 v=normalize(eye),r=reflect(-v,N);
+ float fresnel=pow(1.-clamp(dot(N,v),0.,1.),3.);
+ vec3 px=edge/max(fwidth(edge),vec3(.0001));
+ float lip=1.-smoothstep(.0,.94,px.z);
+ float ridge=1.-smoothstep(.0,.55,min(px.x,px.y));
+ float glint=pow(max(0.,dot(r,vec3(-.44,.78,.44))),18.);
+ float skylight=smoothstep(.22,.96,r.y);
+ float ember=smoothstep(.48,.98,-r.y);
+ vec3 black=vec3(.026,.017,.056)+vec3(.06,.095,.135)*skylight;
+ vec3 flash=mix(vec3(.54,.77,.96),vec3(1.,.51,.18),ember);
+ vec3 col=black+flash*(.24*fresnel+.13*ember+.79*glint);
+ col+=mix(flash,vec3(.71,1.,.32),heat)*(.14*ridge+.46*lip+.23*heat);
+ gl_FragColor=vec4(mix(col,vec3(.137,.204,.251),smoothstep(25.,102.,length(eye))*.85),1.);
+ }`
+ });
+ const cap=192,mesh=new T.InstancedMesh(geometry,shader,cap);
+ mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(cap*3),3);
+ mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+ mesh.frustumCulled=false;mesh.count=0;mesh.visible=false;scene.add(mesh);
+ const pieces=[],pose=new T.Object3D();
+ function strike(start,end,eye){
+ const cuts=railCuts(Sim,world,walls,start,end);
+ for(const p of cuts)p.distance=eye.distanceToSquared(p);
+ // A vertical rail can traverse 33 gallery floors. Keep the final wall
+ // impact and give the nearest exposed breaks the rest of the shot budget.
+ cuts.sort((a,b)=>Number(b.outer)-Number(a.outer)||a.distance-b.distance);
+ let budget=64;
+ for(const p of cuts){
+ if(!budget)break;
+ const n=p.n,count=Math.min(budget,p.outer?26:14);
+ budget-=count;
+ for(let i=0;i<count;i++){
+ const angle=i*2.4+random()*.5,speed=1+random()*4;
+ const u=Math.cos(angle)*speed,v=Math.sin(angle)*speed;
+ const out=1.4+random()*4,size=i<4?.27+random()*.23:.075+random()*.17;
+ pieces.push({
+ x:p.x+.045*n.x,y:p.y+.045*n.y,z:p.z+.045*n.z,
+ vx:n.x?n.x*out:u,vy:n.y?n.y*out:v+1.5,vz:n.z?n.z*out:n.x?u:v,
+ size,width:.34+random()*.68,spin:5+random()*13,angle,turn:0,age:0,life:1.55+random()*.68,bounced:false
+ })
+ }
+ }
+ if(pieces.length>cap)pieces.splice(0,pieces.length-cap)
+ }
+ function advance(dt,overview){
+ if(!pieces.length)return;
+ let count=0;
+ for(const p of pieces){
+ const old=p.y;
+ p.age+=dt;p.turn+=dt*p.spin;p.x+=dt*p.vx;p.z+=dt*p.vz;p.y+=dt*(p.vy-10*dt);p.vy-=20*dt;
+ if(p.age>=p.life||p.y<=Sim.lavaY)continue;
+ // Check the local support only on a deck crossing. Shafts and open
+ // ledges let flakes keep falling. On stone they skip once, then settle.
+ const level=old<0?Sim.rimY:Math.floor(old/Sim.H)*Sim.H;
+ if(p.y<=level&&old>level&&world.around(p,level).some(b=>!b.off&&b.y===level&&Sim.overlap(p,b,0))){
+ if(p.bounced)continue;
+ p.bounced=true;p.y=level+.035;p.vy*=-.29;p.vx*=.64;p.vz*=.64;p.spin*=.48;
+ p.life=Math.min(p.life,p.age+.43)
+ }
+ const size=p.size*Math.min(1,(p.life-p.age)*3.6),a=p.turn;
+ pose.position.set(p.x,p.y,p.z);pose.rotation.set(p.angle+a,.71*a,p.angle-.46*a);
+ pose.scale.set(size*p.width,size,size);pose.updateMatrix();
+ mesh.setMatrixAt(count,pose.matrix);mesh.instanceColor.setX(count,Math.max(0,1-2*p.age));
+ pieces[count++]=p
+ }
+ pieces.length=mesh.count=count;mesh.visible=!overview&&count>0;
+ if(mesh.visible)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
+ }
+ function clear(){pieces.length=mesh.count=0;mesh.visible=false}
+ return {strike,advance,mesh,clear}
+}
+if(typeof module!=='undefined')module.exports={fossilFinish,railCuts,railDebris};

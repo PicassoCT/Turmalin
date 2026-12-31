@@ -138,7 +138,7 @@ With the grenade launcher on 5, right-click to lob a sticky charge for 15 rounds
 
 The Sniper’s Railgun is on 1. Hold primary fire continuously for 5 seconds. At full charge it automatically spends one round and fires exactly along your aim. Release early to cancel for free. While you charge, particles stream into the muzzle from two cubes away (16 m). Other players can see and hear the buildup. Use right click for magnification. Press F for Echo to reveal enemies within 80 m for two seconds. Staying mobile is important because the spear can interrupt the shot.
 
-The beam pierces chamber walls, floors and multiple enemies. Both base fields stop it. It deals 150 body damage or 225 head damage before armor. Teammates and players with active shields take no damage. A narrow white core flashes along the shot. Green filaments drift apart, curl upward and fade over 3.15 seconds. The afterglow is harmless.
+The beam pierces chamber walls, floors and multiple enemies. Both base fields stop it. It deals 150 body damage or 225 head damage before armor. Teammates and players with active shields take no damage. A narrow white core flashes along the shot. Green filaments drift apart, curl upward and fade over 3.15 seconds. Falling black glass marks where the beam punched through a gallery or struck the outer wall. The shards and afterglow are harmless.
 
 ### Trapper equipment
 

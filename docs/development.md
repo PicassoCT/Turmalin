@@ -105,9 +105,15 @@ Run `node design/title/bundle.cjs` to create `exports/viewers/Turmalin-Title-Com
 
 The [README logo](images/turmalin.svg) uses the title screen lettering and team colours. The README and field manual show staged gameplay from the public 0.5.17 build. Use a public build for repository screenshots so they show the assets players get from a fresh clone.
 
-After making the personal build, run `node tools/gallery-review.cjs` from the project root with Playwright available to Node and Chrome installed at `/usr/bin/google-chrome` (or set `CHROME` to its executable) to capture the nine views and write `exports/viewers/Turmalin-0.5.19-Gallery.html`. Run `node tools/gallery-review.cjs Oblique Atlach` to compare the layered edge with the view straight through the glass.
+After making the personal build, run `node tools/gallery-review.cjs` from the project root with Playwright available to Node and Chrome installed at `/usr/bin/google-chrome` (or set `CHROME` to its executable) to capture the nine views and write `exports/viewers/Turmalin-0.5.20-Gallery.html`. Run `node tools/gallery-review.cjs Oblique Atlach` to compare the layered edge with the view straight through the glass.
 
 The moving gallery shares a seamless bone material across the skeletal guests and all three Atlach meshes. Pores, shrinkage cracks, mineral stains and traces of gilding follow the rack as it rises. PBR controls the variable surface roughness and metallic flecks. Normal Maps controls the relief independently.
+
+### Railgun impacts
+
+After `node tools/bundle.js --public`, run `node tools/rail-review.cjs` to build `exports/viewers/Turmalin-0.5.20-Obsidian.html`. Use the arrow keys to switch between the gallery floor, a viewing pane and the outer wall. Space replays the shot. Each view uses the game's Railgun and renderer.
+
+The client traces the server's shot segment against the fixed gallery geometry and outer panels. Each exposed face sheds fragments. One instanced mesh holds up to 192 shards across all shots. The debris is cosmetic and adds no network messages.
 
 ## Carved galleries and lava
 
