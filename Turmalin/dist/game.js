@@ -59,10 +59,10 @@ function cradleSound(p){
   source.start(t,offset);cradleVoice={source,gain,start:t-offset}
  }
  const a=cradleVoice;
- a.gain.gain.setTargetAtTime(inside*(p.hurt?.12:.29),t,.115);
+ a.gain.gain.setTargetAtTime(inside*((p.hurt||guideVoice?.active()) ? .12 : .29),t,.115);
  Cradle.sync((t-a.start)%a.source.buffer.duration)
 }
-let mix,whizTime=-1,pods,herald;
+let mix,whizTime=-1,pods,herald,guideVoice;
 function pcmBuffer(data,rate){
  const bytes=atob(data),buf=ac.createBuffer(1,bytes.length/2,rate),out=buf.getChannelData(0);
  for(let j=0;j<out.length;j++){
@@ -74,6 +74,7 @@ function loadSamples(){
  if(typeof ShotAudio==='undefined')return;
  mix=ac.createDynamicsCompressor();mix.threshold.value=-12;mix.ratio.value=5;mix.connect(ac.destination);
  for(let [key,data] of Object.entries(ShotAudio))samples[key]=pcmBuffer(data,32000);
+ if(typeof GuideBank!=='undefined'&&typeof TutorialVoice!=='undefined')guideVoice=TutorialVoice(ac,mix,GuideBank,pcmBuffer);
  if(typeof HeraldBank!=='undefined'&&typeof ArenaHerald!=='undefined')herald=ArenaHerald(ac,mix,HeraldBank,pcmBuffer);
  if(typeof PodBank!=='undefined'&&typeof ElevatorPods!=='undefined')pods=ElevatorPods(ac,mix,PodBank,pcmBuffer);
  // Bake a short flexing shaft once. Its higher modes die before the low
@@ -792,7 +793,7 @@ function releaseMouse(){
  ungrabbed=paused=true;clear();
  if(document.pointerLockElement)document.exitPointerLock()
 }
-function clear(keepHerald=false){if(!keepHerald)herald?.stop();for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();stopCradle();pods?.stop();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
+function clear(keepHerald=false){if(!keepHerald)herald?.stop();for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();stopCradle();guideVoice?.stop();pods?.stop();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
 function capture(){
  try{let a=view.requestPointerLock();if(a&&a.catch)a.catch(()=>say('DRAG TO LOOK   /   CLICK TO FIRE'))}catch{}
 }
@@ -889,7 +890,7 @@ function finish(){
 }
 document.addEventListener('pointerlockchange',()=>{let was=locked;locked=document.pointerLockElement===view;if(was&&!locked&&w&&!paused&&!ending)releaseMouse()});
 window.addEventListener('blur',()=>{clear();if(!bench&&w&&!paused&&!ending)releaseMouse()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopCradle();pods?.stop();herald?.stop()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopCradle();guideVoice?.stop();pods?.stop();herald?.stop()}});
 view.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('wheel',e=>{
  if(w&&!paused&&!ending&&w.control===id){e.preventDefault();arena.zoomBoard(e.deltaY*(e.deltaMode===1?16:1))}
@@ -1499,7 +1500,9 @@ function loop(now){
  railHum(w.players[id]);huntHum(w.players[id]);stoneMotion(w.players[id]);fallingSpears(w.players[id]);
  let p=w.players[id];if(!p.dead){p.yaw=yaw;p.pitch=pitch}
  if(!online||lastSnap){
-  pods?.update(w,id,opts.sound&&!paused&&!ending&&!document.hidden,!!lesson,!!herald?.active());
+  const audible=opts.sound&&!paused&&!ending&&!document.hidden;
+  guideVoice?.update(lesson,audible&&!p.dead,p.wall,w.control===id&&!w.reignDrops&&!!w.cursor&&!w.cursor.hard);
+  pods?.update(w,id,audible,!!lesson,!!herald?.active(),!!guideVoice?.active());
   Cradle.speaking(pods?.speaker,ac?.currentTime);
   cradleSound(p)
  }

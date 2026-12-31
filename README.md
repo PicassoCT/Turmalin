@@ -1,4 +1,4 @@
-# Turmalin 0.5.14
+# Turmalin 0.5.15
 
 A desktop-browser prototype of a vertical team blood sport. Three.js r159, WebGL, fixed 60 Hz simulation, and a Node WebSocket host. All artwork, geometry and effects are included locally.
 
@@ -134,6 +134,12 @@ Open http://localhost:8080 on the host. On other machines use the host's LAN add
 The included host is for trusted sessions. It serves both the game and /match. For remote hosting, put both behind HTTPS with WebSocket upgrades enabled and access control. GAME_ORIGIN can allow a separate frontend origin. Room codes identify sessions and provide no authentication. No matchmaking or hosted server is included.
 
 Use the same build for the host and all clients. The host validates inputs, advances at 60 ticks per second and sends quantized player states and events at 20 Hz. Clients predict movement, replay unacknowledged input, and interpolate remote actors. A short position history supports hit checks. The simulated 50-client tests cover tick execution, packets and WebSocket framing in memory. They do not measure WAN latency, packet loss, browser frame rates or real host capacity.
+
+## Tutorial voice
+
+The Cradle guides all eleven lessons. Press B to hear a step again or N to skip. The wall kick cue starts on contact. The drop prompt plays only if you are still placing your first stone after the controls are explained. Movement and input stay live during narration. Pausing or finishing a step fades the line.
+
+The [13 original guide takes](design/audio/snippets/tutorial/) are 48 kHz mono WAV files. To refresh the offline guide bank, install SoX and run `node design/audio/tutorial/pack.cjs`. Run `node tests/guide-test.js` to check the cue order with a simulated audio clock.
 
 ## Arena commentator
 

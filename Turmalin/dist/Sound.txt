@@ -60,3 +60,6 @@ Original voices, pressure locks, glass impacts, coolant and machinery generated 
 
 The Herald
 Original phonetic fragments, creature and relay effects generated with OpenAI Sound. Filterbank vocoding, pitched throat layers and shaft reflections are baked into nine 16 kHz mono calls. The voice uses invented syllables without intelligible dialogue.
+
+Cradle tutorial guide
+Thirteen original spoken takes from design/audio/snippets/tutorial, resampled from 48 kHz to mono 16 kHz PCM for guidebank.js.
