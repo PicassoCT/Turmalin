@@ -709,13 +709,17 @@ function teachHud(){
  text(instruction,X/2,y+18,16*Math.min(1,(width-32)/g.measureText(instruction.toUpperCase()).width),white);
  text('B   RESTART STEP      N   SKIP      P   MENU',X/2,y+42,13,'#abc0c8')
 }
+let cradleGlance=false,glancePhase=0;
 let acc=0,roomName='',startTime=0;
 function start(count,room){
  online=!!count;if(!online)id=0;
  roomName=room||'';w=new Sim.World(lesson?2:count||opts.count,opts.skill);w.remote=online;
  Net.setup(w.players[id],opts);
  launcher=0;spiral=blade=false;predictions.clear();seq=0;pending=[];outbox=[];frames=[];lastSnap=0;acc=0;feed=[];lastLayer=null;damage=hit=kick=frag=0;startTime=performance.now();
- yaw=w.players[id].yaw;pitch=-.05;
+ // A single waking glance in solo play. Use the actual aim direction so
+ // the weapon and reticle agree. Any mouse input hands over immediately.
+ cradleGlance=opts.motion&&!online&&!lesson;glancePhase=0;
+ yaw=w.players[id].yaw;pitch=cradleGlance?.94:-.05;
  try{arena=Arena(view,w,opts)}catch(e){
  console.error(e);menu();modal('Graphics unavailable','<p>Turmalin needs WebGL and hardware acceleration. Open the game in a desktop browser with WebGL enabled.</p>');return
  }
@@ -917,6 +921,7 @@ document.addEventListener('mousemove',e=>{
  let dx=Number.isFinite(e.movementX)?e.movementX:e.clientX-pointerX;
  let dy=Number.isFinite(e.movementY)?e.movementY:e.clientY-pointerY;
  pointerX=e.clientX;pointerY=e.clientY;
+ if(dx||dy)cradleGlance=false;
  if(stroke&&stroke.lance&&!ads){
  stroke.x+=dx;stroke.y+=dy;
  if(!stroke.side&&Math.hypot(stroke.x,stroke.y)>=9)stroke.side=Math.sign(Math.abs(stroke.x)>Math.abs(stroke.y)?stroke.x:stroke.y);
@@ -966,6 +971,15 @@ window.addEventListener('keyup',e=>{
  if(e.code==='Space'&&keys.Space&&w&&!paused&&!ending&&w.control!==id)edge.launch=1;
  delete keys[e.code];if(e.code==='Tab')tab=false});
 function input(){
+ if(cradleGlance){
+  if(fire||ads||stroke||keys.ArrowUp||keys.ArrowDown||!opts.motion)cradleGlance=false;
+  else{
+   const moving=keys.KeyW||keys.KeyS||keys.KeyA||keys.KeyD||keys.Space;
+   if(moving||glancePhase>0||w.t>.38)glancePhase=Math.min(1,glancePhase+Sim.dt/(moving?.22:1.21));
+   pitch=.94-.99*glancePhase*glancePhase*(3-2*glancePhase);
+   if(glancePhase===1)cradleGlance=false
+  }
+ }
  if(!paused&&w.control!==id){yaw+=((keys.ArrowRight||0)-(keys.ArrowLeft||0))*.044;pitch=clamp(pitch+((keys.ArrowUp||0)-(keys.ArrowDown||0))*.033,-1.52,1.52)}
  let a=edge,attack=release;edge={};release=null;
  return {yaw,pitch,blade,spiral,launcher,heavy:heavyHeld,sticky:!!a.sticky,sentry:!!a.sentry,spear:a.spear,draw:!!stroke,...attack,seq:++seq,x:(keys.KeyD||0)-(keys.KeyA||0),z:(keys.KeyW||0)-(keys.KeyS||0),run:!!(keys.ShiftLeft||keys.ShiftRight),wind:!!keys.Space&&w.control!==id,launch:!!a.launch,ads:ads&&!blade,crouch:!!(keys.KeyC||keys.ControlLeft),reload:!!a.KeyR,fire:fire&&!blade,trap:!!a.KeyT,hatch:!!a.KeyG,skill:!!a.KeyF,use:!!a.KeyE,

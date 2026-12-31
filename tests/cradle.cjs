@@ -50,6 +50,17 @@ for(const [id,lift] of lifts.entries()){
   }});
   return tally
  }
+ const glass=root.getObjectByName('Chalice lens').material.uniforms;
+ for(let form=0;form<3;form++){
+  C.speaking({team:id,form,x:0,at:1,length:9},.95);
+  update(0,0,0);assert.equal(glass.wake.value,0);
+  C.speaking({team:id,form,x:0,at:1,length:9},1.6);
+  update(0,0,0);assert.equal(glass.wake.value,1);
+  const position=glass.livePod.value;
+  const lit=pods.find(c=>position.x===c.x&&position.y===c.y&&position.z===c.z);
+  assert.equal(lit.kind,['Human','Android','Galerta'][form]);
+  C.speaking(null,0);update(0,0,0);assert.equal(glass.wake.value,0)
+ }
  for(const q of [.55,1]){
   update(0,0,0,q);
   assert.equal(inventory()['Chalice lens'],38);

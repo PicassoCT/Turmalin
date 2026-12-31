@@ -1613,11 +1613,10 @@ let lifts=world.lifts.map((b,i)=>{
  let n=i<2?4:b.k==='return'?2:1;
  for(let a=0;a<n;a++)for(let f of [-1,1])part((a-(n-1)/2)*b.w/n,-.35,b.d*f/4,b.w/n-.008,.7,b.d/2-.008,0xe5e4d8,paving);
  for(let a of [-1,1]){
- if(i>=2)glow(0,-.12,b.d*a*.5,b.w,.15,.1,c);
- if(i>=2)glow((b.w-.5)*a/2,.016,0,.14,.03,b.d,c);
- if(i<2){
- standard(a*4.85,7.02,Math.sign(b.z),b.z);
-
+ if(i<2)standard(a*4.85,7.02,Math.sign(b.z),b.z);
+ else{
+ glow(0,-.12,b.d*a*.5,b.w,.15,.1,c);
+ glow((b.w-.5)*a/2,.016,0,.14,.03,b.d,c)
  }}
  bake(obj);if(i<2)basePortal(obj,i,c);return obj
 });

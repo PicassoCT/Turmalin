@@ -131,7 +131,7 @@ Use the same build for the host and all clients. The host validates inputs, adva
 
 ## The Cradle
 
-Look up on the starting deck. A human, android or Galerta wakes inside one of 38 hanging cells. Its lens turns amber as the first voice plays. Turn back from the exit to see a longer capsule above the floor seal. The seal pulses in time with a resting heartbeat. Follow the team-colored veins through the protective door. The sound recedes as you leave the base.
+Solo play begins with a brief look up at the cells if camera motion is enabled. Move or aim to take over immediately. A human, android or Galerta wakes inside one of 38 hanging cells. Its lens turns amber as the first voice plays. Turn back from the exit to see a longer capsule above the floor seal. The seal pulses in time with a resting heartbeat. Follow the team-colored veins through the protective door. The sound recedes as you leave the base.
 
 The [listening room](design/pods/index.html) lets you hear all eight takes and switch between four paintings. The [Max model](models/Turmalin-Cradle01.max), [editing notes](models/Cradle/README.md) and [sound notes](design/pods/README.md) share the same design.
 
