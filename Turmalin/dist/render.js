@@ -779,7 +779,35 @@ const cushion=new T.SphereGeometry(.5,24,16);
  }
  cushion.computeVertexNormals()
 }
-function feast(variant){
+const collection=globalThis.TurmalinArt;
+function restored(data,stride=3){
+ function raw(s,kind){let bytes=atob(s),a=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)a[i]=bytes.charCodeAt(i);return new kind(a.buffer)}
+ let g=new T.BufferGeometry(),v=raw(data.v,Float32Array);
+ if(stride===3)g.setAttribute('position',new T.BufferAttribute(v,3));
+ else{
+ let b=new T.InterleavedBuffer(v,8);
+ for(let [key,k,n] of [['position',0,3],['normal',3,3],['uv',6,2]])g.setAttribute(key,new T.InterleavedBufferAttribute(b,n,k))
+ }
+ g.setIndex(new T.BufferAttribute(raw(data.i,Uint16Array),1));
+ if(stride===3)g.computeVertexNormals();
+ if(data.tint)g.setAttribute('color',new T.BufferAttribute(raw(data.tint,Uint8Array),3,true));
+ return g
+}
+let effigy=null,effigyLevels=[],lance=null;
+
+// Cthulhu's Final Party. All guests travel with the viewing gallery.
+const husk=new T.SphereGeometry(.5,18,14);
+{
+ const p=husk.attributes.position;
+ for(let i=0;i<p.count;i++){
+ const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x);
+ const r=1-.18*Math.pow(Math.sin(5*a+2*y),4)-.12*Math.pow(Math.sin(9*a-2*y),6)-.12*Math.sin(16*y+a*3);
+ p.setXYZ(i,x*r,.87*y-.12*Math.pow(2*y,6),z*r)
+ }
+ husk.computeVertexNormals()
+}
+function feast(variant,guest,bay){
+
  const wine=[0x69182b,0x302444,0x144041][variant],fabric=[0x97263e,0x533150,0x206364][variant];
  const gilt=(x,y,z,w,h,d)=>part(x,y,z,w,h,d,gold,relicMetal);
  const pad=(x,y,z,w,h,d,c,angle=0)=>part(x,y,z,w,h,d,c,velvet,cushion,0,0,angle);
@@ -809,6 +837,57 @@ function feast(variant){
  strand([[-3.4,.91,z],[-4.72,1.89,z],[-5.72,4.6,z],[-6.36,4.88,z],[-6.47,4.36,z],[-6.18,4.38,z]],.174,gold,.4,20);
  orb(-6.19,4.36,z,.29,.29,.29,gold)
  }
+ function cup(x,y,z,scale=1){
+ const s=scale;
+ part(x,y-.36*s,z,s,s,s,gold,relicMetal,vessel);
+ band(x,y+.75*s,z,.94*s);
+ band(x,y+.37*s,z,.7*s,oldGold);
+ orb(x,y+.7*s,z,.84*s,.045*s,.84*s,0x310c1b)
+ }
+ if(guest==='spider'){
+ // Atlach rests against the bolster. The same transform places the stem
+ // between the sculpted fingers on all three levels of detail.
+ pad(2.27,2.24,-.56,4.7,1.47,2.73,wine,-.21);
+ pad(-2.01,2.33,-.57,3.54,1.18,2.77,fabric,.24);
+ // Deep creases and contact shadows where the body sinks into the pads.
+ part(1.42,2.76,-.55,3.28,.34,2.45,0x101018,velvet,cushion,0,0,-.17);
+ part(-1.35,2.68,-.65,2.35,.27,2.09,0x151823,velvet,cushion,0,0,.22);
+ if(collection&&collection.idol){
+ // Bend the near pair of legs down at the joints to clear the toast.
+ effigyLevels=collection.idol.map(data=>{
+ const geo=restored(data),p=geo.attributes.position;
+ for(let i=0;i<p.count;i++){
+ const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+ const weight=T.MathUtils.smoothstep(x,1.12,2.38)*T.MathUtils.smoothstep(z,.08,1.93)*(1-T.MathUtils.smoothstep(y,1.48,2.06));
+ p.setY(i,y-1.11*weight)
+ }
+ geo.computeVertexNormals();
+ return geo
+ });
+ effigy=new T.Mesh(effigyLevels[1],physical({color:0xfff1de,vertexColors:!!collection.idol[0].tint,roughness:.88,metalness:.055}));
+ effigy.position.set(-.37,3.72,-.12);
+ effigy.rotation.set(.13,-1.09,.24,'ZXY');
+ effigy.scale.setScalar(1.25);
+ bay.add(effigy);
+ effigy.updateMatrix();
+ const socket=(x,y,z)=>new V(x,y,z).applyMatrix4(effigy.matrix).toArray();
+ cup(...socket(.605,1.4,2.405),1.12);
+ }else{
+ // Original arachnid skeleton for installations without the sculpture.
+ for(let j=0;j<11;j++){
+ let t=j/10,r=.76+1.92*Math.sin(t*3.14);
+ part(.26+3.48*t,3.06-.22*t,-.5,r,r,r,marrow,mat,trim,0,1.57,.14)
+ }
+ orb(-.56,3.39,0,2.17,1.62,2.11,marrow);
+ for(let i=0;i<6;i++)orb(-1.32+i*.29,3.65+.14*Math.sin(i*.62),.88,.27,.39,.31,0x170d0a);
+ for(let s of [-1,1])for(let i=0;i<4;i++){
+ let q=[-.6+i*.36,3.12,.15],k=[s*(1.9+i*.95),6.87-i*.73,-1+i*.78],a=[s*(.65+i*.83),7-i*.73,1+i*.53];
+ boneLine(q,k,.21);boneLine(k,a,.145);rod(a,[a[0]-s*.46,a[1]-.66,a[2]+.16],.21,marrow,mat,spike)
+ }
+ boneLine([-.84,3.01,.36],[-1.69,3.68,1.78],.15);
+ boneLine([-1.69,3.68,1.78],[-2.65,4.75,2.11],.12);cup(-2.65,4.75,2.11,1.2)
+ }
+ }else{
  // Articulated lumbar chain, barrel ribs wrapping from spine to sternum.
  const lift=variant===1?.46:variant===2?-.18:0;
  const spine=t=>[.42-3.85*t,2.11+(2.18+lift)*t-.32*Math.sin(t*Math.PI),-.37-.35*t];
@@ -825,7 +904,17 @@ function feast(variant){
  }
  }
  boneLine([-2.47,4.07+lift,.61],[-.65,2.74,.69],.19);
- for(let s of [-1,1]){
+ if(guest==='conch'||guest==='deep'){
+ // A tail that trails over the far arm of the couch.
+ let last=[.36,2.38,0];
+ for(let i=1;i<=29;i++){
+ let t=i/29,p=[.36+6.6*t-.7*t*t,2.38+.96*Math.sin(t*5.8)-1.12*t*t+1.23*t,2.52*t*t],r=.62*(1-.83*t);
+ rod(last,p,r*1.21,shadowBone);orb(...p,r,r*1.36,r*1.3,marrow);
+ rod(p,[p[0]-.12,p[1]+r*2,p[2]],r*.5,marrow,mat,spike);
+ if(i%5===1)part(...p,r*1.53,r*1.53,r*1.53,gold,relicMetal,trim,0,Math.PI/2);
+ last=p
+ }
+ }else for(let s of [-1,1]){
  orb(.37,2.32,s*.42,.97,1.04,.46,0xaa906c);
  let knee=[2.6,2.2+(s>0?.11:.97+variant*.2),s*.64],ankle=[4.97,2.1,s*.84];
  boneLine([.55,2.26,s*.47],knee,.27);boneLine(knee,ankle,.205);
@@ -834,6 +923,81 @@ function feast(variant){
  }
  // Long skull tipped toward the cup, paired orbits, fluted crest and mandible.
  const h=4.98+lift,head=[-3.48,h,.06];
+ if(guest==='host'||guest==='deep'){
+ // A bleached mantle, six empty sockets and a beard of jointed feelers.
+ const king=guest==='host',cx=-2.95,cy=h+.12;
+ boneLine(spine(1),[cx,cy,.25],.4);
+ part(cx-.28,cy+.52,-.1,2.52,king?2.89:2.08,2.25,marrow,mat,sphere,-.28,0,.39);
+ orb(cx,cy,.64,2.15,1.56,1.46,0xb79877);
+ for(let s of [-1,1]){
+ for(let i=0;i<3;i++){
+ let x=cx+s*(.41+.28*i),y=cy+.12+i*.25,z=1.29-i*.16,d=.55-i*.085;
+ part(x,y,z,d,d*.73,d*.42,0x211218,velvet,sphere,0,s*.32,s*.45);
+ boneLine([x-s*.25,y+.11,z],[x+s*.21,y+.34,z-.18],.107)
+ }
+ const elbow=[cx+s*2.08,cy+1.53,-1.62];
+ boneLine([-2.77,3.8,-1],elbow,.24);
+ for(let j=0;j<5;j++){
+ const x=cx+s*(2.18+.48*j),y=cy+.48+.58*j;
+ strand([elbow,[x,y,-1.76],[x+.48*s,y-.8,-1.94],[x+.8*s,3.1+.36*j,-2.16]],.155,king?marrow:shadowBone,.91,12)
+ }
+ }
+ for(let i=-4;i<=4;i++){
+ let x=cx+.19*i,d=1.83+.73*Math.cos(i*1.6),a=.39*i;
+ const knots=[[x,cy-.19,1.19],[x+.48*a,cy-.87,1.64],[x+.57*a+.19*Math.sin(i),cy-d,1.94],[x+.29*a+.45,cy-d-.19,2.14],[x+.63,cy-d+.17,2.2]];
+ strand(knots,.265,0xb3946e,.88,18);
+ const curl=new T.CatmullRomCurve3(knots.map(p=>new V(...p))).getPoints(15);
+ for(let k=1;k<14;k++){
+ const r=.155*(1-k/21),pt=curl[k];
+ orb(pt.x,pt.y,pt.z+r*.65,r,r*.79,r*.55,k%5?ivory:gold)
+ }
+ }
+ if(king){
+ for(let j=-6;j<=6;j++){
+ const x=cx-.5+.18*j,y=cy+1.25,z=.73-.016*j*j;
+ rod([x,y,z],[x+.105*j,cy+2.92-.15*Math.abs(j),z-.7],.31,j%2?oldGold:gold,relicMetal,spike);
+ orb(x,y,z,.218,.221,.213,j?gold:0x249d88)
+ }
+ }
+ }else if(guest==='ibis'){
+ // An arched cervical column and a long broken bill.
+ const neck=new T.CatmullRomCurve3([spine(1),[-3.72,h+.16,0],[-3.22,h+1.36,-.18],[-2,h+1.23,.14]].map(p=>new V(...p))).getPoints(16);
+ for(let i=0;i<neck.length;i++){
+ let p=neck[i];
+ orb(p.x,p.y,p.z,.33,.36,.41,i%4?marrow:gold);
+ rod(p.toArray(),[p.x-.42,p.y+.13,p.z-.14],.17,shadowBone,mat,spike)
+ }
+ part(-1.97,h+1.24,.15,1.96,1.18,1.41,marrow,mat,sphere,.13,-.25,-.28);
+ orb(-1.77,h+1.25,.78,.85,.69,.32,0x1d1012);
+ part(-1.77,h+1.26,.9,.81,.76,.8,oldGold,relicMetal,trim);
+ for(let s of [-1,1])strand([[-1.46,h+1.09,.29],[-.55,h+.78+s*.16,.82],[.29,h+.09+s*.18,1.54],[.73,h-.59+s*.19,1.75]],s>0?.36:.2,s>0?marrow:shadowBone,.93,16);
+ for(let i=0;i<9;i++){
+ let t=i/8;
+ rod([-2.27,h+1.58,.08],[-4.8+2.17*t,h+1.51+1.29*t,-1],.21,i%2?gold:marrow,mat,spike)
+ }
+ }else if(guest==='conch'){
+ // A spiral shell, ring of teeth and two additional pairs of drinking arms.
+ boneLine(spine(1),head,.25);
+ let prev;
+ for(let j=0;j<72;j++){
+ let a=j*.207,r=.13+.101*a,x=-3.37+r*Math.cos(a),y=h+.43+r*Math.sin(a);
+ let p=[x,y,.54-.05*a];
+ if(prev)rod(prev,p,.31+.026*a,marrow);
+ rod(p,[x+.45*Math.cos(a),y+.45*Math.sin(a),.84],.16,j%5?shadowBone:gold,mat,spike);
+ prev=p
+ }
+ orb(-3.02,h,.91,1.52,1.51,.44,0x1e1218);
+ for(let j=0;j<22;j++){
+ let a=j*Math.PI/11;
+ rod([-3.02+.72*Math.cos(a),h+.72*Math.sin(a),1.01],[-3.02+.42*Math.cos(a),h+.42*Math.sin(a),1.26],.15,marrow,mat,spike)
+ }
+ for(let i=0;i<4;i++){
+ const x=-1.52+1.53*i,y=h+.64+.51*Math.sin(1.7*i),z=.3+.3*i;
+ const elbow=[x-.53,3.75+i*.15,z-.76];
+ boneLine(spine(.95-.16*i),elbow,.14);boneLine(elbow,[x,y,z],.119);cup(x,y,z,.7+i*.08);
+ for(let j=-1;j<2;j++)strand([[x,y,z],[x-.2,y+.09*j,z+.12],[x+.12,y+.09*j,z+.1]],.078,marrow,.53,5)
+ }
+ }else{
  boneLine(spine(1),head,.28);
  part(-3.65,h+.24,-.33,1.88,1.61,2.22,marrow,mat,sphere,-.28,0,.27);
  orb(-3.24,h,.53,1.43,1.16,1.05,0xb19772);
@@ -858,6 +1022,7 @@ function feast(variant){
  rod([x,h+.77,.32],[x-.38,h+1.76-.19*Math.abs(k),-.26],.21,k%2?gold:oldGold,relicMetal,spike)
  }
  for(let k=-6;k<=6;k++)orb(-3.55+k*.131,h+.63-k*.045,.72-k*k*.006,.17,.17,.17,k?gold:0x36d5b9);
+ }
  // Outstretched arm, fingers still curled around a raised wine cup.
  const palm=[.87,3.54+lift,.83],elbow=[-.5,3.04,.3];
  boneLine([-2.54,4.13+lift,-.21],elbow,.206);
@@ -876,15 +1041,36 @@ function feast(variant){
  boneLine([-2.39,1.57,2.27],[x,1.21,2.4],.095);
  boneLine([x,1.21,2.4],[x+.05,.78+Math.abs(2-j)*.104,2.43],.077)
  }
+ }
  // Low offering table, repoussé dishes, pomegranates, grapes and amphora.
  part(2,.65,2.96,6.35,.2,1.91,0x3e2420);gilt(2,.75,2.96,6.45,.09,1.95);
  for(let x of [-.85,4.81])part(x,.35,2.96,.21,.65,.82,oldGold);
  for(let x of [.03,2.04]){
  orb(x,.89,2.94,1.86,.24,1.56,gold,relicMetal);band(x,1.01,2.94,1.59);
- for(let j=0;j<36;j++){
- let a=j*2.39,r=.096*Math.sqrt(j),d=x>1?.33:.24;
- orb(x+Math.cos(a)*r,1.58-r+.08*Math.sin(j),2.94+Math.sin(a)*r,d,d,d,[0x541e39,0x502536,0x2d233b,0xc5421a,0xe6882a,0x943411][j%3+(x>1?3:0)])
+ // Dried clusters, naked stems and two leathery pomegranates.
+ const skin=[0x311922,0x463029,0x4e2a20,0x27171a,0x38201c];
+ if(x<1){
+ for(let j=0;j<4;j++){
+ let z=2.49+.26*j;
+ strand([[x-.72,1.06,z],[x-.14,1.36,z-.05],[x+.56,1.14,z+.08],[x+.83,1.51,z+.06]],.042,0x84613e,.7,7);
+ for(let i=0;i<6;i++){
+ let t=i*.21,point=[x-.59+t,1.11+.17*Math.sin(3*t)+.06*(i%2),z+.04*Math.cos(4*i+j)];
+ rod(point,[point[0]-.095,point[1]+.14,point[2]+.08],.021,0x735334);
+ if((j+2*i)%5)part(...point,.226,.312,.24,skin[(i*3+j)%5],velvet,husk,i,0,.4*j)
  }}
+ }else for(let j=0;j<3;j++){
+ let a=x-.49+.45*j,b=j===1?1.39:1.28,c=3.12-j%2*.47,r=j===1?.92:.72;
+ part(a,b,c,r,r,r,j===1?0x642e1c:0x492824,velvet,husk,.22,j,-.21);
+ for(let k=0;k<5;k++){
+ let t=k*1.257;
+ rod([a,b+.22,c],[a+.15*Math.sin(t),b+.38,c+.15*Math.cos(t)],.093,0x73402b,mat,spike)
+ }
+ for(let k=-2;k<=2;k++){
+ let px=a+.046*k,py=b+.066*k,pz=c+r*(.405-.022*k*k);
+ orb(px,py,pz,.106,.133,.085,0x1d1011);orb(px+.016,py,pz+.035,.053,.08,.046,k%2?0x923626:0x65221e)
+ }
+ }
+ }
  orb(4,1.48,2.97,1.05,1.52,1.06,0x763529);
  part(4,2.23,2.97,.45,.87,.45,oldGold,relicMetal,cyl);
  for(let y of [2.28,2.56,2.69])band(4,y,2.97,.59);
@@ -896,41 +1082,14 @@ for(let s of [-1,1]){
  part(0,-.13,0,111,.32,10,iron,panel);glow(0,.05,4.92,111,.1,.1,hot);bake(rack);
  for(let k=-2;k<=2;k++){
  let bay=group(rack);bay.position.x=k*16+4;
- feast((k+2+(s<0?1:0))%3);bake(bay);
+ const guest=(s>0?['deep','ibis','spider','conch','king']:['ibis','king','host','deep','conch'])[k+2];
+ feast((k+2+(s<0?1:0))%3,guest,bay);bake(bay);
  if(k%2)bay.scale.x=-1
  }
  light(rack,0xffbb79,67,0,6,4,27)
 }
 // The private build may supply a purchased sculpture and a textured lance.
 // The ordinary source build contains only procedural authoring geometry.
-const collection=globalThis.TurmalinArt;
-function restored(data,stride=3){
- function raw(s,kind){let bytes=atob(s),a=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)a[i]=bytes.charCodeAt(i);return new kind(a.buffer)}
- let g=new T.BufferGeometry(),v=raw(data.v,Float32Array);
- if(stride===3)g.setAttribute('position',new T.BufferAttribute(v,3));
- else{
- let b=new T.InterleavedBuffer(v,8);
- for(let [key,k,n] of [['position',0,3],['normal',3,3],['uv',6,2]])g.setAttribute(key,new T.InterleavedBufferAttribute(b,n,k))
- }
- g.setIndex(new T.BufferAttribute(raw(data.i,Uint16Array),1));
- if(stride===3)g.computeVertexNormals();
- return g
-}
-let effigy=null,effigyLevels=[],lance=null;
-if(collection&&collection.idol){
- let altar=group(racks[1]);altar.position.set(4,12.41,-.64);
- effigyLevels=collection.idol.map(data=>restored(data));
- effigy=new T.Mesh(effigyLevels[1],physical({color:0xbb9872,roughness:.42,metalness:.32,emissive:0x0b0603}));
- effigy.rotation.x=1.69;
- altar.add(effigy);
- part(0,0,-3.49,7.77,7.77,.16,0x15161e,panel,cyl,Math.PI/2);
- for(let i=0;i<2;i++)part(0,0,-3.15,7.44+i*.25,7.44+i*.25,.97,i?brassDark:0xab642e,i?mat:flat,trim);
- for(let j=0;j<28;j++){
- let a=j*Math.PI/14,h=j%2?4.1:3.72;
- rod([3.27*Math.cos(a),3.27*Math.sin(a),-3.23],[h*Math.cos(a),h*Math.sin(a),-3.25],.14,j%2?brassDark:bone,mat,spike)
- }
- bake(altar)
-}
 if(collection&&collection.lance){
  let d=collection.lance,tex=loader.load(d.Albedo),fire=loader.load(d.Emission);
  tex.colorSpace=fire.colorSpace=T.SRGBColorSpace;
@@ -3328,7 +3487,7 @@ function frame(p,dt,u){
  for(let o of rack.children)if(o.isGroup)o.visible=!god&&(rack.position.x-p.x)**2+(rack.position.y-p.y)**2+(p.z+Math.sign(rack.position.x)*-o.position.x)**2<(qualityFactor<.8?22:47)**2
  }
  if(effigy&&effigy.parent.visible){
- const d=Math.hypot(p.x-51,p.y-w.baseY-12,p.z-4);
+ const d=Math.hypot(p.x-51,p.y-w.baseY-3.5,p.z-4);
  effigy.geometry=effigyLevels[d<13&&qualityFactor>=.74?0:d<24?1:2]
  }
  for(let i=0;i<4;i++)pools[i].intensity=260+44*Math.sin(t*2.6+i*2)+21*Math.sin(t*5.7+i);

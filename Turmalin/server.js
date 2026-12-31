@@ -3,12 +3,30 @@ const {performance}=require('perf_hooks');
 const http=require('http'),fs=require('fs'),path=require('path'),WS=require('ws'),Net=require('./dist/net.js');
 const root=path.join(__dirname,'dist'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf','.jpg':'image/jpeg','.txt':'text/plain'};
 const rooms=new Map();
+// Never expose the development folder as a static route. Only direct
+// localhost requests can get the owner's optional models in the start page.
+const artFile=path.resolve(__dirname,'../boughtModels/work/local-art.js');
+function localArt(req){
+ const ip=req.socket.remoteAddress,headers=req.headers;
+ return process.env.TURMALIN_PUBLIC!=='1'&&
+ (ip==='127.0.0.1'||ip==='::1'||ip==='::ffff:127.0.0.1')&&
+ /^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/i.test(headers.host)&&
+ !Object.keys(headers).some(k=>k==='forwarded'||k.startsWith('x-forwarded-'))&&
+ (!headers['sec-fetch-site']||['none','same-origin'].includes(headers['sec-fetch-site']))
+}
 const server=http.createServer((req,res)=>{
  const file=req.url.split('?')[0].slice(1)||'index.html';
  if(!/^[a-zA-Z0-9._-]+$/.test(file)||!types[path.extname(file)]){res.writeHead(404);return res.end()}
  fs.readFile(path.join(root,file),(err,data)=>{
  if(err){res.writeHead(404);return res.end()}
- res.setHeader('Content-Type',types[path.extname(file)]);res.end(data)
+ res.setHeader('Content-Type',types[path.extname(file)]);
+ if(file!=='index.html')return res.end(data);
+ res.setHeader('Cache-Control','private, no-store');
+ if(!localArt(req))return res.end(data);
+ fs.readFile(artFile,'utf8',(err,js)=>{
+ if(err)return res.end(data);
+ res.end(data.toString().replace('<script src=',()=>'<script>'+js+'</script><script src='))
+ })
  })
 });
 const ws=new WS.WebSocketServer({server,maxPayload:4096,perMessageDeflate:false,path:'/match'});
