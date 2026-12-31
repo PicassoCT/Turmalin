@@ -458,7 +458,12 @@ function relief(name,normals,scale){
 }
 const shrine=relief('idol.jpg','idol-normal.jpg',1.18),paving=relief('basalt.jpg','basalt-normal.jpg',1.04);
 const cities=typeof Ruins==='undefined'?[]:[false,true].map(roof=>Ruins.district(T,roof,field,paving.map,clockHeat));
-for(const city of cities)scene.add(city);
+// The flooded district's backing extends 180 m either way. Only the gap
+// in the east wall can reveal it. Draw the ruins after opaque scenery so
+// pixels covered by the galleries fail the depth test before shading.
+const breach=new T.Box3(new V(54,-10,-9),new V(58,40,25));
+const cityFrustum=new T.Frustum(),cityProjection=new T.Matrix4();
+for(const city of cities){city.renderOrder=2;scene.add(city)}
 planarUV(cliff,12);
 scene.add(new T.Mesh(cliff,physical({vertexColors:true,side:T.DoubleSide,normalMap:paving.normalMap,roughness:.87})));
 for(let m of [shrine,paving,panel,mat])warmStone(m);
@@ -1167,13 +1172,65 @@ function feast(variant,guest,bay){
  for(let s of [-1,1])strand([[4+s*.15,2.39,2.97],[4+s*.71,2.21,2.97],[4+s*.42,1.61,2.97]],.091,gold,0,9,relicMetal);
  part(-.99,.84,3.41,.63,.66,.63,gold,relicMetal,vessel);
 }
+// Bake a distant view of each feast once. Keep the actual pose, colours and
+// lifted cup, but leave the upholstery stitching, fruit skins and webs up close.
+const guestPaint=new T.MeshBasicMaterial({vertexColors:true});
+const guestBall=new T.SphereGeometry(.5,6,4),guestRing=new T.TorusGeometry(.5,.047,3,10);
+const guestShapes=new Map([...coarse,[cushion,cube],[husk,guestBall],[trim,guestRing]]);
+function distantFeast(detail){
+ const pieces=[],scale=new V(),v=new V(),normal=new T.Matrix3(),ink=new T.Color();
+ let points=0,indices=0;
+ function add(geo,m,color){
+ pieces.push({geo,m,color});
+ points+=geo.attributes.position.count;
+ indices+=geo.index?geo.index.count:geo.attributes.position.count
+ }
+ for(const a of stash){
+ scale.setFromMatrixScale(a.m);
+ const size=Math.max(scale.x,scale.y,scale.z);
+ if(size<.14||a.geo===cyl&&scale.x<.065)continue;
+ const geo=a.geo===sphere&&size>.58?guestBall:guestShapes.get(a.geo)||a.geo;
+ add(geo,a.m,a.color)
+ }
+ if(effigy&&effigy.parent===detail)add(effigyLevels[2],effigy.matrix,0xfff1de);
+ const xyz=new Float32Array(points*3),rgb=new Uint8Array(points*3);
+ const ids=points>65535?new Uint32Array(indices):new Uint16Array(indices);
+ let base=0,cursor=0;
+ for(const {geo,m,color} of pieces){
+ const {position,normal:n,color:tint}=geo.attributes;
+ normal.getNormalMatrix(m);ink.set(color);
+ for(let i=0;i<position.count;i++){
+ const offset=(base+i)*3;
+ v.fromBufferAttribute(position,i).applyMatrix4(m).toArray(xyz,offset);
+ v.fromBufferAttribute(n,i).applyNormalMatrix(normal);
+ const light=.63+.31*v.y+.22*v.z;
+ rgb[offset]=Math.min(255,235*light*ink.r*(tint?tint.getX(i):1));
+ rgb[offset+1]=Math.min(255,201*light*ink.g*(tint?tint.getY(i):1));
+ rgb[offset+2]=Math.min(255,185*light*ink.b*(tint?tint.getZ(i):1))
+ }
+ const index=geo.index;
+ for(let j=0,count=index?index.count:position.count;j<count;j++)ids[cursor++]=base+(index?index.getX(j):j);
+ base+=position.count
+ }
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.BufferAttribute(xyz,3));
+ geo.setAttribute('color',new T.BufferAttribute(rgb,3,true));
+ geo.setIndex(new T.BufferAttribute(ids,1));geo.computeBoundingSphere();
+ return new T.Mesh(geo,guestPaint)
+}
+let sampleFeast;
 for(let s of [-1,1]){
  let rack=group(scene);rack.position.x=51*s;rack.rotation.y=-s*Math.PI/2;racks.push(rack);
  part(0,-.13,0,111,.32,10,iron,panel);glow(0,.05,4.92,111,.1,.1,hot);bake(rack);
  for(let k=-2;k<=2;k++){
  let bay=group(rack);bay.position.x=k*16+4;
  const guest=(s>0?['deep','ibis','spider','conch','king']:['ibis','king','host','deep','conch'])[k+2];
- feast((k+2+(s<0?1:0))%3,guest,bay);bake(bay);
+ const detail=group(bay);
+ feast((k+2+(s<0?1:0))%3,guest,detail);
+ const distant=distantFeast(detail);
+ bake(detail);bay.add(distant);
+ detail.visible=false;bay.userData={detail,distant};
+ if(guest==='spider')sampleFeast=detail;
  if(k%2)bay.scale.x=-1
  }
  light(rack,0xffbb79,67,0,6,4,27)
@@ -1264,11 +1321,18 @@ function imported(name,centerY=0){
 function cornerArt(){
  const plate=cube.clone(),uv=plate.attributes.uv;
  for(let i=0;i<uv.count;i++)uv.setXY(i,.0015+.497*uv.getX(i),.5015+.497*uv.getY(i));
+ // Each inset has a solid backing. Keep just its visible face and the
+ // original UVs, winding and normals on both sides of the chamber.
+ const faces=cube.groups.map(({start,count})=>{
+ const g=plate.clone();
+ g.clearGroups();g.setIndex(Array.from(plate.index.array.slice(start,start+count)));
+ return g
+ });
  for(let f of C.faces)for(let a of [-1,1])for(let b of [-1,1])for(let side of [-1,1]){
  let pt=[0,4,0],dim=[];
  pt[f.n]+=f.s*(side<0?C.B-.011:4.005);pt[f.u]+=a*C.M;pt[f.v]+=b*C.M;
  dim[f.n]=.018;dim[f.u]=dim[f.v]=2.284;
- part(...pt,...dim,0xffffff,glyph,plate)
+ part(...pt,...dim,0xffffff,glyph,faces[2*f.n+(f.s*side<0?1:0)])
  }
 }
 function leafBatch(size,material){
@@ -1282,6 +1346,10 @@ function batch(geo,m,capacity){
 }
 let shutters=C?leafBatch(4096,plateMaterial(leafShader)):null;
 const engines=C?[0,1,2,3].map(i=>{let m=imported('TM_Relic_'+i);return batch(m.geometry,m.material,460)}):[];
+// Beyond the next few rooms the individual gems are subpixel. Preserve
+// the orbit, scale and colour of the three rings around the original spindle.
+const thinRing=C?batch(new T.TorusGeometry(1,.066,4,16),flat,3*460):null;
+const ringInks=[new T.Color(0x9de5db),new T.Color(0xbb8b59),new T.Color(0x8eaeae)];
 const hatchMotion=new Map(),hatchPose=new T.Object3D();
 let closeTint=new T.Color(0xff6642),chamberTints=Sim.palette.map(h=>new T.Color(h).lerp(new T.Color(1,1,1),.03));
 function slot(o,pose,color){
@@ -1301,18 +1369,31 @@ const plusMasks=new T.InstancedBufferAttribute(new Float32Array(3200*3),3);
 farGeo.setAttribute('minusMask',masks);farGeo.setAttribute('plusMask',plusMasks);
 const distantSkin=new T.MeshBasicMaterial({map:glyphMap,side:T.DoubleSide});
 distantSkin.onBeforeCompile=s=>{
- s.vertexShader='attribute vec3 minusMask,plusMask; varying float opening,deck;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ s.vertexShader='attribute vec3 minusMask,plusMask; varying float opening,deck,facet;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
  deck=abs(normal.y);
+ facet=.60+dot(normalize(mat3(instanceMatrix)*normal),vec3(.135,.23,-.09));
  opening=dot(max(normal,vec3(0.)),plusMask)+dot(max(-normal,vec3(0.)),minusMask);`);
- s.fragmentShader='varying float opening,deck;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+ s.fragmentShader='varying float opening,deck,facet;\n'+s.fragmentShader.replace('#include <map_fragment>',`
  vec2 d=abs(vMapUv-.5);
  if(opening>.5 && d.x<.16667 && (d.y<.16667||opening>2.5||(opening>1.5&&vMapUv.y>.5)))discard;
+ float plain=smoothstep(.72,1.22,vFogDepth*fogDensity);
+ vec3 face=vec3(facet);
+ if(plain<1.){
  vec2 quadrant=d.x>.16667?(d.y>.16667?vec2(0.,1.):vec2(1.,0.)):vec2(1.,1.);
  if(deck>.5&&min(d.x,d.y)<.16667)quadrant=vec2(0.);
  vec3 b=texture2D(map,(quadrant+fract(vMapUv*3.))*.5).rgb;
- diffuseColor.rgb*=max(d.x,d.y)>.47?vec3(.023):b*.84+vec3(.028);`)
+ face=mix(b*.84+vec3(.028),face,plain);
+ }
+ diffuseColor.rgb*=max(d.x,d.y)>.47?vec3(.023):face;`).replace('#include <fog_fragment>',`
+ // Keep the skyline legible all the way from the lava to the spawn plane.
+ float haze=vFogDepth*fogDensity;
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,min(.62,1.-exp(-haze*haze)));`)
 };
 const farRooms=batch(farGeo,distantSkin,3200),nearRooms=[],cellGates=new WeakMap();
+// Falling rooms have open centre hatches and their own interpolated transforms.
+const flightGeo=cube.clone(),flightCount=4*Sim.maxDrops;
+for(const name of ['minusMask','plusMask'])flightGeo.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(flightCount*3).fill(1),3));
+const farFlight=batch(flightGeo,distantSkin,flightCount);
 let roomFocus=null,settledLeaves=-1;
 const shapeInks=Sim.palette.map(h=>new T.Color(h));
 function roomBands(p,god){
@@ -1335,7 +1416,6 @@ function roomBands(p,god){
  for(let cell of w.cells){
  let [i,j,l,,turn,shape]=cell,x=i*8,z=j*8,y=l*8;
  let dist=(p.x-x)**2+(p.y+1.5-y-4)**2+(p.z-z)**2;
- if(!god&&dist>140*140)continue;
  if(cull&&dist>r*r&&(x-p.x)*view.x+(y+2.5-p.y)*view.y+(z-p.z)*view.z<Math.sqrt(dist)*cosLimit-15)continue;
  let gates=cellGates.get(cell);
  if(!gates){
@@ -1360,7 +1440,7 @@ function roomBands(p,god){
  for(let o of placed.children){o.frustumCulled=false;finishBatch(o)}
  masks.needsUpdate=plusMasks.needsUpdate=true;finishBatch(farRooms)
 }
-function showChambers(dt){
+function showChambers(dt,p){
  let w=world,q=hatchPose;
  let capacity=Math.min(60*(nearRooms.length+4*Sim.maxDrops),60*(3200+4*Sim.maxDrops));
  if(capacity>shutters.instanceMatrix.count){
@@ -1371,7 +1451,7 @@ function showChambers(dt){
  // Keep unmoving leaves at the front of the instance buffers. Only a new
  // view, a build or a gate change invalidates them once the hatches settle.
  const start=Math.max(0,settledLeaves);
- shutters.count=start;for(let m of engines)m.count=0;
+ shutters.count=start;thinRing.count=0;for(let m of engines)m.count=0;
  const mix=1-Math.exp(-dt*15);
  function leaves(x,y,z,shape,theta,tip,roll,gates){
  let tint=chamberTints[shape]||tmp.set(0xa6cdec);
@@ -1399,7 +1479,16 @@ function showChambers(dt){
  let t=w.t+.53*id;
  q.scale.setScalar(1);
  q.position.set(x,y+4+Math.sin(t*1.6)*.18,z);
- engines.forEach((m,k)=>{q.rotation.set(Math.sin(t*.38+k)*.15,t*[.46,-.57,.35,-.24][k],Math.sin(t*.5+k)*.24);slot(m,q)});
+ const simple=(p.x-x)**2+(p.y-y-2.5)**2+(p.z-z)**2>32*32;
+ for(let k=0;k<4;k++){
+ q.rotation.set(Math.sin(t*.38+k)*.15,t*[.46,-.57,.35,-.24][k],Math.sin(t*.5+k)*.24);
+ if(!simple||!k)slot(engines[k],q);
+ else{
+ q.rotateX(k===1?1.02:k===2?-.68:.45);
+ q.scale.setScalar(k===1?.54:k===2?.79:1.28);
+ slot(thinRing,q,ringInks[k-1])
+ }
+ }
  orb(x,q.position.y,z,.78,.9,.78,0x46ffdb,aura)
  }
  if(settledLeaves<0){
@@ -1425,6 +1514,7 @@ function showChambers(dt){
  }
  for(let cell of nearRooms)machinery(cell[0]*8,cell[2]*8,cell[1]*8,cell[6]);
  for(const b of shown){
+ if(b.distant)continue;
  leaves(b.x,b.y,b.z,b.shape,b.a,b.tip,b.roll);
  machinery(b.x,b.y,b.z,b.serial)
  }
@@ -1434,6 +1524,7 @@ function showChambers(dt){
  uv.needsUpdate=true;
  finishBatch(shutters,start)
  }
+ finishBatch(thinRing);
  for(let m of engines)finishBatch(m)
 }
 
@@ -1535,11 +1626,18 @@ function showRooms(dt,p,god){
  // Keep interpolation attached to the stone when an earlier flight
  // lands and its render slots are reused by the next formation.
  const previous=shown,blend=world.remote?1-Math.exp(-dt*38):1;
- shown=[];
+ shown=[];farFlight.count=0;
  for(const c of world.airborne)for(let n=0;n<c.poses.length;n++){
  const pose=c.poses[n],o=flying[shown.length];
  const s=previous.find(v=>v.uid===c.uid&&v.n===n)||{...pose,uid:c.uid,n,shape:c.shape,serial:c.first+n};
- shown.push(s);o.visible=true;
+ shown.push(s);
+ for(let k of ['x','y','z','a','tip','roll'])s[k]+=(pose[k]-s[k])*blend;
+ o.position.set(s.x,s.y+(C?4:0),s.z);o.rotation.set(-s.roll,-s.a,s.tip,"YXZ");
+ s.distant=C&&!custom&&!god&&(p.x-s.x)**2+(p.y-s.y-2.5)**2+(p.z-s.z)**2>(s.distant?41:46)**2;
+ o.visible=!s.distant;
+ if(s.distant){
+ o.scale.setScalar(7.98);slot(farFlight,o,shapeInks[c.shape]);continue
+ }
  if(o.userData.shape!==c.shape){
  o.userData.shape=c.shape;
  o.traverse(m=>{if(!m.isMesh)return;
@@ -1547,11 +1645,11 @@ function showRooms(dt,p,god){
  m.material.color.copy(m.userData.baseTint).multiply(roomTint(m.material,c.shape))
  })
  }
- for(let k of ['x','y','z','a','tip','roll'])s[k]+=(pose[k]-s[k])*blend;
- o.scale.setScalar(.999);o.position.set(s.x,s.y+(C?4:0),s.z);o.rotation.set(-s.roll,-s.a,s.tip,"YXZ")
+ o.scale.setScalar(.999)
  }
+ finishBatch(farFlight);
  for(let i=shown.length;i<flying.length;i++)flying[i].visible=false;
- if(C)showChambers(dt)
+ if(C)showChambers(dt,p)
 }
 
 let count=0,layout=world.layout,terrainRoot=group(scene);
@@ -3598,7 +3696,7 @@ function projectiles(dt,viewer){
  rod(point(tail),point(lead-.45),.334,metal);
  rod(point(lead-.46),point(lead),.323,ivory,mat,spike);
  if(r.heavy){
- for(let j=1;j<=4;j++){
+ for(let j=1;j<=Sim.missile.locks.length&&j*Sim.missile.section<=length-Sim.missile.head+.001;j++){
  const t=tail+j*Sim.missile.section;
  rod(point(t-.06),point(t+.02),.36,hot,flat)
  }
@@ -3965,7 +4063,6 @@ function frame(p,dt,u){
  let phi=lamp.position.x*3.1;
  lamp.intensity=8.1+Math.sin(t*12+phi)*1.12+Math.sin(t*20.8-phi)*.57
  }
- for(const city of cities)city.visible=!god;
  // A crouched occupant still lights the lip facing the shaft. If both
  // teams contest it, each gets half of the same inlaid strip.
  if(!god&&p.y>180)for(const b of sills){
@@ -3985,17 +4082,18 @@ function frame(p,dt,u){
  for(let rack of racks){
  rack.position.y=w.baseY-.6+.32*Math.sin(t*.4);
  for(let o of rack.children)if(o.isGroup){
- const r2=(rack.position.x-p.x)**2+(rack.position.y-p.y)**2+(p.z-Math.sign(rack.position.x)*o.position.x)**2;
- o.visible=!god&&r2<(qualityFactor<.8?22:47)**2;
- if(o.userData.silk){
- o.userData.silk.visible=r2<(qualityFactor<.8?15:29)**2;
- o.userData.sinews.visible=r2<(qualityFactor<.8?17:32)**2
- }
+ const r2=(rack.position.x-p.x)**2+(rack.position.y+2-p.y)**2+(p.z-Math.sign(rack.position.x)*o.position.x)**2;
+ const {detail,distant}=o.userData;
+ // Independent of adaptive resolution. Hysteresis keeps a runner crossing a
+ // threshold from repeatedly switching every prop in a bay on and off.
+ o.visible=!god&&r2<115*115;
+ detail.visible=o.visible&&r2<(detail.visible?18:15)**2;
+ distant.visible=!detail.visible
  }
  }
  if(effigy&&effigy.parent.visible){
  const d=Math.hypot(p.x-51,p.y-w.baseY-3.5,p.z-4);
- effigy.geometry=effigyLevels[d<13&&qualityFactor>=.74?0:d<24?1:2]
+ effigy.geometry=effigyLevels[d<(effigy.geometry===effigyLevels[0]?13:11)?0:1]
  }
  for(let i=0;i<4;i++)pools[i].intensity=260+44*Math.sin(t*2.6+i*2)+21*Math.sin(t*5.7+i);
  lava.material.uniforms.time.value=t;
@@ -4147,6 +4245,12 @@ function frame(p,dt,u){
  if(!p.dead)lastDeath=null;
  else if(p.dead<=1.15&&lastDeath)fatalView(p.dead,dt);
  camera.updateProjectionMatrix();flush();renderer.clear();wasKeeper=god;
+ if(cities.length){
+ camera.updateMatrixWorld();
+ cityFrustum.setFromProjectionMatrix(cityProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+ cities[0].visible=!god&&cityFrustum.intersectsBox(breach);
+ cities[1].visible=!god
+ }
  lava.material.uniforms.overview.value=god?1:0;shore.visible=!god&&p.y<100;sconceLights.visible=!god;
  if(god){scene.fog.density=.0007;renderer.clippingPlanes=cutaway;scene.background.set(0x101923)}
  sceneryLOD(god?topView:camera,god);
@@ -4212,6 +4316,9 @@ function dispose(){
  for(let g of garments.values())g.dispose();
  relicShell.dispose();biolight.dispose();bladeMat.dispose();dome.dispose();
  fluxShell.dispose();induction.dispose();weaponMetal.dispose();weaponLight.dispose();for(let kit of arsenal.values())for(let a of kit.meshes)a.geo.dispose();if(copy)copy.dispose();heatSheet.material.dispose();heatSheet.geometry.dispose();plume.dispose();pressure.dispose();aura.dispose();gleam.dispose();if(flare){flare.material.map.dispose();flare.material.dispose()}scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hands.traverse(o=>{if(o.isInstancedMesh)o.dispose()});mosaicMap.dispose();tex.dispose();for(let g of [lavaClose,lavaMid,lavaFlat])if(g!==lava.geometry)g.dispose();furnace.dispose();flecks.dispose();field.dispose();for(let m of [shrine,paving,masonry]){m.map.dispose();if(m.normalMap)m.normalMap.dispose()}for(let t of [engraving,etched])if(t)t.dispose();glyphMap.dispose();glowTex.dispose();renderer.dispose()}
+// Compile a representative bay against the actual arena lights during load.
+// Turning to face the banquet no longer creates its material programs at once.
+renderer.compile?.(sampleFeast,camera,scene);
 return {adapt,fatal:()=>lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard}
 }
 

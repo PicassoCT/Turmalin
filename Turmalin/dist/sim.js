@@ -21,7 +21,9 @@ const warhead=Object.freeze({ticks:Math.round(10/dt),ammo:30,radius:S*1.5,damage
 const missile=Object.freeze({head:1,section:.72,locks:Object.freeze([83,136,188,237])});
 function missileLength(r){
  if(!r.heavy)return missile.head;
- const total=missile.head+missile.section*missile.locks.length;
+ let sections=0;
+ for(const lock of missile.locks)if(r.chargeTicks==null||r.chargeTicks>=lock)sections++;
+ const total=missile.head+missile.section*sections;
  // Only the part that has left the tube is visible and interceptable.
  return Math.min(total,warhead.body+Math.max(0,warhead.life-r.life)*warhead.speed)
 }
@@ -1628,7 +1630,7 @@ class World{
  this.event('kill',p.id,q.id,head,[q.x,q.y,q.z,q.yaw,q.pitch,q.step,q.crouch,q.vx,q.vy,q.vz,q.form,q.role,push,crushing],loot,impact)
  }
  if(interrupted){
- const round={owner:q.id,team:q.team,type:5,heavy:true,chargeTicks:interrupted,x:q.x,y:q.y+(q.crouch?.56:1),z:q.z};
+ const round={owner:q.id,team:q.team,type:5,heavy:true,ignited:true,chargeTicks:interrupted,x:q.x,y:q.y+(q.crouch?.56:1),z:q.z};
  this.detonate(round,p)
  }
  }
@@ -1832,11 +1834,16 @@ class World{
  }
  return
  }
- if(++p.heavy<warhead.ticks)return;
- p.heavy=-1;
- this.launchRound(p,u,predict,true)
+ if(++p.heavy===warhead.ticks)this.releaseRocket(p,u,predict)
  }
- launchRound(p,u,predict,heavy=false){
+ releaseRocket(p,u,predict){
+ // Use only simulated charge time, including on the authoritative host.
+ const ticks=p.heavy;
+ p.heavy=u.heavy?-1:0;
+ this.launchRound(p,u,predict,ticks)
+ }
+ launchRound(p,u,predict,ticks=0){
+ const heavy=ticks>0;
  const type=p.launcher,rocket=type===5,sticky=type===6&&!!u.sticky;
  const price=heavy?warhead.ammo:sticky?15:rocket?6:4;
  if(p.mag<price){
@@ -1850,6 +1857,7 @@ class World{
  const v=aim(p.yaw,p.pitch),speed=heavy?warhead.speed:sticky?25:rocket?16:21;
  let round={uid:++this.roundId,owner:p.id,team:p.team,type,x:p.x,y:p.y+(p.crouch?.94:1.58),z:p.z,
  vx:v.x*speed,vy:v.y*speed+(rocket?0:3),vz:v.z*speed,life:heavy?warhead.life:rocket?7:2.35,sticky,heavy};
+ if(heavy)round.chargeTicks=ticks;
  this.rounds.push(round);this.event('tube',p.id,type,u.seq||0,heavy)
  }
  detonate(r,shooter=null,direct=null){
@@ -1863,7 +1871,7 @@ class World{
  const v=unit(r,{x:m.x,y:m.y+.61,z:m.z});
  if(v.l<reach&&this.blockRay(r,v,v.l)>=v.l-.04)this.damageSentry(m,(165+(warhead.damage-165)*power)*(1-v.l/reach))
  }
- this.event('blast',r.x,r.y,r.z,r.type,shooter?shooter.id:-1,power,r.chargeTicks!=null?r.owner:-1);
+ this.event('blast',r.x,r.y,r.z,r.type,shooter?shooter.id:-1,power,r.ignited?r.owner:-1);
  for(let q of this.players){
  if(q.dead||q.id===this.control||q.team===source.team&&q!==source)continue;
  const dir=unit(r,{x:q.x,y:q.y+(q.crouch?.56:1),z:q.z});
@@ -2620,6 +2628,12 @@ class World{
  if(!p.blade&&gunType(p)===5&&u.heavy){
  if(p.heavy>0&&(u.reload||p.load||p.mag<warhead.ammo))p.heavy=0;
  this.chargeRocket(p,u,predict);
+ return
+ }
+ if(p.heavy>0&&!p.blade&&gunType(p)===5&&!p.load&&!u.reload){
+ // A missing network command is neither a release nor another charging tick.
+ if(u.launcher===undefined&&u.heavy===undefined)return;
+ this.releaseRocket(p,u,predict);
  return
  }
  p.heavy=0;

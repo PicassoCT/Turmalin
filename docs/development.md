@@ -97,15 +97,15 @@ The [listening room](../design/pods/index.html) lets you hear all eight takes an
 
 ### Title artwork
 
-[The Abyss](../design/title/Abyss.png) looks straight down the shaft past two falling duelists. The late spectators still have front-row seats. [Compare the paintings](../design/title/index.html) side by side or drag the divider across them. Select First battle study to see the earlier camera angle.
+[The Abyss](../design/title/Abyss.png) looks straight down the shaft past two falling duelists. The late spectators still have front-row seats. [Compare the paintings](../design/title/index.html) side by side or drag the divider across them. Select The Abyss (first version) to compare the anatomy of the two falling fighters.
 
-Run `node design/title/bundle.cjs` to create `exports/viewers/Turmalin-Title-Comparison.html`. This offline edition also includes the current menu overlay so you can check the same controls against all three paintings.
+Run `node design/title/bundle.cjs` to create `exports/viewers/Turmalin-Title-Comparison.html`. This offline edition also includes the current menu overlay so you can check the same controls against all four paintings.
 
 ### Gallery captures
 
 The [README logo](images/turmalin.svg) uses the title screen lettering and team colours. The README and field manual show staged gameplay from the public 0.5.17 build. Use a public build for repository screenshots so they show the assets players get from a fresh clone.
 
-After making the personal build, run `node tools/gallery-review.cjs` from the project root with Playwright available to Node and Chrome installed at `/usr/bin/google-chrome` (or set `CHROME` to its executable) to capture the nine views and write `exports/viewers/Turmalin-0.5.18-Gallery.html`. Run `node tools/gallery-review.cjs Oblique Atlach` to compare the layered edge with the view straight through the glass.
+After making the personal build, run `node tools/gallery-review.cjs` from the project root with Playwright available to Node and Chrome installed at `/usr/bin/google-chrome` (or set `CHROME` to its executable) to capture the nine views and write `exports/viewers/Turmalin-0.5.19-Gallery.html`. Run `node tools/gallery-review.cjs Oblique Atlach` to compare the layered edge with the view straight through the glass.
 
 The moving gallery shares a seamless bone material across the skeletal guests and all three Atlach meshes. Pores, shrinkage cracks, mineral stains and traces of gilding follow the rack as it rises. PBR controls the variable surface roughness and metallic flecks. Normal Maps controls the relief independently.
 

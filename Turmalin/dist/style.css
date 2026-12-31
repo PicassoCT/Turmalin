@@ -23,3 +23,5 @@ dialog:has(.reports) .cta{display:inline-flex;width:47%;height:46px;margin-right
 #classStatus{color:#ffa06b;white-space:pre-wrap}
 .classHint{font-size:14px;margin:18px 0 0}
 @media(max-width:440px){#classList small{font-size:12px}#classList button{font-size:17px}}
+
+#shotStatus{position:fixed;right:3vw;top:14vh;z-index:10;pointer-events:none;background:#071218d9;color:#b1eef5;padding:7px 12px;font:16px ops;letter-spacing:.07em}

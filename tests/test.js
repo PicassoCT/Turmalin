@@ -1338,9 +1338,6 @@ console.log('Authoritative secondary input, disconnect cleanup and empty harpoon
  const w=empty(),p=w.players[0],hold={launcher:5,heavy:true};
  place(p,0,10,24);w.trigger(p,{launcher:5,sticky:true});
  assert(!w.mines.length&&!w.rounds.length);
- for(let i=0;i<599;i++)w.trigger(p,hold);
- assert.equal(p.heavy,599);assert.equal(p.mag,30);assert(!w.rounds.length);
- w.trigger(p,{launcher:5});assert(!p.heavy&&p.mag===30);
  w.trigger(p,hold);w.trigger(p,{launcher:6});assert(!p.heavy);
  for(let i=0;i<600;i++)w.trigger(p,hold);
  assert.equal(w.rounds.length,1);const r=w.rounds[0];
@@ -1353,6 +1350,28 @@ console.log('Authoritative secondary input, disconnect cleanup and empty harpoon
  p.cd=0;w.trigger(p,hold);assert(p.load&&!p.heavy);
  p.load=0;p.res=0;w.trigger(p,hold);assert(p.heavy<0&&p.mag===24);
  assert(w.events.some(e=>e[0]==='emptyLauncher'&&e[2]===30))
+}
+{
+ const {missile,missileLength,rocketPower}=require('../Turmalin/dist/sim.js');
+ for(const ticks of [1,60,82,83,135,136,188,237,330,599]){
+ const w=empty(2),[p,q]=w.players;
+ place(p,0,10,24);place(q,0,-12,24);
+ for(let i=0;i<ticks;i++)w.trigger(p,{launcher:5,heavy:true});
+ w.trigger(p,{});assert.equal(p.heavy,ticks,'No input must not release a rocket');
+ assert.equal(w.rounds.length,0);
+ p.yaw=Math.PI/2;
+ w.trigger(p,{launcher:5,fire:true});
+ w.trigger(p,{launcher:5});
+ assert.equal(w.rounds.length,1);const r=w.rounds[0];
+ assert(r.heavy&&r.vx>12&&!p.heavy&&!p.mag&&p.stats.rockets===1);
+ assert.equal(r.chargeTicks,ticks);
+ r.life=8;
+ assert.equal(missileLength(r),1+.72*missile.locks.filter(n=>n<=ticks).length);
+ w.detonate(r,q);
+ const blast=w.events.find(e=>e[0]==='blast');
+ assert.equal(blast[6],rocketPower(ticks));
+ assert.equal(blast[7],-1,'Interception in flight is distinct from ignition in the tube')
+ }
 }
 {
  // Use identical targets with extra health to measure the full damage gradient.
@@ -1410,17 +1429,18 @@ for(const rail of [false,true]){
  assert(r.spent&&r.z>.8&&r.z<1.1);assert.equal(q.hp,100);
  assert.equal(w.events.filter(e=>e[0]==='blast').length,1)
 }
-{
+for(const release of [329,600]){
  const h=new Net.Host(2);h.join('a',{name:'Carrier',role:0});h.join('b',{name:'Observer',role:0});
  const w=h.w,p=w.players[0];place(p,12,42,24);place(w.players[1],12,-42,24);
  const state=Net.unpack(Net.pack(w,true).buffer),pred=empty(2),c=pred.players[0];
  Object.assign(c,state.players[0]);let last;
- for(let i=1;i<=600;i++){
- const u={seq:i,yaw:0,pitch:0,heavy:true,launcher:5};
+ for(let i=1;i<=Math.min(600,release+1);i++){
+ const u={seq:i,yaw:0,pitch:0,heavy:i<=release,launcher:5,chargeTicks:600};
  h.input('a',[u]);pred.predict(c,u);h.step((id,ack,frame)=>{last=Net.unpack(frame.buffer)});
  if(i%3===0){assert.equal(last.players[0].heavy,c.heavy);assert.equal(last.players[0].mag,c.mag)}
  }
  assert.equal(last.rounds.length,1);assert(last.rounds[0].heavy&&last.players[0].mag===0);
+ assert.equal(last.rounds[0].chargeTicks,release);
  assert.equal(pred.rounds.length,0);assert.equal(w.rounds.length,1)
 }
 console.log('Heavy rockets, variable charge blasts, release, hit interruption, interception, cover and online prediction passed')

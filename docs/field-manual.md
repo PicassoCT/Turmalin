@@ -124,7 +124,7 @@ The Trapper has a precise Thorn lance, scans nearby enemies and spends 50 instea
 
 ### Warrior launchers
 
-As a Warrior, equip the rocket launcher with 4. Hold the right mouse button for 10 seconds to fire a single heavy rocket. A full magazine of 30 rounds is required. Release early to cancel for free. A direct, damaging enemy shot during charging ignites the round at your position. The first second carries a normal payload. Peak damage then grows linearly from 185 to 360, and the radius grows from 7.2 m to 12 m. Solid cover blocks both damage and knockback. The pressure wave can hurl survivors off their feet or off a lift.
+As a Warrior, equip the rocket launcher with 4. Hold the right mouse button to charge a heavy rocket. Release at any point to fire it with the charge you have built up. At 10 seconds it fires automatically. Each shot uses a full magazine of 30 rounds. A direct, damaging enemy shot during charging ignites the round at your position. The first second carries a normal payload. Peak damage then grows linearly from 185 to 360, and the radius grows from 7.2 m to 12 m. Solid cover blocks both damage and knockback. The pressure wave can hurl survivors off their feet or off a lift.
 
 Watch for the pulsing red flare on the rocket’s nose. It flies at 13 m/s for up to nine seconds. Shoot it down before it gets close. The blast happens at the point of interception and counts for the defender. The defender can still get caught in the blast. Bots can react to visible incoming heavy rockets.
 
