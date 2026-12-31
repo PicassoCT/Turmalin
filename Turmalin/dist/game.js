@@ -190,13 +190,15 @@ function huntHum(p){
 }
 // The descent follows actual cube poses. Use the same mix for local and
 // remote cursors. The authoritative build event alone triggers the slam.
-let stoneVoice=null;
-function stopStone(){
- if(!stoneVoice)return;
- let {sources,level}=stoneVoice,t=ac.currentTime;
+const stoneVoices=new Map();
+function stopStone(uid){
+ for(const [key,voice] of stoneVoices){
+ if(uid!==undefined&&key!==uid)continue;
+ const {sources,level}=voice,t=ac.currentTime;
  level.gain.setTargetAtTime(0,t,.024);
  for(let s of sources)s.stop(t+.14);
- stoneVoice=null
+ stoneVoices.delete(key)
+ }
 }
 function stoneSpace(p,points,keeper){
  let d=Infinity,x=0,z=0;
@@ -209,9 +211,13 @@ function stoneSpace(p,points,keeper){
  return {pan:.83*pan,volume:.09+.91/(1+Math.max(0,d-8)*.023)}
 }
 function stoneMotion(p){
- let c=w.cursor;
- if(!c||!c.poses.length||!ac||!mix||!opts.sound||paused||ending||p.dead){stopStone();return}
- if(stoneVoice&&stoneVoice.uid!==c.uid)stopStone();
+ if(!ac||!mix||!opts.sound||paused||ending||p.dead){stopStone();return}
+ const moving=w.airborne;
+ for(const uid of stoneVoices.keys())if(!moving.some(c=>c.uid===uid))stopStone(uid);
+ for(const c of moving)stoneSound(p,c,1/Math.sqrt(moving.length))
+}
+function stoneSound(p,c,scale){
+ let stoneVoice=stoneVoices.get(c.uid);
  const {pan,volume}=stoneSpace(p,c.poses,w.control===id),t=ac.currentTime;
  const speed=clamp((c.fallSpeed||3.4)/70,0,1);
  if(!stoneVoice){
@@ -229,11 +235,12 @@ function stoneMotion(p){
  const deep=air(51,6,3.8,.42),throat=air(125,14,2.1,.69),vent=air(410,.74,.24,.92);
  // Stretch the existing metal slide through a resonant low-pass. Overlap
  // short, windowed grains so neither a long turn nor a stall loops a seam.
- stoneVoice={uid:c.uid,sources,level,stereo,deep,throat,vent,next:t,seed:1+(c.shape-3)*.033}
+ stoneVoice={uid:c.uid,sources,level,stereo,deep,throat,vent,next:t,seed:1+(c.shape-3)*.033};
+ stoneVoices.set(c.uid,stoneVoice)
  }
  let v=stoneVoice;
  v.stereo.pan.setTargetAtTime(pan,t,.07);
- v.level.gain.setTargetAtTime(volume*(.36+.44*speed+(c.hard?.21:0)),t,.12);
+ v.level.gain.setTargetAtTime(scale*volume*(.36+.44*speed+(c.hard?.21:0)),t,.12);
  v.deep.setTargetAtTime(49+21*speed+3*Math.sin(w.t*3),t,.085);
  v.throat.setTargetAtTime((137-55*speed+9*Math.sin(w.t*2.7))*v.seed,t,.1);
  v.vent.setTargetAtTime(270+1040*speed,t,.08);
@@ -248,7 +255,6 @@ function stoneMotion(p){
  }
 }
 function stoneImpact(p,pts,y,mine){
- stopStone();
  if(!ac||!mix||!opts.sound||paused||ending||p.dead)return;
  const places=pts.map(([i,j,l])=>({x:i*Sim.S,y:(y+l)*Sim.H,z:j*Sim.S}));
  const {pan,volume}=stoneSpace(p,places,mine||w.control===id),v=.35*volume;
@@ -363,7 +369,7 @@ function manual(exit){
  <p>The shaft starts empty. Race to the orange DropIn platform to start building. DropIn moves to the highest settled roof. Both bases follow one storey below that roof, starting at the lowest gallery. Use a Huntjump through an open ceiling hatch to reach the flag. Cyan express lifts stop every fourth level. Orange locals stop on every gallery. Build beneath the blue OUT marker to raise DropOut above the lava. Without a floor, hold W during the return launch to reach the east gallery. A teammate can defend DropIn without replacing you. An enemy capture sends you to the blue DropOut flag. Each reign lasts up to 25 seconds.</p>
  <dl><dt>Arrow keys</dt><dd>Orbit and tilt the view</dd><dt>Wheel</dt><dd>Zoom toward the stone</dd><dt>W A S D</dt><dd>Position rooms</dd><dt>Q E / R Z</dt><dd>Turn / tip on two axes</dd><dt>Space / X</dt><dd>Fast Fall / relinquish</dd></dl>
  <p>Each enemy crushed beneath your falling stone earns you one spear. While controlling DropIn, aim with the mouse and left-click to throw. Lead moving targets. Roofs, hatches and falling stones can intercept the spear. Unspent spears stay yours for the match.</p>
- <p>Build on the 10 × 10 field, up to 32 levels high. Each room is an 8 m cube. Stones spawn in the center of the top storey. Bots compete to raise a tower near home, build flanking positions and fill the lowest layer. After the first placement you can build on the original platform cell. Start at the edge for a walkable route from a gallery. The first contact stops the whole stone. You can bridge a gap or bury a hole. Clear the roof above a hole before you can fill it. Red means blocked. A quarter-turn takes 2.4 seconds. Space locks the controls, finishes alignment and releases the stone into free fall. X leaves DropIn. A stone costs 10 team points unless it completes a layer. Fill all 100 cells of a horizontal layer to dissolve it for 2,000 points. Higher rooms drop into place. Blocking the next central spawn loses the match, regardless of score. Individual lines stay in place. Gallery doors open on landing. A lower guard stays over lift gaps. Jump through a roof hatch and steer onto the rim inside. Wall contact lets you slide as the cube turns. A descending floor can crush you. Solid roofs stop spears. Aim above the lip of a roof and release a charged jump to reach it.</p>
+ <p>Build on the 10 × 10 field, up to 32 levels high. Each room is an 8 m cube. Stones spawn in the center of the top storey. Bots compete to raise a tower near home, build flanking positions and fill the lowest layer. After the first placement you can build on the original platform cell. Start at the edge for a walkable route from a gallery. The first contact stops the whole stone. You can bridge a gap or bury a hole. Clear the roof above a hole before you can fill it. Red means blocked. A quarter-turn takes 2.4 seconds. Space commits a stone to Fast Fall and gives you the next one immediately. Up to three drops can be active. You can aim a fourth while the slots are full. Press Space when a slot opens. The next stone becomes solid when the spawn is clear. Dropped stones keep their original owner after a takeover. X leaves DropIn. A stone costs 10 team points unless it completes a layer. Fill all 100 cells of a horizontal layer to dissolve it for 2,000 points. Higher rooms drop into place. Blocking the next central spawn loses the match, regardless of score. Individual lines stay in place. Gallery doors open on landing. A lower guard stays over lift gaps. Jump through a roof hatch and steer onto the rim inside. Wall contact lets you slide as the cube turns. A descending floor can crush you. Solid roofs stop spears. Aim above the lip of a roof and release a charged jump to reach it.</p>
  <p>Freesound effects under <a style="color:#ffac73" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> include <a style="color:#ffac73" href="https://freesound.org/people/CGEffex/sounds/123222/" target="_blank" rel="noopener">Bullet_whiz</a> and <a style="color:#ffac73" href="https://freesound.org/people/CGEffex/sounds/96632/" target="_blank" rel="noopener">Ricochet metal4</a> by CGEffex and <a style="color:#ffac73" href="https://freesound.org/people/Benboncan/sounds/78091/" target="_blank" rel="noopener">Ricochet 2_2</a> by Benboncan. Clips were trimmed, converted to mono, faded and mixed with variable pitch. Other CC0 effects by haydensayshi123, awrmacd and qubodup.</p>`,exit)
 }
 $('guide').onclick=()=>manual();
@@ -491,7 +497,7 @@ function playEvent(e){
  if(k==='loot')say(['HEALTH RESTORED','SHIELD   /   6 S','HASTE   /   12 S'][b]);
  if(k==='skill')say(skills[b]);
  if(k==='load'){sample('bolt',.51,.72);sample('return',.5,.8,0,1.19);fx(0,.12,.3,1800)}
- let msg={ammo:'AMMO REPLENISHED',mine:'MINE ARMED',deny:'NEED AMMO AND CLEAR, STABLE GROUND',invalid:'ABOVE HEIGHT LIMIT OR RESERVED CELL',out:'RETURNED TO DROPOUT',crush:'CRUSHED BY A FALLING ROOM',impale:k!=='impale'||!w.players[b]?'CLAIMED BY THE WATCHER':'SPEARED BY '+w.players[b].name};
+ let msg={ammo:'AMMO REPLENISHED',mine:'MINE ARMED',deny:'NEED AMMO AND CLEAR, STABLE GROUND',dropFull:'3 DROPS IN PROGRESS   /   PREPARE THE NEXT STONE',invalid:'ABOVE HEIGHT LIMIT OR RESERVED CELL',out:'RETURNED TO DROPOUT',crush:'CRUSHED BY A FALLING ROOM',impale:k!=='impale'||!w.players[b]?'CLAIMED BY THE WATCHER':'SPEARED BY '+w.players[b].name};
  if(msg[k])say(msg[k]);
  if(['ammo','skill','loot','mine'].includes(k))fx(490,.11,.24)
  }}
@@ -515,7 +521,7 @@ function stage(n){
  clear();emptyFilm();noticeEnd=0;
  let [p,q]=w.players;
  if(w.control>=0)w.exit();
- w.cursor=null;w.rebuild([]);w.items=[];w.rounds=[];w.spears=[];w.mines=[];w.hooks=[];w.sentries=[];w.events=[];
+ w.cursor=null;w.drops=[];w.rebuild([]);w.items=[];w.rounds=[];w.spears=[];w.mines=[];w.hooks=[];w.sentries=[];w.events=[];
  w.baseY=0;w.baseSpeed=0;w.updateLifts();
  for(let a of w.players){w.spawn(a);a.bot=false;a.shield=0;a.role=0}
  lesson={step:n,time:w.t,done:0};
@@ -580,7 +586,7 @@ function receive(ack,s){
  let prev=w.players[id],time=performance.now(),p=s.players[id],reset=!!prev.dead!==!!p.dead||s.control!==w.control;
  if(s.cells)w.syncRooms(s.cells);
  if(s.roster)s.roster.forEach(([name,bot],i)=>Object.assign(w.players[i],{name:Net.safeName(name),bot}));
- for(let k of ['t','time','score','goal','over','topOut','control','cursor','end','items','mines','hooks','sentries','rounds','spears','ammo'])w[k]=s[k];
+ for(let k of ['t','time','score','goal','over','topOut','control','cursor','drops','end','items','mines','hooks','sentries','rounds','spears','ammo'])w[k]=s[k];
  w.updateLifts(s.baseY,s.returns,s.doors);
  for(let b of w.lifts)b.dy=b.dx=b.dz=0;
  pending=pending.filter(u=>u.seq>ack);
@@ -916,9 +922,10 @@ function radar(p){
 function blueprint(d){
  if(innerWidth<810)return;
  const x=33,y=innerHeight*.28,width=Math.min(195,innerWidth*.175),color=d.valid?Sim.palette[w.cursor.shape]:'#ff6532';
- rect(x,y,width,271,dark);rect(x,y,width,2,color);
- text('FORMATION',x+16,y+24,18,white,'left');text(Math.floor(w.cursor.base)+' M',x+width-12,y+24,14,color,'right');
- let cells=w.cursor.poses.map(b=>{
+ rect(x,y,width,322,dark);rect(x,y,width,2,color);
+ text('FORMATION',x+16,y+24,18,white,'left');text(w.cursor.staged?'NEXT':Math.floor(w.cursor.base)+' M',x+width-12,y+24,14,color,'right');
+ const model=w.cursor.staged?d.pts.map(([i,j,k])=>({x:i*8,z:j*8,y:k*8})):w.cursor.poses;
+ let cells=model.map(b=>{
  let i=b.x/8,j=b.z/8,k=b.y/8;return [i-j,(i+j)/2-k*1.35,i+j+k]
  });
  let offset=[0,1].map(n=>(Math.min(...cells.map(p=>p[n]))+Math.max(...cells.map(p=>p[n])))/2);
@@ -934,7 +941,15 @@ function blueprint(d){
  for(let i=0;i<32;i++)rect(x+15+i*(width-30)/32,y+193,(width-30)/32-1,9,i<d.y?'#7295a1':i<d.y+l?color:'#35424a');
  text('STACK   '+(d.y+l)+'  /  32',x+16,y+223,15,white,'left');
  let count=0;for(let cell of w.cells)if(cell[2]===d.y)count++;
- text('LAYER   '+count+'  /  100',x+16,y+247,15,color,'left')
+ text('LAYER   '+count+'  /  100',x+16,y+247,15,color,'left');
+ text('FAST FALL',x+16,y+278,15,white,'left');
+ text(w.drops.length+' / '+Sim.maxDrops,x+width-15,y+278,15,white,'right');
+ const lane=(width-26)/Sim.maxDrops;
+ for(let i=0;i<Sim.maxDrops;i++){
+ const c=w.drops[i],u=x+15+i*lane;
+ rect(u,y+295,lane-4,6,c?Sim.palette[c.shape]:'#35424a');
+ if(c&&!c.staged)rect(u+(lane-7)*(1-clamp(c.base/248,0,1)),y+292,3,12,white)
+ }
 }
 function line(x,y,a,b,w,c){
  g.beginPath();g.moveTo(x,y);g.lineTo(a,b);g.strokeStyle=c;g.lineWidth=w;g.stroke()
@@ -1116,7 +1131,7 @@ function display(now,dt){
  if(hatch)text(hatch.sealed?'G   /   REOPEN HATCH':'G   /   SEAL HATCH',cx,cy-57,16,hatch.sealed?orange:white);
  else if(X>680)text('G  HATCH',X*.5,Y-114,13,'#c7eaea')
  }
- if(!lesson&&!w.cells.length&&!w.cursor&&now-startTime<14000)text('FOLLOW THE GALLERY   /   JUMP ON DROPIN TO BUILD',cx,86,16,orange);
+ if(!lesson&&!w.cells.length&&!w.cursor&&!w.drops.length&&now-startTime<14000)text('FOLLOW THE GALLERY   /   JUMP ON DROPIN TO BUILD',cx,86,16,orange);
  else if(!lesson&&p.lift>=0&&p.lift<2&&now-startTime<5500)text('WASD   MOVE     HOLD SPACE   HUNTJUMP     V   BLADE     P   MENU     F8   SHOT',cx,86,16);
  }else{
  rect(0,cy-66,X,132,dark);text('FALLEN',cx,cy-19,42,orange);text('RETURNING IN '+p.dead.toFixed(1),cx,cy+27,20)
@@ -1155,7 +1170,9 @@ function display(now,dt){
  g.setLineDash([4,5]);line(...pt,...air,1.3,d.valid?'#ddfff9cc':'#ff634d');g.setLineDash([])
  }
  drawSpears(p,X,Y);
- rect(cx-284,Y-96,568,81,dark);text((d.valid?'LEVEL '+(d.y+1)+' / 32':'BLOCKED')+'   /   '+(w.cursor.hard?'FAST FALL':'DROP IN '+Math.ceil(w.cursor.fall))+'   /   REIGN '+Math.ceil(w.end-w.t),cx,Y-72,21,c);
+ const full=w.drops.length===Sim.maxDrops;
+ const status=full?'3 / 3   •   PREPARE NEXT':(w.cursor.staged?'NEXT IN ':'DROP IN ')+Math.ceil(w.cursor.fall);
+ rect(cx-284,Y-96,568,81,dark);text((d.valid?'LEVEL '+(d.y+1)+' / 32':'BLOCKED')+'   /   '+status+'   /   REIGN '+Math.ceil(w.end-w.t),cx,Y-72,21,c);
  text('WASD   MOVE     Q E   ROTATE     R Z   TIP     SPACE   FAST FALL     X   RETURN',cx,Y-39,17);text('ARROWS   ORBIT & TILT     WHEEL   ZOOM',cx,Y-15,13,white)
  }
  let sec=Math.max(0,Math.ceil(w.time));let fade=g.createLinearGradient(0,0,0,94);fade.addColorStop(0,'#020609bc');fade.addColorStop(1,'#02060900');rect(0,0,X,94,fade);

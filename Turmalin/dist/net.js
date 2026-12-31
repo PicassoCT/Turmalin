@@ -8,7 +8,7 @@ function pack(w,full){
  arr[0]=w.players.length;arr[1]=w.revision;
  let i=2;
  for(let p of w.players)for(let k of keys)arr[i++]=Math.round((k==='step'?p.step%3000:p[k])*fields[k]);
- let extra={guides:w.players.filter(p=>p.guide).map(p=>[p.id,p.guide]),riders:w.players.filter(p=>p.ride).map(p=>[p.id,p.ride]),t:w.t,doors:w.doors.map(d=>d.open),baseY:w.baseY,returns:w.returns.map(b=>b.y),time:w.time,score:w.score,goal:w.goal,over:w.over,topOut:w.topOut,control:w.control,cursor:w.cursor,end:w.end,items:w.items,mines:w.mines,hooks:w.hooks,sentries:w.sentries,rounds:w.rounds,spears:w.spears,ammo:w.ammo,events:w.events};
+ let extra={guides:w.players.filter(p=>p.guide).map(p=>[p.id,p.guide]),riders:w.players.filter(p=>p.ride).map(p=>[p.id,p.ride]),t:w.t,doors:w.doors.map(d=>d.open),baseY:w.baseY,returns:w.returns.map(b=>b.y),time:w.time,score:w.score,goal:w.goal,over:w.over,topOut:w.topOut,control:w.control,cursor:w.cursor,drops:w.drops,end:w.end,items:w.items,mines:w.mines,hooks:w.hooks,sentries:w.sentries,rounds:w.rounds,spears:w.spears,ammo:w.ammo,events:w.events};
  if(w.over)extra.stats=w.players.map(p=>p.stats);
  if(full){extra.cells=w.cells;extra.roster=w.players.map(p=>[p.name,p.bot])}
  let body=encode.encode(JSON.stringify(extra,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v));
@@ -84,7 +84,7 @@ class Host{
  w.events.length=0;this.finished=w.over
  }}
 }
-return {Host,pack,unpack,setup,safeName,version:'15/'+game.Room.version}
+return {Host,pack,unpack,setup,safeName,version:'16/'+game.Room.version}
 })();
 if(typeof module!=='undefined')module.exports=Net;
 

@@ -9,6 +9,7 @@ function overview(w,dt,u){
  bearing+=(u.orbit||0)*dt*1.35;
  elevation=Sim.clamp(elevation+(u.tiltView||0)*dt,.43,1.38);
  let top=Math.max(42,...w.cursor.poses.map(b=>b.y+8));
+ for(const stone of w.drops)for(const b of stone.poses)top=Math.max(top,b.y+8);
  for(let h of w.levels.values())top=Math.max(top,h*8);
  focusHeight=wasKeeper&&top<focusHeight+48?focusHeight+(top-focusHeight)*(1-Math.exp(-dt*5)):top;
  let center=new V(0,focusHeight*.5,0);
@@ -1118,7 +1119,7 @@ function roomBands(p,god){
 }
 function showChambers(dt){
  let w=world,q=hatchPose;
- let capacity=Math.min(60*(nearRooms.length+4),60*3204);
+ let capacity=Math.min(60*(nearRooms.length+4*Sim.maxDrops),60*(3200+4*Sim.maxDrops));
  if(capacity>shutters.instanceMatrix.count){
  let size=Math.max(2*shutters.instanceMatrix.count,capacity);
  scene.remove(shutters);shutters.dispose();shutters.geometry.dispose();
@@ -1180,9 +1181,9 @@ function showChambers(dt){
  if(!moving)settledLeaves=shutters.count
  }
  for(let cell of nearRooms)machinery(cell[0]*8,cell[2]*8,cell[1]*8,cell[6]);
- if(w.cursor)for(let i=0;i<shown.length;i++){
- let b=shown[i];leaves(b.x,b.y,b.z,w.cursor.shape,b.a,b.tip,b.roll);
- machinery(b.x,b.y,b.z,w.cursor.first+i)
+ for(const b of shown){
+ leaves(b.x,b.y,b.z,b.shape,b.a,b.tip,b.roll);
+ machinery(b.x,b.y,b.z,b.serial)
  }
  if(shutters.count>start){
  const uv=shutters.geometry.attributes.leafAxes;
@@ -1252,7 +1253,7 @@ function resetRooms(source){
  scene.remove(placed);placed.traverse(m=>{if(m.isInstancedMesh)m.dispose()});
  for(let o of flying)scene.remove(o);
  built=0;placed=makeInstances(source);flying=[];
- for(let i=0;i<4;i++){
+ for(let i=0;i<4*Sim.maxDrops;i++){
  let o=group(scene),inner=source.clone();inner.visible=true;if(C)inner.position.y-=4;o.add(inner);
  for(let b of Sim.movingBoxes)if(!C&&(b.k==='roof'||b.k==='floor')){
  part(b.x,b.y-b.h/2,b.z,b.w,b.h,b.d,0xffffff,roofMat);
@@ -1276,7 +1277,7 @@ function roomTint(material,shape){
  if(material.map!==glyphMap&&material.map!==paving.map)c.lerp(new T.Color(1,1,1),material.isMeshBasicMaterial?.06:.38);
  return c
 }
-let shown=[],activeUID=-1;
+let shown=[];
 function showRooms(dt,p,god){
  if(C&&!custom)roomBands(p,god);
  else if(built<world.cells.length){
@@ -1288,21 +1289,25 @@ function showRooms(dt,p,god){
  m.setMatrixAt(built,place.clone().multiply(m.userData.origin));m.count=built+1;m.instanceMatrix.needsUpdate=true;m.boundingSphere=null
  }
  }}
- let c=world.cursor;
- if(!c||activeUID!==c.uid){shown=[];activeUID=c?c.uid:-1}
- for(let i=0;i<flying.length;i++){
- let p=c&&c.poses[i],o=flying[i];o.visible=!!p;if(!p)continue;
- if(!shown[i]){
- shown[i]={...p};
+ // Keep interpolation attached to the stone when an earlier flight
+ // lands and its render slots are reused by the next formation.
+ const previous=shown,blend=world.remote?1-Math.exp(-dt*38):1;
+ shown=[];
+ for(const c of world.airborne)for(let n=0;n<c.poses.length;n++){
+ const pose=c.poses[n],o=flying[shown.length];
+ const s=previous.find(v=>v.uid===c.uid&&v.n===n)||{...pose,uid:c.uid,n,shape:c.shape,serial:c.first+n};
+ shown.push(s);o.visible=true;
+ if(o.userData.shape!==c.shape){
+ o.userData.shape=c.shape;
  o.traverse(m=>{if(!m.isMesh)return;
  if(!m.userData.baseTint){let source=m.material;m.material=source.clone();m.material.onBeforeCompile=source.onBeforeCompile;m.userData.baseTint=m.material.color.clone()}
  m.material.color.copy(m.userData.baseTint).multiply(roomTint(m.material,c.shape))
  })
  }
- let s=shown[i],blend=world.remote?1-Math.exp(-dt*38):1;
- for(let k of ['x','y','z','a','tip','roll'])s[k]+=(p[k]-s[k])*blend;
+ for(let k of ['x','y','z','a','tip','roll'])s[k]+=(pose[k]-s[k])*blend;
  o.scale.setScalar(.999);o.position.set(s.x,s.y+(C?4:0),s.z);o.rotation.set(-s.roll,-s.a,s.tip,"YXZ")
  }
+ for(let i=shown.length;i<flying.length;i++)flying[i].visible=false;
  if(C)showChambers(dt)
 }
 
@@ -3268,7 +3273,7 @@ function fatalView(dead,dt){
  const focus=d.at.clone();
  if(progress>.6){
  let ds=(progress-Math.max(.6,d.prev))*.52;
- rig.advance(body,world,ds,world.cursor?world.cursor.poses.map(Sim.frameOf):[]);
+ rig.advance(body,world,ds,shown.map(Sim.frameOf));
  focus.lerp(body.j[d.head?2:1],(progress-.6)*1.95)
  }
  d.prev=progress;
@@ -3330,7 +3335,7 @@ function frame(p,dt,u){
  lava.material.uniforms.time.value=t;
  const view=Sim.aim(p.yaw,p.pitch),slope=Math.tan(camera.fov*Math.PI/360);
  const cone=Math.cos(Math.atan(slope*Math.hypot(camera.aspect,1))+.16);
- const frames=fallen.length&&w.cursor?w.cursor.poses.map(Sim.frameOf):[];
+ const frames=fallen.length?shown.map(Sim.frameOf):[];
  for(let i=fallen.length-1;i>=0;i--){
  let d=fallen[i];
  if(!rig.advance(d,w,dt,frames)){fallen.splice(i,1);continue}

@@ -308,9 +308,9 @@ for(let team of [0,1]){
  const arena=empty(2),bot=arena.players[team],sniper=arena.players[1-team];
  bot.bot=true;arena.enter(bot);
  let turned=false;
- for(let t=0;t<1450&&arena.control===team;t++){
+ for(let t=0;t<1450&&(arena.control===team||arena.drops.length);t++){
  arena.step();
- let c=arena.cursor;if(c&&c.poses.some(b=>b.tip>.05||b.roll>.05))turned=true
+ if(arena.airborne.some(c=>c.poses.some(b=>b.tip>.05||b.roll>.05)))turned=true
  }
  assert(turned&&arena.cells.length>=5&&!arena.cursor&&arena.control===-1);
  let tower=arena.cells.find(c=>Math.abs(c[0])<=1.5&&c[1]===(team?-4.5:4.5)&&c[2]>=2);
@@ -1059,7 +1059,7 @@ console.log('Both sides reclaim via roof hatches, build a lead and two defensive
  place(runner,6.35,6.2,8);
  m.items.push({x:1.75,z:6.2,y:8,life:60,kind:2,down:false});
  m.step({0:{drop:true}});
- assert(m.cursor.hard);
+ assert(m.drops.length===1&&m.drops[0].hard&&!m.cursor.hard);
  for(let i=0;i<600&&!keeper.stats.stones;i++)m.step();
  assert.equal(keeper.stats.stones,1);assert.equal(m.score[0],-10);
  assert(!runner.dead&&runner.ground&&runner.y===8);
@@ -1118,3 +1118,49 @@ console.log('Both sides reclaim via roof hatches, build a lead and two defensive
  assert.equal(m.cells.length,1);assert.equal(m.cells[0][2],0)
 }
 console.log('First contact, walkable bridge, rotated overhang, covered holes, network sync and separate layer payouts passed')
+{
+ const m=empty(2),[one,two]=m.players;
+ m.enter(one);
+ m.step({0:{drop:true}});
+ const first=m.drops[0];assert(first&&m.cursor!==first&&m.cursor.staged);
+ m.step({0:{dx:1,drop:true}});m.step({0:{dx:-1,drop:true}});
+ const fourth=m.cursor;
+ m.step({0:{rot:1,dx:1,drop:true}});
+ assert.equal(m.drops.length,3);assert.equal(m.cursor,fourth);
+ assert.equal(fourth.r,1);assert(fourth.staged&&!fourth.hard);
+ assert.equal(m.forecast().cells.length,6);assert(!m.cells.length);
+ tick(m,276);
+ assert.equal(m.airborne.length,3);
+ const snap=Net.unpack(Net.pack(m,true).buffer);
+ assert.deepEqual(snap.drops.map(c=>c.uid),[1,2,3]);assert.equal(snap.cursor.uid,4);
+ for(const stone of m.airborne){
+ assert(stone.fallSpeed>0&&!stone.staged);
+ const b=stone.poses[0];
+ assert(m.blockRay({x:b.x+2.25,y:b.y+9,z:b.z},{x:0,y:-1,z:0},2)<2)
+ }
+ assert(m.enter(two));assert.equal(m.control,1);
+ for(let i=0;i<330&&m.drops.length===3;i++)m.step();
+ assert.equal(m.drops.length,2);assert.equal(m.cells.length,3);
+ m.step({1:{drop:true}});assert.equal(m.drops.length,3);
+ assert.equal(m.drops[2],fourth);assert.equal(fourth.owner,1);
+ m.exit();tick(m,850);
+ assert.equal(m.drops.length,0);assert.equal(one.stats.stones,3);assert.equal(two.stats.stones,1);
+ assert.deepEqual(m.score,[-30,-10]);assert.equal(m.cells.filter(c=>c[3]===0).length,6);
+ assert.equal(m.cells.length,new Set(m.cells.map(c=>c.slice(0,3).join())).size);
+ assert.equal(m.cells.length,new Set(m.cells.map(c=>c[6])).size)
+}
+{
+ const m=empty(),p=m.players[0];m.enter(p);
+ tick(m,3,{0:{drop:true}});const forecast=m.forecast().cells.map(c=>c.slice(0,3).join()).sort();
+ m.exit();tick(m,900);
+ assert.equal(m.cells.length,6);assert.deepEqual(m.cells.map(c=>c.slice(0,3).join()).sort(),forecast)
+}
+{
+ const m=empty(),p=m.players[0];
+ for(let i=-4.5;i<5;i++)for(let j=-4.5;j<5;j++)if(i!==.5||j!==.5)m.room(i,j,0,0);
+ m.goal=5000;m.piece=2;m.enter(p);m.step({0:{drop:true}});assert.equal(m.forecast().cells.length,0);
+ m.step({0:{drop:true}});const count=m.forecast().cells.length;assert.equal(count,3);
+ m.exit();tick(m,900);assert.equal(m.cells.length,count);assert(m.cells.every(c=>c[2]===0));
+ assert.equal(p.stats.layers,1);assert.equal(m.score[0],1990)
+}
+console.log('Three parallel drops, staging, rays, transfer, unique ids, shared landing column and mid-flight clear passed');

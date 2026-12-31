@@ -4,7 +4,7 @@ const Room=typeof module==='undefined'?RoomAsset:require('./room.js');
 const dt=1/60, H=8, S=8, R=40, clamp=(n,a,b)=>Math.max(a,Math.min(n,b)),dist=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z), sign=t=>t?-1:1;
 const names='Vector Ash Slate Cinder Onyx Helix Pike Haze Ion Fuse Lyra Kestrel Echo Talon Moss Rift Dune Axel Storm Clay Jinx Cipher Mica Scar Nova Delta Vale Steel Trace Halo Sage Fox Quartz Ashen Torch Aero Bolt Orion Knox Vesper Ghost Flint River Apex Geo Havoc Sky Wolf Jet Gale'.split(' ');
 const lavaY=-2.8,rimY=-2.4;
-const layers=32,shaftTop=layers*H,matchDuration=600;
+const maxDrops=3,layers=32,shaftTop=layers*H,matchDuration=600;
 const galleries=[rimY,...Array.from({length:layers+1},(_,i)=>i*H)];
 const expressStops=[rimY,0,32,64,96,128,160,192,224,256,224,192,160,128,96,64,32,0];
 const serviceStops=[...galleries,...galleries.slice(1,-1).reverse()];
@@ -315,6 +315,7 @@ function unit(a,b){let x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,l=Math.hypot(x,y,z)||.0001;
 class World{
  constructor(count=10,skill=1){
  this.serial=0;this.gates=new Map();
+ this.drops=[];this.previousPoses=new WeakMap();this.reignDrops=0;
  this.runners=new Set();this.baseY=0;this.baseSpeed=0;this.highest=null;this.t=0;this.skill=skill;this.revision=0;this.boxes=[];this.grid={};this.bands={};this.floors={};this.lifts=[];this.levels=new Map();this.cells=[];this.roundId=0;this.rounds=[];this.spears=[];this.sentries=[];this.hooks=[];this.items=[];this.mines=[];this.events=[];this.score=[0,0];this.goal=Math.max(100,count*7);this.time=matchDuration;this.control=-1;this.cursor=null;this.piece=0;this.ammo=[0,0];this.wave=0;this.topOut=null;this.over=false;this.players=[];
  for(let s of [1,-1]){
  let team=s<0?1:0;
@@ -601,7 +602,53 @@ class World{
  this.items.push({x,y:Math.max(67,(c[2]+1)*8+28)+a*1.6,z,kind:(this.wave++)%3,life:65,down:true})
  }}
  height(i,j){return this.levels.get(i*20+j)||0}
- landing(c=this.cursor){
+ // Only physically spawned formations are solid. A staged stone is
+ // steerable immediately, even while the preceding one clears the ceiling.
+ get airborne(){
+ if(!this.drops.length)return this.cursor&&this.cursor.poses&&!this.cursor.staged?[this.cursor]:[];
+ const live=this.drops.filter(c=>!c.staged);
+ if(this.cursor&&!this.cursor.staged)live.push(this.cursor);
+ return live
+ }
+ stone(uid){
+ const c=this.cursor&&this.cursor.uid===uid?this.cursor:this.drops.find(d=>d.uid===uid);
+ return c&&!c.staged?c:null
+ }
+ // Forecast committed footprints for the landing guide and bot planner.
+ // Never put them into the score, colliders or flag calculation early.
+ forecast(){
+ if(!this.drops.length)return this;
+ const key=this.revision+':'+this.drops.map(c=>c.uid).join(',');
+ if(this.preview&&this.preview.key===key)return this.preview;
+ const board={key,levels:new Map(this.levels),cells:this.cells.slice(),highest:this.highest};
+ // Predict each touchdown in launch order, including layer collapses.
+ // Otherwise the keeper aims at a phantom floor after a pending clear.
+ const counts=new Uint16Array(layers);
+ for(const cell of board.cells)counts[cell[2]]++;
+ for(const c of this.drops){
+ const d=this.landing(c,board.levels),full=[];
+ for(const [i,j,l] of d.pts){
+ const h=d.y+l,k=i*20+j;
+ board.levels.set(k,Math.max(h+1,board.levels.get(k)||0));
+ board.cells.push([i,j,h]);
+ if(++counts[h]===100)full.push(h);
+ if(!board.highest||h+1>board.highest.level||h+1===board.highest.level&&(i!==dropOut.i||j!==dropOut.j))
+ board.highest={x:i*S,z:j*S,level:h+1}
+ }
+ if(!full.length)continue;
+ const old=board.cells;board.cells=[];board.highest=null;
+ board.levels.clear();counts.fill(0);
+ for(const [i,j,l] of old){
+ if(full.includes(l))continue;
+ const h=l-full.filter(y=>y<l).length,k=i*20+j;
+ counts[h]++;board.cells.push([i,j,h]);
+ board.levels.set(k,Math.max(h+1,board.levels.get(k)||0));
+ if(!board.highest||h+1>=board.highest.level)board.highest={x:i*S,z:j*S,level:h+1}
+ }
+ }
+ return this.preview=board
+ }
+ landing(c=this.cursor,levels=c&&c.hard?this.levels:this.forecast().levels){
  if(!c)return null;
  let pts=shapes[c.shape].map(([x,z])=>{
  let l=0;
@@ -615,12 +662,12 @@ class World{
  // The lowest room in each footprint column sweeps straight down.
  // First contact stops the whole rigid stone, including any raised arms.
  const feet=pts.filter(([i,j,l])=>!pts.some(([a,b,k])=>a===i&&b===j&&k<l));
- const y=Math.max(...feet.map(([i,j,l])=>this.height(i,j)-l));
+ const y=Math.max(...feet.map(([i,j,l])=>(levels.get(i*20+j)||0)-l));
  const valid=pts.every(([i,j,l])=>
- Math.abs(i)<=4.5&&Math.abs(j)<=4.5&&Number.isInteger(i+.5)&&Number.isInteger(j+.5)&&(!reserved(i,j)||!!this.highest)&&y+l<layers);
+ Math.abs(i)<=4.5&&Math.abs(j)<=4.5&&Number.isInteger(i+.5)&&Number.isInteger(j+.5)&&(!reserved(i,j)||levels.size>0)&&y+l<layers);
  // Gaps remain air. Only the rooms in pts become colliders or score.
  let gaps=0;
- for(let [i,j,l] of feet)gaps+=y+l-this.height(i,j);
+ for(let [i,j,l] of feet)gaps+=y+l-(levels.get(i*20+j)||0);
  return {pts,feet,y,valid,gaps}
  }
  spawnFormation(){
@@ -628,10 +675,10 @@ class World{
  // The center of every new stone starts in storey 32.
  c.base=shaftTop-H;
  c.tilt=c.tilt||0;c.uid=this.piece;c.first=this.serial+1;c.theta=c.r*Math.PI/2;c.xw=c.x*S;c.zw=c.z*S;c.fall=10;c.tipping=(c.tilt||0)*Math.PI/2;
- c.roll=c.roll||0;c.rolling=c.rollTarget=c.roll*Math.PI/2;c.turn=c.theta;c.tip=c.tipping;this.motionFrom=null;c.poses=[];this.pose()
+ c.roll=c.roll||0;c.rolling=c.rollTarget=c.roll*Math.PI/2;c.turn=c.theta;c.tip=c.tipping;this.previousPoses.delete(c);c.poses=[];this.pose(c)
  }
- pose(){
- let c=this.cursor;if(!c)return;
+ pose(c=this.cursor){
+ if(!c)return;
  let ct=Math.cos(c.theta),st=Math.sin(c.theta),cs=Math.cos(c.tipping),sn=Math.sin(c.tipping);
  let cr=Math.cos(c.rolling),sr=Math.sin(c.rolling);
  let offsets=shapes[c.shape].map(([x,z])=>[x*cs,z*cr-x*sn*sr,z*sr+x*sn*cr]);
@@ -644,11 +691,11 @@ class World{
  enter(p){
  if(p.dead||this.defending(p))return false;
  if(this.control>=0)this.exit(true);
- p.stats.caps++;p.charge=p.spin=p.rail=0;this.control=p.id;this.end=this.t+25;if(!this.cursor)this.next();this.event('in',p.id);return true
+ this.reignDrops=0;p.stats.caps++;p.charge=p.spin=p.rail=0;this.control=p.id;this.end=this.t+25;if(!this.cursor)this.next();this.event('in',p.id);return true
  }
- blockedSpawn(){
+ blockedSpawn(shape=this.piece%shapes.length){
  if(!this.highest||this.highest.level<layers)return false;
- const pts=shapes[this.piece%shapes.length];
+ const pts=shapes[shape];
  const mid=k=>(Math.min(...pts.map(v=>v[k]))+Math.max(...pts.map(v=>v[k])))/2;
  const x=mid(0),z=mid(1);
  // A centered odd-width shape straddles the middle grid seam. Count
@@ -667,7 +714,28 @@ class World{
  let mid=k=>(Math.min(...pts.map(v=>v[k]))+Math.max(...pts.map(v=>v[k])))/2;
  // Even grid: center the bounding box exactly in flight, align to cells during steering.
  let c=this.cursor={x:.5-Math.ceil(mid(0)),z:.5-Math.ceil(mid(1)),r:0,shape,tilt:0,fall:10,centered:true};
- this.spawnFormation();c.xw=-mid(0)*S;c.zw=-mid(1)*S;this.pose()
+ this.spawnFormation();c.xw=-mid(0)*S;c.zw=-mid(1)*S;this.pose();
+ c.staged=!this.canSpawn(c)
+ }
+ canSpawn(c){
+ if(c===this.cursor&&this.drops.length>=maxDrops)return false;
+ for(const prior of this.drops){
+ if(prior===c)break;
+ // Leave room for a rotating cube's furthest corner. After release,
+ // earlier stones accelerate away and can never be overtaken.
+ if(prior.staged||!prior.fallSpeed||prior.poses.some(b=>b.y+H>shaftTop-H-3.5))return false
+ }
+ return true
+ }
+ dispatch(p){
+ const c=this.cursor;
+ if(!c||!c.hard||this.drops.length>=maxDrops)return;
+ if(!c.poses)this.spawnFormation();
+ this.serial=Math.max(this.serial,c.first+c.poses.length-1);
+ this.drops.push(c);this.cursor=null;this.reignDrops++;
+ if(this.control<0)return;
+ if(p.bot&&(this.end-this.t<14||this.reignDrops>=maxDrops))this.exit();
+ else this.next()
  }
  autoPlace(){
  let c=this.cursor,best=Infinity,at=null,ox=c.x,oz=c.z;
@@ -686,23 +754,27 @@ class World{
  if(launch){p.vx=6;p.yaw=Math.PI/2;p.pitch=.24}
  this.event('out',p.id);this.control=-1;
  if(this.cursor&&!transfer){
- if(this.landing().valid&&(!this.cursor.centered||this.cursor.hard)){this.cursor.hard=true;if(this.cursor.owner==null)this.cursor.owner=p.id}
+ if(this.drops.length<maxDrops&&this.landing().valid&&(!this.cursor.centered||this.cursor.hard)){
+ this.cursor.hard=true;if(this.cursor.owner==null)this.cursor.owner=p.id;
+ this.dispatch(p)
+ }
  else this.cursor=null
  }
  }
  command(p,u){
  let c=this.cursor;if(!c)return;
  if(!c.poses)this.spawnFormation();
- this.motionFrom=c.poses;
  if(this.control>=0&&(u.exit||this.t>=this.end)){this.exit();return}
  if(this.control===p.id&&u.spear)this.throwSpear(p,u.spear);
  if(!c.hard){
+ const full=this.drops.length>=maxDrops;
+ if(full&&u.drop){this.event('dropFull',p.id);u={...u,drop:false}}
  let ox=c.x,oz=c.z,or=c.r,ot=c.tilt,ol=c.roll;
  // Avoid accumulating minutes of pending turns from repeated commands.
  if(u.rot||u.tilt||u.roll)u={...u,rot:Math.abs(c.turn-c.theta)<1.58?u.rot:0,
  tilt:c.tip-c.tipping<1.58&&u.tilt,roll:c.rollTarget-c.rolling<1.58&&u.roll};
  if(u.dx||u.dz||u.rot||u.roll||u.tilt||u.drop)c.centered=false;
- if((p.bot&&u.drop||c.fall<=dt&&c.fall>0)&&!this.landing().valid)this.autoPlace();
+ if(!full&&(p.bot&&u.drop||c.fall<=dt&&c.fall>0)&&!this.landing().valid)this.autoPlace();
  if(u.dx)c.x=clamp(c.x+Math.sign(u.dx),-4.5,4.5);
  if(u.dz)c.z=clamp(c.z+Math.sign(u.dz),-4.5,4.5);
  if(u.roll)c.roll=(c.roll+1)%4;
@@ -716,13 +788,21 @@ class World{
  if(u.roll)c.rollTarget+=Math.PI/2;
  if(u.tilt)c.tip+=Math.PI/2
  }
- c.fall=Math.max(0,c.fall-dt);
- if(u.drop||c.fall<=0){
+ if(!full)c.fall=Math.max(0,c.fall-dt);
+ if(!full&&(u.drop||c.fall<=0)){
  if(this.landing().valid){c.hard=true;c.owner=p.id}
  else if(u.drop)this.event('invalid',p.id)
  }
  }
- let d=this.landing(),goal=d.y*H;
+ this.advanceStone(c)
+ }
+ advanceStone(c){
+ if(c.staged){
+ if(!this.canSpawn(c))return;
+ c.staged=false
+ }
+ this.previousPoses.set(c,c.poses);
+ const d=this.landing(c,this.levels),goal=d.y*H;
  // Smooth acceleration and braking, with a bounded speed for continuous contact.
  const approach=(from,to,max)=>Math.abs(to-from)<.0008?to:from+clamp((to-from)*.155,-max,max);
  // Ease into and out of a quarter-turn over 2.4 s. Retarget from the current pose.
@@ -751,13 +831,16 @@ class World{
  const clearance=(this.highest?this.highest.level*H:0)+3.5;
  c.base=c.base<clearance?Math.min(clearance,c.base+.16):Math.max(clearance,c.base-3.4*dt)
  }
- this.pose();
- if(d.valid&&aligned&&c.base===goal&&(c.hard||!c.fall))c.locked=true
+ this.pose(c);
+ c.locked=d.valid&&aligned&&c.base===goal&&c.hard
  }
- settle(){
- let c=this.cursor;if(!c||!c.locked)return;
+ settle(c=this.cursor){
+ if(!c||!c.locked)return;
  let p=this.players[c.owner==null?this.control:c.owner];
- let {pts,y}=this.landing();
+ const {pts,y,valid}=this.landing(c,this.levels);
+ // Another touchdown in this tick may have dissolved the supporting layer.
+ // Continue falling to the new surface without teleporting the second stone.
+ if(c!==this.cursor&&(!valid||y*H!==c.base)){c.locked=false;return}
  for(let pt of pts.slice().sort((a,b)=>a[2]-b[2])){
  let [i,j,l]=pt,h=y+l;this.room(i,j,h,p.team,c.r,c.shape,c.first+pts.indexOf(pt));
  for(let q of this.players)if(!q.dead&&q.id!==this.control&&Math.abs(q.x-8*i)<4&&Math.abs(q.z-8*j)<4&&q.y>h*H-1.6&&q.y<(h+1)*H-.001){
@@ -773,13 +856,12 @@ class World{
  this.score[p.team]-=10;
  this.event('cost',p.id,p.team)
  }
- this.cursor=null;this.lastBuilder=p.team;
- if(this.blockedSpawn()){this.loseSpawn(p.team);return}
- if(this.control>=0){
- // Hand over between placements. Never spawn a new stone just to discard it.
- if(this.players[this.control].bot&&this.end-this.t<14)this.exit();
- else this.next()
- }
+ if(c===this.cursor)this.cursor=null;
+ else this.drops.splice(this.drops.indexOf(c),1);
+ this.lastBuilder=p.team;
+ const next=this.drops[0]||this.cursor;
+ if(this.blockedSpawn(next?next.shape:undefined)){this.loseSpawn(p.team);return}
+ if(this.control>=0&&!this.cursor)this.next()
  }
  rebuild(cells){
  let fixed=this.boxes.slice(0,this.fixedCount);
@@ -843,7 +925,7 @@ class World{
  }
  spearHeight(){
  let top=this.entry.y;
- if(this.cursor)for(let b of this.cursor.poses)top=Math.max(top,b.y+12);
+ for(const c of this.airborne)for(let b of c.poses)top=Math.max(top,b.y+12);
  return Math.max(36,top+9)
  }
  throwSpear(p,point){
@@ -875,22 +957,24 @@ class World{
  }
  }
  ride(p,u){
- let c=this.cursor,r=p.ride;
- if(!c||!r||r.uid!==c.uid||!c.poses[r.n]){p.ride=null;return}
+ let r=p.ride,c=r&&this.stone(r.uid);
+ if(!c||!c.poses[r.n]){p.ride=null;return}
  let f=frameOf(c.poses[r.n]),offset=globalVector(f,r.x,r.y,r.z);
  p.x=f.x+offset.x;p.z=f.z+offset.z;p.y=f.y+offset.y-(r.radius||radius);
  if(u.jump||u.launch)p.ride=null
  }
  flightContact(p,start,predict){
- let c=this.cursor;if(!c)return;
- const radius=p.compact?.16:.36,h=p.compact?.88:p.crouch?1.12:1.82,old=predict?null:this.motionFrom;
+ if(!start)return;
+ const radius=p.compact?.16:.36,h=p.compact?.88:p.crouch?1.12:1.82;
  let nearby=[],travel=Math.hypot(p.x-start.x,p.y-start.y,p.z-start.z),span=0;
+ for(const c of this.airborne){
+ const old=predict?null:this.previousPoses.get(c);
  for(let n=0;n<c.poses.length;n++){
  let b=c.poses[n],a=old&&old[n]||b;
  if(Math.max(Math.abs(p.x-b.x),Math.abs(p.y+1-b.y-4),Math.abs(p.z-b.z))>9+travel)continue;
- nearby.push({a,b,n});
+ nearby.push({a,b,n,c});
  span=Math.max(span,Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z)+7*(Math.abs(b.a-a.a)+Math.abs(b.tip-a.tip)+Math.abs(b.roll-a.roll)))
- }
+ }}
  p.ride=null;
  if(!nearby.length)return;
  // Bound relative motion to less than half the radius, even during a long free fall.
@@ -898,7 +982,7 @@ class World{
  let dx=(p.x-start.x)/steps,dy=(p.y-start.y)/steps,dz=(p.z-start.z)/steps;
  p.x=start.x;p.y=start.y;p.z=start.z;
  for(let i=1;i<=steps;i++){
- let frames=nearby.map(({a,b,n})=>{
+ let frames=nearby.map(({a,b},n)=>{
  let pose=b;
  if(i<steps&&a!==b){
  pose={};for(let k of ['x','y','z','a','tip','roll'])pose[k]=a[k]+(b[k]-a[k])*i/steps
@@ -929,15 +1013,16 @@ class World{
  if(touched&&!predict){
  let pinch=deepestContact(p,h,frames);
  if(pinch&&pinch.depth>.025){
- let lower=pinch.y<-.4&&old&&old[pinch.n]&&old[pinch.n].y>c.poses[pinch.n].y;
+ const {a,b,c}=nearby[pinch.n];
+ const lower=pinch.y<-.4&&a.y>b.y;
  this.crush(p,lower?c:null);return
  }
  }
  }
  if(on!==null){
- let f=frameOf(c.poses[on]);
+ const {b,c,n}=nearby[on],f=frameOf(b);
  p.ground=true;p.lift=-1;
- p.ride={uid:c.uid,n:on,radius,...local(f,p.x-f.x,p.y+radius-f.y,p.z-f.z)}
+ p.ride={uid:c.uid,n,radius,...local(f,p.x-f.x,p.y+radius-f.y,p.z-f.z)}
  }
  }
 
@@ -949,7 +1034,8 @@ class World{
  if(list===previous)continue;previous=list;
  if(list)for(let b of list)if(b.hit!==token){b.hit=token;end=ray(o,v,b,end)}
  }for(let b of this.lifts)end=ray(o,v,b,end);
- if(this.cursor&&this.cursor.poses)for(let b of this.cursor.poses){
+ for(const stone of this.airborne)for(const b of stone.poses){
+ if(Math.max(o.y,o.y+v.y*end)<b.y-3||Math.min(o.y,o.y+v.y*end)>b.y+11)continue;
  let f=frameOf(b),from=local(f,o.x-f.x,o.y-f.y,o.z-f.z),dir=local(f,v.x,v.y,v.z);
  from.y+=4;
  for(let a of movingBoxes)end=ray(from,dir,a,end)
@@ -1010,16 +1096,17 @@ class World{
  const x=(Math.floor(p.x/S)+.5)*S,z=(Math.floor(p.z/S)+.5)*S,y=(Math.floor(p.y/H)+1)*H;
  let g=this.gates.get([x,y,z].join(','));
  if(g&&!g.sealed)check(x,y,z);
- if(this.cursor)this.cursor.poses.forEach((b,n)=>{
- if(Math.abs(Math.sin(b.tip))+Math.abs(Math.sin(b.roll))<.035)check(b.x,b.y+H,b.z,this.cursor.uid,n)
+ for(const c of this.airborne)c.poses.forEach((b,n)=>{
+ if(Math.abs(Math.sin(b.tip))+Math.abs(Math.sin(b.roll))<.035)check(b.x,b.y+H,b.z,c.uid,n)
  });
  return target
  }
  alignJump(p){
  let g=p.guide;
  if(!g)return;
- if(g.uid!==undefined&&this.cursor&&this.cursor.uid===g.uid){
- const b=this.cursor.poses[g.n];g.x=b.x;g.y=b.y+H;g.z=b.z
+ const carrier=g.uid!==undefined&&this.stone(g.uid);
+ if(carrier){
+ const b=carrier.poses[g.n];g.x=b.x;g.y=b.y+H;g.z=b.z
  }
  let rise=g.y-p.y;
  if(rise<-.43&&p.vy>0){
@@ -1102,7 +1189,7 @@ class World{
  return band.subsets[key]=subset
  }
  move(p,u,predict=false){
- let start=this.cursor&&{x:p.x,y:p.y,z:p.z};
+ let start=(this.cursor||this.drops.length)&&{x:p.x,y:p.y,z:p.z};
  this.ride(p,u);
  let yaw=p.yaw=u.yaw,pitch=p.pitch=u.pitch;
  let x=u.x||0,z=u.z||0,len=Math.max(1,Math.hypot(x,z)),c=Math.cos(yaw),s=Math.sin(yaw);
@@ -1561,12 +1648,13 @@ class World{
  builder(p){
  // Use the same first-contact landing as human builders.
  const c=this.cursor,side=sign(p.team),seen=new Set();
+ const board=this.forecast();
  const rows=Array.from({length:layers},()=>new Set());
  // The home tower is a race against the actual skyline. It can start
  // again whenever a takeover or a layer clear moves the highest roof.
  const front=(i,j)=>j*side===4.5&&Math.abs(i)<=1.5;
  let home=0,away=0,spire=0;
- for(let [i,j,h] of this.cells){
+ for(let [i,j,h] of board.cells){
  rows[h].add(i*20+j);
  if(!front(i,j))away=Math.max(away,h+1);
  else if(h>=home){home=h+1;spire=i}
@@ -1576,10 +1664,10 @@ class World{
  let fill=0;
  for(;fill<layers;fill++){
  let buried=false;
- for(const [key,height] of this.levels)if(height>fill&&!rows[fill].has(key)){buried=true;break}
+ for(const [key,height] of board.levels)if(height>fill&&!rows[fill].has(key)){buried=true;break}
  if(!buried)break
  }
- const roof=this.highest,ours=roof&&roof.z*side>=4*S&&Math.abs(roof.x)<2*S;
+ const roof=board.highest,ours=roof&&roof.z*side>=4*S&&Math.abs(roof.x)<2*S;
  const defend=ours&&home>=Math.min(layers,Math.max(3,away+1));
  if(ours)spire=Math.floor(roof.x/S)+.5;
  // Leave the central approach open. Four flanking columns form low steps
@@ -1590,14 +1678,14 @@ class World{
  const turns=[0,1,3,2];
  for(let tip of [0,1,2,3])for(let roll of [0,1,2,3])for(let yaw of turns){
  const trial={shape:c.shape,x:0,z:0,r:(c.r+yaw)%4,tilt:(c.tilt+tip)%4,roll:(c.roll+roll)%4};
- const offsets=this.landing(trial).pts;
+ const offsets=this.landing(trial,board.levels).pts;
  let minX=Math.min(...offsets.map(v=>v[0])),minZ=Math.min(...offsets.map(v=>v[1]));
  let key=offsets.map(([x,z,l])=>[x-minX,z-minZ,l].join(',')).sort().join('/');
  if(seen.has(key))continue;
  seen.add(key);
  for(let x=-4.5;x<5;x++)for(let z=-4.5;z<5;z++){
  trial.x=x;trial.z=z;
- let d=this.landing(trial);if(!d.valid)continue;
+ let d=this.landing(trial,board.levels);if(!d.valid)continue;
  let top=0,capX,capZ,rise=0,ring=0,clear=0;
  let merit=-.85*(tip+roll+Math.min(yaw,4-yaw));
  const placed={};
@@ -1779,7 +1867,7 @@ class World{
  u.dx=Math.sign((rotating?.5:plan.x)-c.x);u.dz=Math.sign((rotating?.5:plan.z)-c.z)
  }
  }
- u.drop=c.fall<9.3&&!rotating&&c.x===plan.x&&c.z===plan.z&&this.landing().valid;
+ u.drop=this.drops.length<maxDrops&&c.fall<9.3&&!rotating&&c.x===plan.x&&c.z===plan.z&&this.landing().valid;
  return u
  }
  if(p.ascent){
@@ -2094,9 +2182,11 @@ class World{
  this.tick=(this.tick||0)+1;this.t=this.tick*dt;this.time=matchDuration-this.t;this.updateLifts();
  if(this.tick%30===1)this.deployBots();
  for(let p of this.players)if(!p.dead)p.jet=Math.min(huntTicks,p.jet+1);
+ for(const c of this.drops)this.advanceStone(c);
  if(this.cursor){
  let p=this.players[this.control>=0?this.control:this.cursor.owner];
- this.command(p,this.control<0?{}:p.bot?this.bot(p):inputs[p.id]||{})
+ this.command(p,this.control<0?{}:p.bot?this.bot(p):inputs[p.id]||{});
+ if(this.cursor&&this.cursor.hard)this.dispatch(p)
  }
  for(let p of this.players){
  if(p.dead){
@@ -2150,7 +2240,8 @@ class World{
  this.rounds=this.rounds.filter(r=>!r.spent);
  for(let {q,v,force} of this.pushes)if(q.id!==this.control)impulse(q,v,force);
  this.pushes=null;
- blades(this);this.settle();
+ blades(this);
+ for(const c of this.drops.slice())if(c.locked&&!this.over)this.settle(c);
  for(let s of this.spears){
  if(s.owner!==undefined){this.stepSpear(s);continue}
  let before=s.wait;s.wait-=dt;
@@ -2190,7 +2281,7 @@ class World{
  }
 }
 World.token=0;
-return {fangTicks,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
+return {maxDrops,fangTicks,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
 })();
 if(typeof module!=='undefined')module.exports=Sim;
 
