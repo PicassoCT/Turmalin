@@ -488,7 +488,7 @@ class World{
  }
  room(i,j,l,team,turn=0,shape=-1,id=this.serial+1,mask=0){
  this.serial=Math.max(id,this.serial);let cell=[i,j,l,team,turn,shape,id,mask];
- this.levels.set(i*20+j,l+1);this.cells.push(cell);this.revision++;
+ this.levels.set(i*20+j,Math.max(this.height(i,j),l+1));this.cells.push(cell);this.revision++;
  let x=S*i,z=S*j,y=H*l;
  // Among roofs at the maximum height prefer the latest, avoiding DropOut on ties.
  let shared=i===dropOut.i&&j===dropOut.j;
@@ -612,12 +612,16 @@ class World{
  });
  let min=Math.min(...pts.map(p=>p[2]));
  for(let p of pts)p[2]-=min;
- let y=Math.max(...pts.map(([i,j,l])=>this.height(i,j)-l));
- let valid=pts.every(([i,j,l])=>
- Math.abs(i)<=4.5&&Math.abs(j)<=4.5&&Number.isInteger(i+.5)&&Number.isInteger(j+.5)&&(!reserved(i,j)||!!this.highest)&&y+l<layers&&
- (this.height(i,j)===y+l||pts.some(([a,b,h])=>a===i&&b===j&&h===l-1)));
- // The first player can build anywhere over lava, including the center.
- return {pts,y,valid}
+ // The lowest room in each footprint column sweeps straight down.
+ // First contact stops the whole rigid stone, including any raised arms.
+ const feet=pts.filter(([i,j,l])=>!pts.some(([a,b,k])=>a===i&&b===j&&k<l));
+ const y=Math.max(...feet.map(([i,j,l])=>this.height(i,j)-l));
+ const valid=pts.every(([i,j,l])=>
+ Math.abs(i)<=4.5&&Math.abs(j)<=4.5&&Number.isInteger(i+.5)&&Number.isInteger(j+.5)&&(!reserved(i,j)||!!this.highest)&&y+l<layers);
+ // Gaps remain air. Only the rooms in pts become colliders or score.
+ let gaps=0;
+ for(let [i,j,l] of feet)gaps+=y+l-this.height(i,j);
+ return {pts,feet,y,valid,gaps}
  }
  spawnFormation(){
  let c=this.cursor;
@@ -1555,22 +1559,31 @@ class World{
  return this.navigation(y).next(p,target)
  }
  builder(p){
- // Compare supported 3D placements using the same landing test as a human.
- const c=this.cursor,side=sign(p.team),seen=new Set(),counts=new Uint8Array(layers);
+ // Use the same first-contact landing as human builders.
+ const c=this.cursor,side=sign(p.team),seen=new Set();
+ const rows=Array.from({length:layers},()=>new Set());
  // The home tower is a race against the actual skyline. It can start
  // again whenever a takeover or a layer clear moves the highest roof.
  const front=(i,j)=>j*side===4.5&&Math.abs(i)<=1.5;
  let home=0,away=0,spire=0;
  for(let [i,j,h] of this.cells){
- counts[h]++;
+ rows[h].add(i*20+j);
  if(!front(i,j))away=Math.max(away,h+1);
  else if(h>=home){home=h+1;spire=i}
+ }
+ // A buried cell cannot be filled from above until its roof clears.
+ // Work up to the lowest layer that is still open to vertical drops.
+ let fill=0;
+ for(;fill<layers;fill++){
+ let buried=false;
+ for(const [key,height] of this.levels)if(height>fill&&!rows[fill].has(key)){buried=true;break}
+ if(!buried)break
  }
  const roof=this.highest,ours=roof&&roof.z*side>=4*S&&Math.abs(roof.x)<2*S;
  const defend=ours&&home>=Math.min(layers,Math.max(3,away+1));
  if(ours)spire=Math.floor(roof.x/S)+.5;
  // Leave the central approach open. Four flanking columns form low steps
- // around the roof, with no piece above the flag and no unsupported cells.
+ // around the roof while keeping the flag on top.
  const flank=(i,j)=>Math.abs(i-spire)===1&&j*side>=3.5;
  const parapet=home-1;
  let best=-Infinity,at=null;
@@ -1598,14 +1611,17 @@ class World{
  if(front(i,j))rise=Math.max(rise,h+1);
  if(home&&flank(i,j)&&h<parapet)ring++;
  placed[h]=(placed[h]||0)+1;
- merit+=h===0?36:-2*h;
+ merit+=h<=fill?36:-2*h;
  merit+=.14*side*j;
  for(let [u,v] of [[i+1,j],[i-1,j],[i,j+1],[i,j-1]]){
- if(this.height(u,v)>h)merit+=2;
+ if(rows[h].has(u*20+v))merit+=2;
  else if(Math.abs(u)>4.5||Math.abs(v)>4.5)merit+=1.75
  }
  }
- for(let h in placed)if(counts[h]+placed[h]===100)clear++;
+ for(let h in placed)if(rows[h].size+placed[h]===100)clear++;
+ // Prefer solid placements, but allow a bridge to win a layer or
+ // escape a jam. A previous player's overhang remains on the board.
+ if(d.gaps)merit-=30000+120*d.gaps;
  if(clear)merit+=100000*clear;
  else if(top===layers&&d.pts.some(([i,j,l])=>d.y+l===layers-1&&Math.abs(i)<=1.5&&Math.abs(j)<=1.5))continue;
  const takes=top>=Math.max(home,away)&&front(capX,capZ);
@@ -1620,7 +1636,7 @@ class World{
  if(top>=home&&!front(capX,capZ))merit-=1200;
  // Two shoulders directly below the crown, then their outward
  // returns. As a layer nears completion, stop spending stones on cover.
- if(ring&&top<home)merit+=(counts[0]<60?92:16)*ring;
+ if(ring&&top<home)merit+=(rows[fill].size<60?92:16)*ring;
  if(ring&&top===parapet)merit+=24;
  }
  merit-=Math.max(0,top-Math.max(4,away+1))*6;

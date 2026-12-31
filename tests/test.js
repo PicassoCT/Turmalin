@@ -1045,3 +1045,76 @@ console.log('Both sides reclaim via roof hatches, build a lead and two defensive
  }
  console.log('All three death rigs float, drift, sink and expire after lava contact')
 }
+
+// A straight beam bridges two pillars. The middle remains usable by a
+// fighter and a pickup, and the next stone lands above the bridge.
+{
+ const m=empty(2),[keeper,runner]=m.players;
+ for(const i of [-.5,.5,1.5])m.room(i,.5,0,0,0,2);
+ for(const i of [-.5,1.5])m.room(i,.5,1,1,0,2);
+ m.piece=3;m.enter(keeper);
+ Object.assign(m.cursor,{x:.5,z:.5,centered:false});
+ const landing=m.landing();
+ assert(landing.valid&&landing.gaps===1&&landing.y===2);
+ place(runner,6.35,6.2,8);
+ m.items.push({x:1.75,z:6.2,y:8,life:60,kind:2,down:false});
+ m.step({0:{drop:true}});
+ assert(m.cursor.hard);
+ for(let i=0;i<600&&!keeper.stats.stones;i++)m.step();
+ assert.equal(keeper.stats.stones,1);assert.equal(m.score[0],-10);
+ assert(!runner.dead&&runner.ground&&runner.y===8);
+ assert.deepEqual(m.cells.filter(([i,j])=>i===.5&&j===.5).map(c=>c[2]),[0,2]);
+ assert(!m.gates.has('4,12,0'),'No room walls inside the gap');
+ assert.equal(m.blockRay({x:6.35,y:12,z:0},{x:0,y:0,z:1},8),8);
+ assert.equal(m.blockRay({x:6.35,y:12,z:4},{x:0,y:1,z:0},8),4);
+ assert.equal(m.landing({shape:2,x:.5,z:.5,r:0}).y,3);
+ tick(m,42,{1:{yaw:-Math.PI/2,pitch:0,z:1}});
+ assert(runner.boost>0&&runner.deaths===0&&runner.x<3);
+ const peer=empty(2),wire=Net.unpack(Net.pack(m,true).buffer);
+ peer.syncRooms(wire.cells);
+ assert.deepEqual(peer.cells,m.cells);
+ assert.equal(peer.height(.5,.5),3);
+ assert(!peer.gates.has('4,12,0'));
+}
+{
+ // A tipped L leaves a one-room overhang on an empty board. The
+ // placement timer must not move it to a safer landing.
+ const m=empty(),b=m.players[0];m.enter(b);
+ Object.assign(m.cursor,{x:1.5,z:-2.5,tilt:3,centered:false});m.spawnFormation();
+ const d=m.landing();
+ assert(d.valid&&d.gaps===1&&d.y===0&&d.feet.length===2);
+ m.cursor.fall=Sim.dt;m.command(b,{});
+ assert(m.cursor.hard&&m.cursor.x===1.5&&m.cursor.z===-2.5);
+ resolve(m,b);
+ assert.deepEqual(m.cells.map(c=>c.slice(0,3)),[[1.5,-2.5,0],[1.5,-2.5,1],[1.5,-1.5,1]]);
+ assert.equal(m.height(1.5,-1.5),2);
+ assert(!m.landing({x:4.5,z:1.5,r:0,shape:1}).valid);
+ const first=empty();assert(!first.landing({x:Sim.dropIn.i,z:Sim.dropIn.j,r:0,shape:2}).valid);
+}
+{
+ // 99 real cells plus a covered hole are not a layer. Fill the second
+ // layer to expose the hole, then complete the first for a separate payout.
+ const m=empty(),p=m.players[0],peer=empty();
+ for(let i=-4.5;i<5;i++)for(let j=-4.5;j<5;j++)if(i!==.5||j!==.5)m.room(i,j,0,0,0,2);
+ m.piece=3;m.enter(p);Object.assign(m.cursor,{x:.5,z:.5,centered:false});resolve(m,p);
+ assert(m.score[0]===-10&&p.stats.layers===0);
+ assert.equal(m.cells.filter(c=>c[2]===0).length,99);
+ assert([...m.levels.values()].every(h=>h>0)&&m.levels.size===100);
+ assert(!m.clearLayers(0,[[.5,.5,0]],0));
+ for(let i=-4.5;i<5;i++)for(let j=-4.5;j<5;j++){
+ if(m.height(i,j)===1&&(i!==4.5||j!==4.5))m.room(i,j,1,0,0,2)
+ }
+ m.room(-4.5,-4.5,2,0,0,2);
+ peer.syncRooms(Net.unpack(Net.pack(m,true).buffer).cells);
+ m.cursor={x:.5,z:.5,r:0,shape:2,tilt:0,roll:0};m.spawnFormation();
+ const plan=m.builder(p);assert(plan.x===4.5&&plan.z===4.5);
+ Object.assign(m.cursor,plan);resolve(m,p);
+ assert.equal(m.height(.5,.5),0);assert.equal(m.height(-4.5,-4.5),2);
+ assert.equal(p.stats.layers,1);assert.equal(m.score[0],1990);
+ peer.syncRooms(Net.unpack(Net.pack(m,true).buffer).cells);
+ assert.deepEqual(peer.cells,m.cells);assert.equal(peer.height(.5,.5),0);
+ m.cursor={x:.5,z:.5,r:0,shape:2};resolve(m,p);
+ assert.equal(p.stats.layers,2);assert.equal(m.score[0],3990);
+ assert.equal(m.cells.length,1);assert.equal(m.cells[0][2],0)
+}
+console.log('First contact, walkable bridge, rotated overhang, covered holes, network sync and separate layer payouts passed')

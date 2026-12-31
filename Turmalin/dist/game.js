@@ -363,7 +363,7 @@ function manual(exit){
  <p>The shaft starts empty. Race to the orange DropIn platform to start building. DropIn moves to the highest settled roof. Both bases follow one storey below that roof, starting at the lowest gallery. Use a Huntjump through an open ceiling hatch to reach the flag. Cyan express lifts stop every fourth level. Orange locals stop on every gallery. Build beneath the blue OUT marker to raise DropOut above the lava. Without a floor, hold W during the return launch to reach the east gallery. A teammate can defend DropIn without replacing you. An enemy capture sends you to the blue DropOut flag. Each reign lasts up to 25 seconds.</p>
  <dl><dt>Arrow keys</dt><dd>Orbit and tilt the view</dd><dt>Wheel</dt><dd>Zoom toward the stone</dd><dt>W A S D</dt><dd>Position rooms</dd><dt>Q E / R Z</dt><dd>Turn / tip on two axes</dd><dt>Space / X</dt><dd>Fast Fall / relinquish</dd></dl>
  <p>Each enemy crushed beneath your falling stone earns you one spear. While controlling DropIn, aim with the mouse and left-click to throw. Lead moving targets. Roofs, hatches and falling stones can intercept the spear. Unspent spears stay yours for the match.</p>
- <p>Build on the 10 × 10 field, up to 32 levels high. Each room is an 8 m cube. Stones spawn in the center of the top storey. Bots compete to raise a tower near home, build flanking positions and fill the lowest layer. After the first placement you can build on the original platform cell. Start at the edge for a walkable route from a gallery. Every column needs support above the first layer. Red means blocked. A quarter-turn takes 2.4 seconds. Space locks the controls, finishes alignment and releases the stone into free fall. X leaves DropIn. A stone costs 10 team points unless it completes a layer. Fill all 100 cells of a horizontal layer to dissolve it for 2,000 points. Higher rooms drop into place. Blocking the next central spawn loses the match, regardless of score. Individual lines stay in place. Gallery doors open on landing. A lower guard stays over lift gaps. Jump through a roof hatch and steer onto the rim inside. Wall contact lets you slide as the cube turns. A descending floor can crush you. Solid roofs stop spears. Aim above the lip of a roof and release a charged jump to reach it.</p>
+ <p>Build on the 10 × 10 field, up to 32 levels high. Each room is an 8 m cube. Stones spawn in the center of the top storey. Bots compete to raise a tower near home, build flanking positions and fill the lowest layer. After the first placement you can build on the original platform cell. Start at the edge for a walkable route from a gallery. The first contact stops the whole stone. You can bridge a gap or bury a hole. Clear the roof above a hole before you can fill it. Red means blocked. A quarter-turn takes 2.4 seconds. Space locks the controls, finishes alignment and releases the stone into free fall. X leaves DropIn. A stone costs 10 team points unless it completes a layer. Fill all 100 cells of a horizontal layer to dissolve it for 2,000 points. Higher rooms drop into place. Blocking the next central spawn loses the match, regardless of score. Individual lines stay in place. Gallery doors open on landing. A lower guard stays over lift gaps. Jump through a roof hatch and steer onto the rim inside. Wall contact lets you slide as the cube turns. A descending floor can crush you. Solid roofs stop spears. Aim above the lip of a roof and release a charged jump to reach it.</p>
  <p>Freesound effects under <a style="color:#ffac73" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> include <a style="color:#ffac73" href="https://freesound.org/people/CGEffex/sounds/123222/" target="_blank" rel="noopener">Bullet_whiz</a> and <a style="color:#ffac73" href="https://freesound.org/people/CGEffex/sounds/96632/" target="_blank" rel="noopener">Ricochet metal4</a> by CGEffex and <a style="color:#ffac73" href="https://freesound.org/people/Benboncan/sounds/78091/" target="_blank" rel="noopener">Ricochet 2_2</a> by Benboncan. Clips were trimmed, converted to mono, faded and mixed with variable pitch. Other CC0 effects by haydensayshi123, awrmacd and qubodup.</p>`,exit)
 }
 $('guide').onclick=()=>manual();
@@ -491,7 +491,7 @@ function playEvent(e){
  if(k==='loot')say(['HEALTH RESTORED','SHIELD   /   6 S','HASTE   /   12 S'][b]);
  if(k==='skill')say(skills[b]);
  if(k==='load'){sample('bolt',.51,.72);sample('return',.5,.8,0,1.19);fx(0,.12,.3,1800)}
- let msg={ammo:'AMMO REPLENISHED',mine:'MINE ARMED',deny:'NEED AMMO AND CLEAR, STABLE GROUND',invalid:'UNEVEN OR RESERVED GROUND',out:'RETURNED TO DROPOUT',crush:'CRUSHED BY A FALLING ROOM',impale:k!=='impale'||!w.players[b]?'CLAIMED BY THE WATCHER':'SPEARED BY '+w.players[b].name};
+ let msg={ammo:'AMMO REPLENISHED',mine:'MINE ARMED',deny:'NEED AMMO AND CLEAR, STABLE GROUND',invalid:'ABOVE HEIGHT LIMIT OR RESERVED CELL',out:'RETURNED TO DROPOUT',crush:'CRUSHED BY A FALLING ROOM',impale:k!=='impale'||!w.players[b]?'CLAIMED BY THE WATCHER':'SPEARED BY '+w.players[b].name};
  if(msg[k])say(msg[k]);
  if(['ammo','skill','loot','mine'].includes(k))fx(490,.11,.24)
  }}
@@ -506,7 +506,7 @@ const lessons=[
  ['Sweep','Hold left click until the meter fills. Release for one 360° swing.'],
  ['Huntjump','Aim up at the open hatch. Hold Space until full, then release.'],
  ['DropIn','Walk forward and jump onto the orange flag. E also takes it.'],
- ['Build','Move with WASD. Try Q or E to turn and R or Z to tip. Press Space to drop.'],
+ ['Build','WASD moves. Q/E turn. R/Z tip. Space drops. First contact stops the whole stone.'],
  ['Scoring','A stone costs 10. A full 10 × 10 layer pays 2,000. Press X to return.'],
  ['Ready','F8 saves a screenshot. Press Enter to return to the main menu.']
 ];
@@ -1145,12 +1145,11 @@ function display(now,dt){
  let pt=arena.project(0,b.y+1,b.z);
  if(pt){rect(pt[0]-37,pt[1]-10,74,20,dark);text(b.team===p.team?'HOME BASE':'ENEMY BASE',...pt,13,colors[b.team])}
  }
- let footprint=new Set();
- for(let n=0;n<d.pts.length;n++){
- let [i,j,l]=d.pts[n],key=i+','+j,pose=w.cursor.poses[n];
- if(footprint.has(key))continue;
- footprint.add(key);
- let y=d.y*8,pt=arena.project(8*i,y,8*j),air=arena.project(pose.x,pose.y,pose.z);
+ // The landing outline follows each column's underside, including a
+ // raised arm on a tipped piece. Leave open space visible underneath.
+ for(const foot of d.feet){
+ const [i,j,l]=foot,pose=w.cursor.poses[d.pts.indexOf(foot)];
+ const y=(d.y+l)*Sim.H,pt=arena.project(8*i,y,8*j),air=arena.project(pose.x,pose.y,pose.z);
  if(!pt||!air)continue;
  cell(i,j,y,d.valid?'#3ae8c36b':'#df21399e',d.valid?'#b4fff3':'#ff675d',2);
  g.setLineDash([4,5]);line(...pt,...air,1.3,d.valid?'#ddfff9cc':'#ff634d');g.setLineDash([])

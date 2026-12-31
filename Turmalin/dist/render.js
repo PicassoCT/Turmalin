@@ -666,7 +666,7 @@ function portal(x,y,z,side){
  // Nested spine arches spring from stone pylons outside the main firing lane.
  for(let h of [-1,1]){
  let sx=x+4.8*h;
- part(sx,y+2.18,z,3.54,4.36,1.58,0xdfd5c9,shrine);
+ part(sx,y+2.1,z,3.54,4.2,1.58,0xdfd5c9,shrine);
  part(sx,y+.18,z,3.63,.37,1.76,brassDark,paving);
  part(sx,y+4.16,z,3.63,.41,1.76,iron,paving);
  for(let a of [-1,1]){
@@ -753,7 +753,9 @@ for(let s of [1,-1]){
  for(let y=-8;y<284;y+=8){
  part(s*45.5,y,0,.7,.49,114,iron);
  if(y>264){
- part(0,y,s*43,90,.6,4,black,panel);part(s*43,y,0,4,.6,90,black,panel);
+ // Meet the end beams at the inner edge. Overlapping the corners
+ // put two different sets of panel UVs on the same horizontal face.
+ part(0,y,s*43,90,.6,4,black,panel);part(s*43,y,0,4,.6,82,black,panel);
  for(let k=-33;k<36;k+=7){glow(k,y,s*40.93,2.2,.15,.25,ivory);glow(s*40.93,y,k,.25,.15,2.2,hot)}
  }}
  for(let x of [-32,-16,16,32])standard(x,26.64,s)
@@ -1323,9 +1325,11 @@ function terrain(){
  for(let j of [4,5,6,7,8])for(let f of [-1,1])rod([a*j,y+.023,z+f*.9],[a*(j-.59),y+.023,z],.085,c,flat)
  }
  }else if(k==='bastion'){
- let tall=h>2;
- part(x,y-h/2,z,w,h,d,tall?0xd4c0aa:0xc2bdb2,tall?shrine:paving);
- part(x,y-.07,z,w+.055,.14,d+.055,brassDark);
+ // Only the stone reaches the top of the collider. The bronze collar
+ // sits 35 mm below it, and the plinth owns the underside.
+ const tall=h>2,stoneHeight=h-.18;
+ part(x,y-stoneHeight/2,z,w,stoneHeight,d,tall?0xd4c0aa:0xc2bdb2,tall?shrine:paving);
+ part(x,y-.0925,z,w+.055,.115,d+.055,brassDark);
  glow(x,y-.19,z,w+.037,.047,d+.037,tall?ivory:hot);
  part(x,y-h+.11,z,w+.05,.22,d+.05,obsidian);
  }else if(k==='cover'){
