@@ -135,6 +135,10 @@ The included host is for trusted sessions. It serves both the game and /match. F
 
 Use the same build for the host and all clients. The host validates inputs, advances at 60 ticks per second and sends quantized player states and events at 20 Hz. Clients predict movement, replay unacknowledged input, and interpolate remote actors. A short position history supports hit checks. The simulated 50-client tests cover tick execution, packets and WebSocket framing in memory. They do not measure WAN latency, packet loss, browser frame rates or real host capacity.
 
+## Arena commentator
+
+[The Herald](design/audio/herald/README.md) announces changes of team at DropIn, Fast Fall and the collapse of one or more layers. Each event has a distinctive sequence of machine tones and alien syllables. Switch it off independently in Settings under Arena commentator. The tutorial keeps the channel clear for the Cradle.
+
 ## The Cradle
 
 Solo play begins with a brief look up at the cells if camera motion is enabled. Move or aim to take over immediately. A human, android or Galerta wakes inside one of 38 hanging cells. Its lens turns amber as the first voice plays. Turn back from the exit to see a longer capsule above the floor seal. The seal pulses in time with a resting heartbeat. Follow the team-colored veins through the protective door. The sound recedes as you leave the base.

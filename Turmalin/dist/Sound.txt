@@ -57,3 +57,6 @@ Original stereo ambience generated with OpenAI Sound. The 14-second resting puls
 
 Elevator pods
 Original voices, pressure locks, glass impacts, coolant and machinery generated with OpenAI Sound for Turmalin. The eight processed wake-ups and the crossfaded life-support loop are packed as mono 16 kHz PCM in podbank.js.
+
+The Herald
+Original phonetic fragments, creature and relay effects generated with OpenAI Sound. Filterbank vocoding, pitched throat layers and shaft reflections are baked into nine 16 kHz mono calls. The voice uses invented syllables without intelligible dialogue.
