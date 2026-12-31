@@ -1,10 +1,16 @@
-# Turmalin 0.5.13
+# Turmalin 0.5.14
 
 A desktop-browser prototype of a vertical team blood sport. Three.js r159, WebGL, fixed 60 Hz simulation, and a Node WebSocket host. All artwork, geometry and effects are included locally.
 
 ## Start playing
 
 From the repository root, run `node tools/bundle.js --public` with Node.js 20 or later. Open `exports/builds/Turmalin-public.html` in a desktop browser to play against bots. For multiplayer, follow [Host a match](#host-a-match). Keep the host and players on the same build.
+
+## Title artwork
+
+[The Abyss](design/title/Abyss.png) looks straight down the shaft past two falling duelists. The late spectators still have front-row seats. [Compare the paintings](design/title/index.html) side by side or drag the divider across them. Select First battle study to see the earlier camera angle.
+
+Run `node design/title/bundle.cjs` to create `exports/viewers/Turmalin-Title-Comparison.html`. This offline edition also includes the current menu overlay so you can check the same controls against all three paintings.
 
 ## Workspace
 

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turmalin • The Abyss</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--fire:#ff792f;--rule:#364047;--paper:#f0ede7;--split:50%;font-family:Arial,sans-serif}
+body{margin:0;color:var(--paper);background:#090d11}
+header,footer,.captions,.actions,.toggle{display:flex;align-items:center}
+header,footer,.captions{justify-content:space-between}
+header,footer{max-width:2100px;margin:auto;padding:20px clamp(14px,3vw,60px);gap:18px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--rule)}
+h1,button,select,.number,a,footer label{font:600 13px/1.1 'Courier New',monospace;text-transform:uppercase;letter-spacing:.095em}
+h1{display:flex;align-items:center;gap:12px;margin:0;color:#9daeb8}
+h1 b{font:900 20px/1 Arial,sans-serif;letter-spacing:.04em;color:var(--paper)}
+h1:before{content:'';display:block;width:29px;height:17px;background:repeating-linear-gradient(90deg,var(--fire) 0 7px,transparent 7px 10px);transform:skew(-24deg)}
+button,select,a{cursor:pointer;background:transparent;color:inherit;border:0;text-decoration:none}
+button,select{padding:10px 14px;min-height:40px}
+select{font-size:12px;border:1px solid var(--rule);background:#101820}
+a{font-size:12px}
+button:hover,a:hover,select:hover{color:var(--fire)}
+:focus-visible{outline:2px solid #78e2eb;outline-offset:3px}
+.toggle{border:1px solid var(--rule)}
+[aria-pressed=true],[aria-pressed=true]:hover{background:var(--paper);color:#101820}
+.actions{gap:16px;flex-wrap:wrap}
+main{width:min(100%,2100px);margin:0 auto}
+.captions{gap:2px}
+.captions>div{flex:1;display:flex;gap:16px;align-items:center;padding:18px 3vw 17px}
+.caption{display:block;font-size:clamp(18px,1.7vw,34px);font-weight:600;letter-spacing:-.03em}
+.number{color:#8f9ca5;font-weight:400;font-size:12px}
+.captions>div:last-child .number,a{color:var(--fire)}
+.frame{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:#23272b}
+.panel{position:relative;overflow:hidden}
+.panel iframe{width:1440px;height:810px;position:absolute;inset:0;transform-origin:top left;pointer-events:none;border:0}
+.frame img{width:100%;height:auto;display:block;user-select:none;pointer-events:none}
+#drag,#track{display:none}
+.wipe .frame{display:block;width:min(100%,calc((100svh - 231px)*1.7778));min-width:min(100%,660px);margin:auto}
+.wipe .panel:first-child{position:absolute;z-index:1;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.wipe .captions>div+div{justify-content:flex-end}
+.wipe #drag{position:absolute;z-index:3;display:block;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.wipe #track{display:block;z-index:2;position:absolute;left:var(--split);background:white;top:0;bottom:0;width:2px;box-shadow:0 0 9px #000b;pointer-events:none}
+#track:after{content:'‹ ›';white-space:pre;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--paper);border-radius:100%;width:40px;line-height:40px;text-align:center;color:#11171c;font-size:22px;box-shadow:0 1px 14px #0006}
+#drag:focus-visible+#track:after{background:var(--fire)}
+footer{color:#abb9c2;border-top:1px solid var(--rule);font-size:14px}
+label{display:flex;align-items:center;gap:12px}
+@media(min-width:1051px){body:not(.wipe) main{padding-block:clamp(0px,calc((100svh - 235px - 28.125vw)*.35),12vh)}}
+@media(max-width:850px){header,footer{gap:12px;padding:14px}.captions>div{display:block;padding:10px 14px}.wipe .captions>div+div{text-align:right}.number{font-size:10px}h1 b{font-size:17px}h1,button{font-size:11px}button{padding:8px}.actions{gap:8px}.frame{grid-template-columns:1fr}body:not(.wipe) .captions{display:none}body:not(.wipe) .frame:before,body:not(.wipe) .frame:after{content:attr(data-before);padding:11px 14px;color:#dedddd;background:#10151a;grid-row:1}body:not(.wipe) .frame:after{content:'The Abyss';grid-row:3;color:var(--fire)}}
+</style></head>
+<body>
+<header>
+<h1><b>Turmalin</b> Title art</h1>
+<div class="actions">
+<div class="toggle"><button id="both" aria-pressed="true">Side by side</button><button id="wipe" aria-pressed="false">Drag to compare</button></div>
+<button id="full">Fullscreen</button>
+</div>
+</header>
+<main>
+<div class="captions">
+<div><span id="label" class="number">01 / Previous</span><span class="caption" id="title">The Sentinel</span></div>
+<div><span class="number">03 / New</span><span class="caption">The Abyss</span></div>
+</div>
+<div class="frame" data-before="The Sentinel">
+<div class="panel"><img id="left" src="Sentinel.jpg" alt="A lone rifleman watches the lava beneath a horned skull.">
+</div><div class="panel"><img id="right" src="Abyss.png" alt="Warriors clash over a bottomless well while skeletal spectators watch the fall.">
+</div>
+<input id="drag" type="range" min="0" max="100" step=".1" value="50" aria-label="Reveal left image">
+<span id="track"></span>
+</div>
+</main>
+<footer>
+<label>Compare with <select id="version"><option value="0">Previous screen</option><option value="1">First battle study</option></select></label>
+<div class="actions"><a id="openLeft" href="Sentinel.jpg" target="_blank" rel="noopener">Open previous ↗</a><a id="openRight" href="Abyss.png" target="_blank" rel="noopener">Open The Abyss ↗</a></div>
+</footer>
+<script>
+const $=id=>document.getElementById(id);
+const art={previous:'Sentinel.jpg',study:'First-Clash.png',chosen:'Abyss.png'};
+const overlay=null;
+function refresh(){
+ const earlier=$('version').value==='0',files=art;
+ $('title').textContent=earlier?'The Sentinel':'First Clash';
+ $('label').textContent=earlier?'01 / Previous':'02 / Study';
+ document.querySelector('.frame').dataset.before=$('title').textContent;
+ $('left').alt=earlier?'A lone rifleman watches the lava beneath a horned skull.':'A blade clash above a wide orange lake and stepped towers.';
+ $('openLeft').textContent=earlier?'Open previous ↗':'Open First Clash ↗';
+ $('openLeft').href=$('left').src=earlier?files.previous:files.study;
+ $('openRight').href=$('right').src=files.chosen;
+}
+function mode(on){
+ document.body.classList.toggle('wipe',on);
+ $('wipe').setAttribute('aria-pressed',String(on));
+ $('both').setAttribute('aria-pressed',String(!on))
+}
+$('both').onclick=()=>mode(false);
+$('wipe').onclick=()=>mode(true);
+$('version').onchange=refresh;
+$('drag').oninput=()=>document.documentElement.style.setProperty('--split',$('drag').value+'%');
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
+document.onfullscreenchange=()=>$('full').textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';
+if(overlay){
+ for(const [key,value] of Object.entries(art)){
+  const [header,data]=value.split(',');
+  const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+  art[key]=URL.createObjectURL(new Blob([bytes],{type:header.slice(5,-7)}))
+ }
+ const label=document.createElement('label');
+ label.innerHTML='<input id="menus" type="checkbox"> Show menu';
+ document.querySelector('footer').insertBefore(label,document.querySelector('footer .actions'));
+ const layers=[];
+ for(const panel of document.querySelectorAll('.panel')){
+  const layer=document.createElement('iframe');
+  layer.setAttribute('aria-hidden','true');layer.tabIndex=-1;
+  layer.srcdoc=overlay;layer.hidden=true;panel.appendChild(layer);layers.push(layer);
+  const fit=()=>layer.style.transform='scale('+panel.clientWidth/1440+')';
+  fit();new ResizeObserver(fit).observe(panel)
+ }
+ $('menus').onchange=()=>{for(const layer of layers)layer.hidden=!$('menus').checked}
+}
+refresh();
+</script></body></html>
