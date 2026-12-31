@@ -128,6 +128,10 @@ The included host is for trusted sessions. It serves both the game and /match. F
 
 Use the same build for the host and all clients. The host validates inputs, advances at 60 ticks per second and sends quantized player states and events at 20 Hz. Clients predict movement, replay unacknowledged input, and interpolate remote actors. A short position history supports hit checks. The simulated 50-client tests cover tick execution, packets and WebSocket framing in memory. They do not measure WAN latency, packet loss, browser frame rates or real host capacity.
 
+## Elevator pods
+
+Stay on the starting deck for ten seconds in Quick play to hear a fighter wake overhead. The body you pick determines the first voice. Machinery and breathing follow each moving base. Nearby respawns can trigger another voice, with time between lines. Tutorial mode keeps only the machinery. See the [pod studies and audio notes](design/pods/README.md) for all eight takes.
+
 ## Cthulhu’s Final Party
 
 Look through the glass at the level of the base elevators. The public build features a skeletal spider. In the personal build, Atlach occupies the middle couch of the east gallery, opposite the tentacled host. The hand holds a wine cup above a platter of dried fruit. The other couches hold a beaked diner, a horned king, a many-armed drinker and a sea creature. Each rides with the viewing gallery. The personal build screenshot is `screenshots/Turmalin-0.5.10-Atlach.jpg`.

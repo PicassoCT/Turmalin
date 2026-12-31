@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turmalin • The next fighter</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--amber:#ffb36b;--cyan:#86d3da;--rule:#283739}
+body{margin:0;background:#0b1114;color:#f6eee3;font-family:Arial,sans-serif}
+main{min-height:100svh;display:grid;grid-template-columns: minmax(0,1.35fr) minmax(430px,1fr)}
+figure{margin:0;position:sticky;top:0;height:100svh;overflow:hidden;background:#10171a;isolation:isolate}
+figure img{height:100%;width:100%;object-fit:contain;display:block;cursor:zoom-in}
+figure:before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at center,#674326,#122028 72%,#0b1114)}
+nav{position:absolute;bottom:25px;left:50%;transform:translateX(-50%);display:flex;white-space:nowrap;box-shadow:0 10px 24px #0007;border:1px solid #7d827b;background:#081015eb}
+button{color:inherit;background:transparent;font:inherit;cursor:pointer;border:none;padding:0}
+nav button{padding:11px 20px;font-size:13px;font-weight:600;color:#bac2bf}
+nav [aria-pressed=true]{background:#e8dfd1;color:#141818}
+button:hover{color:var(--amber)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+article{width:min(100%,660px);padding:clamp(26px,4vw,86px);align-self:center;margin:auto}
+header,footer,.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header,small,output,.number,footer,time{font:12px "Courier New",monospace;text-transform:uppercase;letter-spacing:1.2px;font-weight:bold}
+header{color:var(--amber);padding-bottom:15px;border-bottom:1px solid #805338}
+header small{color:#a1b6b9}
+h1{font:normal clamp(38px,3.8vw,69px)/1.04 Georgia,serif;letter-spacing:-.04em;margin:28px 0 12px}
+p{font-size:15px;color:#a8b8b9;line-height:1.5;margin:0 0 24px;max-width:38ch}
+#takes{margin-bottom:18px;border-top:1px solid var(--rule)}
+.take{display:grid;grid-template-columns:23px 1fr 54px 60px;column-gap:9px;min-height:51px;align-items:center;width:100%;text-align:left;border-bottom:1px solid var(--rule);position:relative}
+.take[aria-pressed=true]{background:#38271c;color:var(--amber)}
+.take[aria-pressed=true]::after{content:'';width:var(--perc,0%);height:2px;position:absolute;bottom:0;background:var(--amber)}
+.play{justify-self:center;width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:8px solid var(--amber)}
+.take[aria-pressed=true] .play{width:9px;height:9px;border:0;background:var(--amber)}
+i{font-style:normal;display:block;font-size:15px;font-weight:500;line-height:1.2}
+.number{color:#8ca2a4;font-size:10px;display:block;letter-spacing:1.35px;padding-top:3px}
+time{font-size:11px;color:#b1bfbe;text-align:right;padding-right:4px;letter-spacing:0}
+canvas{width:53px;height:24px}
+label,footer button{font-size:14px;color:#b9c9c7;letter-spacing:0}
+output,time{text-transform:none}output{color:var(--cyan)}
+input{accent-color:var(--cyan);cursor:pointer}
+input[type=range]{width:100%;margin:12px 0 17px}
+input[type=checkbox]{margin:0 6px 0 0;vertical-align:-2px}
+footer{padding-top:15px;border-top:1px solid var(--rule)}
+footer button{color:var(--amber)}
+@media(max-width:850px){main{display:block}figure{position:relative;height:min(60svh,97vw)}article{padding:24px 23px 38px}nav{bottom:13px}h1{margin-top:19px}p{margin-bottom:16px}}
+@media(max-width:430px){.take{grid-template-columns:20px auto 55px}.take canvas{display:none}header small{font-size:10px}}
+</style></head>
+<body>
+<main>
+<figure><img id="scene" src="Stack.png" alt="The pod stack suspended above the team elevator" title="Open the full painting" tabindex="0" role="button"><nav aria-label="Concept studies"><button aria-pressed="true" id="outside">The stack</button><button aria-pressed="false" id="inside">Inside the pod</button></nav></figure>
+<article>
+<header><strong>TURMALIN</strong><small>Sector 07 &nbsp; / &nbsp; Base lift</small></header>
+<h1>The next fighter</h1>
+<p>Choose a captive to wake. Listen for the moment the lesson takes over.</p>
+<div id="takes"></div>
+<div class="row"><label for="distance">Distance from the pods</label><output id="meters" for="distance">5 m</output></div>
+<input type="range" min="5" max="26" step="1" value="5" id="distance">
+<footer><label><input id="machinery" type="checkbox" checked>Life support</label><button id="solo">Listen to lift</button><button id="stop">Stop all</button></footer>
+</article>
+</main>
+<script src="../../Turmalin/dist/podbank.js"></script>
+<script>
+'use strict';
+const by=id=>document.getElementById(id);
+function view(inside){
+ by('outside').setAttribute('aria-pressed',!inside);
+ by('inside').setAttribute('aria-pressed',inside);
+ by('scene').src=inside?'Inside.png':'Stack.png';
+ by('scene').alt=inside?'A waking captive sees her double beyond the glass':'The pod stack suspended above the team elevator'
+}
+by('inside').onclick=()=>view(true);by('outside').onclick=()=>view(false);
+by('scene').onclick=()=>document.fullscreenElement?document.exitFullscreen():by('scene').requestFullscreen?.();
+by('scene').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();by('scene').click()}};
+const names={human1:'Where am I?',human2:'Give me the Fang',human3:'I remember this part',human4:'Why does she have my face?',android1:'Consent updated',android2:'I’m a medic',galerta1:'Where’s the water?',galerta2:'My brood'};
+let ac,mix,filter,distance,voice,bed,active=false;
+const samples={},buttons={};
+function level(){
+ const d=+by('distance').value;
+ by('meters').textContent=d+' m';
+ if(!ac)return;
+ const t=Math.min(1,(26-d)/18),v=t*t*(3-2*t);
+ distance.gain.setTargetAtTime(v,ac.currentTime,.065);
+ filter.frequency.setTargetAtTime(900+6600*v,ac.currentTime,.08)
+}
+by('distance').oninput=level;
+function init(){
+ if(!ac){
+  ac=new AudioContext();mix=ac.createDynamicsCompressor();mix.threshold.value=-12;mix.ratio.value=5;
+  filter=ac.createBiquadFilter();filter.type='lowpass';filter.Q.value=-3;
+  distance=ac.createGain();distance.gain.value=0;
+  filter.connect(distance).connect(mix).connect(ac.destination);level()
+ }
+ ac.resume();active=true
+}
+function start(key){
+ const s=ac.createBufferSource(),g=ac.createGain(),loop=key==='bed';
+ const raw=atob(PodBank[key]),buf=samples[key]??ac.createBuffer(1,raw.length/2,16000);
+ if(!samples[key]){
+  const chan=buf.getChannelData(0);
+  for(let i=0;i<chan.length;i++)chan[i]=((raw.charCodeAt(2*i)|raw.charCodeAt(2*i+1)<<8)<<16>>16)/32768;
+  samples[key]=buf
+ }
+ s.buffer=buf;s.loop=loop;
+ g.gain.value=0;g.gain.setTargetAtTime(loop?.32:.40,ac.currentTime,.025);
+ s.connect(g).connect(filter);
+ const at=ac.currentTime+(loop?0:.1);
+ s.start(at,loop?ac.currentTime%buf.duration:0);
+ return {s,g,key,at}
+}
+function end(track){
+ if(!track)return;
+ track.g.gain.setTargetAtTime(0,ac.currentTime,.011);track.s.stop(ac.currentTime+.06)
+}
+function updateBed(){
+ if(active&&by('machinery').checked){if(!bed)bed=start('bed')}
+ else{end(bed);bed=null}
+ by('solo').textContent=bed&&!voice?'Stop lift':'Lift only'
+}
+function select(k){
+ if(voice){
+  const b=buttons[voice.key];b.setAttribute('aria-pressed',false);
+  end(voice);voice=null
+ }
+ if(k){
+  init();
+  const b=buttons[k];b.setAttribute('aria-pressed',true);
+  voice=start(k);
+  const target=voice;
+  voice.s.onended=()=>{if(voice===target){voice=null;b.setAttribute('aria-pressed',false);updateBed()}};
+  function tick(){
+   if(voice!==target)return;
+   b.style.setProperty('--perc',Math.max(0,Math.min(100,(ac.currentTime-target.at)/target.s.buffer.duration*100))+'%');
+   requestAnimationFrame(tick)
+  }
+  tick()
+ }
+ updateBed()
+}
+for(const [k,name] of Object.entries(names)){
+ const b=buttons[k]=document.createElement('button'),data=atob(PodBank[k]),t=data.length/32000;
+ b.className='take';b.setAttribute('aria-pressed',false);
+ b.innerHTML='<span class="play" aria-hidden="true"></span><i>'+name+'<span class="number">'+k.slice(0,-1)+' &nbsp; 0'+k.at(-1)+'</span></i><canvas width="106" height="48"></canvas><time>'+t.toFixed(2)+' s</time>';
+ const ctx=b.querySelector('canvas').getContext('2d');ctx.fillStyle='#809c9a';
+ for(let j=0;j<26;j++){
+  let peak=0;
+  for(let i=Math.floor(j*data.length/52);i<Math.floor((j+1)*data.length/52);i+=7)peak=Math.max(peak,Math.abs((data.charCodeAt(2*i+1)<<24)>>24));
+  const h=1+44*peak/128;ctx.fillRect(4*j,24-h/2,2,h)
+ }
+ b.onclick=()=>select(voice?.key===k?null:k);
+ by('takes').append(b)
+}
+by('machinery').onchange=updateBed;
+by('stop').onclick=()=>{active=false;select(null)};
+by('solo').onclick=()=>{if(bed&&!voice){by('stop').click();return}by('machinery').checked=true;init();select(null)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)by('stop').click()})
+</script>
+</body></html>

@@ -51,3 +51,6 @@ https://suche.tierstimmenarchiv.de/search/showdetails.html?from_search=true&lang
 Original recording and trimmed sample licensed CC BY-SA 3.0 DE
 https://creativecommons.org/licenses/by-sa/3.0/de/
 Excerpt at 7.409 seconds, high and low pass filters, gain, fades, mono PCM at 32 kHz. Pitch and volume vary with flight.
+
+Elevator pods
+Original voices, pressure locks, glass impacts, coolant and machinery generated with OpenAI Sound for Turmalin. The eight processed wake-ups and the crossfaded life-support loop are packed as mono 16 kHz PCM in podbank.js.
