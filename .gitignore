@@ -1,0 +1,12 @@
+node_modules/
+Turmalin.html
+*.zip
+
+# Local purchased asset archives and working derivatives
+boughtModels/
+
+.openai/
+
+# Standalone files and private captures
+/exports/
+/screenshots/

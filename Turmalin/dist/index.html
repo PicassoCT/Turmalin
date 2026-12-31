@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff7028' d='M1 4h30l-4 5h-8v15l-3 5-3-5V9H5z'/%3E%3C/svg%3E"><title>Turmalin • The Shaft</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas><canvas id="hud"></canvas>
+<main id="home">
+<div id="art"></div><div class="shade"></div><canvas id="ash"></canvas>
+<header><button id="player" aria-label="Edit callsign"><svg viewBox="0 0 46 46" fill="currentColor"><path d="M1 12 23 0 45 12 39 16 23 8 7 16ZM2 17 20 27 20 45 12 40 12 31 2 25ZM44 17 26 27 26 45 34 40 34 31 44 25ZM12 18 23 12 34 18 23 24Z"/></svg><i></i><strong id="callsign">ROOK</strong><span data-icon="edit"></span></button>
+<nav><button id="sound" title="Toggle sound" aria-label="Toggle sound"></button><button id="full" title="Fullscreen" aria-label="Fullscreen" data-icon="full"></button></nav>
+</header>
+<section id="menu">
+<h1 aria-label="Turmalin"><svg role="img" aria-label="Turmalin" viewBox="0 0 684 102">
+<defs><filter id="wear" x="0" y="0" width="100%" height="100%"><feTurbulence baseFrequency=".48" numOctaves="3" seed="41" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 -3 -3 -3 0 5.85" result="a"/><feComposite in="SourceGraphic" in2="a" operator="in"/></filter></defs>
+<g fill="currentColor" filter="url(#wear)" fill-rule="evenodd">
+<path d="M0 1H78V22H52V101H26V22H0Z M87 1H113V80H140V1H166V88L153 101H100L87 88Z M179 1H245L258 14V54L247 65L264 101H235L220 68H205V101H179ZM205 22V47H232V22Z M273 1H302L321 51L340 1H369V101H345V47L329 85H313L297 47V101H273Z M401 1H437L464 101H437L433 82H404L400 101H374ZM409 62H428L419 22Z M472 1H498V80H542V101H472Z M552 1H578V101H552Z M592 1H618L654 59V1H679V101H653L617 44V101H592Z"/>
+</g></svg></h1>
+<div class="tag"><b></b>VERTICAL TEAM SHOOTER</div>
+<div class="actions">
+<button class="primary" id="quick"><span data-icon="play"></span>Quick play<span class="hatch"></span></button>
+<button id="multi"><span data-icon="team"></span>Multiplayer</button>
+<button id="tutorial"><span data-icon="play"></span>Tutorial</button>
+<button id="guide"><span data-icon="book"></span>Field manual</button>
+<button id="settings"><span data-icon="settings"></span>Settings</button>
+</div></section>
+<footer><span><b class="status"></b> SYSTEM ONLINE <i></i> <em>BUILD 0.5.9</em></span><span class="location"><span data-icon="pin"></span> THE SHAFT <i></i> <em>SECTOR 07</em></span></footer>
+</main>
+<dialog id="panel"></dialog>
+<script src="room.js"></script><script src="sim.js"></script><script src="net.js"></script><script src="three.min.js"></script><script src="gltf.js"></script><script src="circuit.js"></script><script src="rig.js"></script><script src="render.js"></script><script src="sfx.js"></script><script src="game.js"></script></body></html>

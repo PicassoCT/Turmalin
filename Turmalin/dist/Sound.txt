@@ -1,0 +1,45 @@
+Turmalin • Freesound effects
+Extracted and edited for length, volume, filtering and fades. Converted to mono PCM. Playback varies in pitch and stereo position.
+
+Bullet_whiz.wav by CGEffex
+https://freesound.org/people/CGEffex/sounds/123222/
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+
+Bullet Fly Bys by haydensayshi123
+https://freesound.org/people/haydensayshi123/sounds/138680/
+CC0  https://creativecommons.org/publicdomain/zero/1.0/
+
+Pump Action Shotgun by awrmacd
+https://freesound.org/people/awrmacd/sounds/387190/
+CC0  https://creativecommons.org/publicdomain/zero/1.0/
+
+FPS Sniper Shot by qubodup
+https://freesound.org/people/qubodup/sounds/816114/
+CC0  https://creativecommons.org/publicdomain/zero/1.0/
+
+Ricochet metal4.wav by CGEffex
+https://freesound.org/people/CGEffex/sounds/96632/
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+
+Ricochet 2_2.wav by Benboncan
+https://freesound.org/people/Benboncan/sounds/78091/
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+
+Skyspear whistle and metal impact recorded as an original Sound effect. The two cues are trimmed separately, converted to mono 32 kHz PCM and synchronized to flight and contact.
+
+Huntjump • Freesound
+The charge blends two filtered, retimed previews. The flight loop uses a
+crossfaded, equalized excerpt of the industrial turbine recording. All three
+are converted to 32 kHz mono PCM and play offline.
+
+Sci-Fi Charge Up.wav by Hemplock
+https://freesound.org/people/Hemplock/sounds/558679/
+CC0  https://creativecommons.org/publicdomain/zero/1.0/
+
+Sci-Fi Weapon Charging 02.wav by Tim_Verberne
+https://freesound.org/people/Tim_Verberne/sounds/514081/
+CC0  https://creativecommons.org/publicdomain/zero/1.0/
+
+motor industrial turbine spinning.flac by kyles
+https://freesound.org/people/kyles/sounds/453477/
+CC0  https://creativecommons.org/publicdomain/zero/1.0/
