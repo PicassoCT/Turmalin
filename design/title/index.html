@@ -57,7 +57,7 @@ label{display:flex;align-items:center;gap:12px}
 <main>
 <div class="captions">
 <div><span id="label" class="number">01 / Previous</span><span class="caption" id="title">The Sentinel</span></div>
-<div><span class="number">03 / New</span><span class="caption">The Abyss</span></div>
+<div><span class="number">04 / Current</span><span class="caption">The Abyss</span></div>
 </div>
 <div class="frame" data-before="The Sentinel">
 <div class="panel"><img id="left" src="Sentinel.jpg" alt="A lone rifleman watches the lava beneath a horned skull.">
@@ -68,22 +68,22 @@ label{display:flex;align-items:center;gap:12px}
 </div>
 </main>
 <footer>
-<label>Compare with <select id="version"><option value="0">Previous screen</option><option value="1">First battle study</option></select></label>
+<label>Compare with <select id="version"><option value="previous">The Sentinel</option><option value="study">First battle study</option><option value="first" selected>The Abyss (first version)</option></select></label>
 <div class="actions"><a id="openLeft" href="Sentinel.jpg" target="_blank" rel="noopener">Open previous ↗</a><a id="openRight" href="Abyss.png" target="_blank" rel="noopener">Open The Abyss ↗</a></div>
 </footer>
 <script>
 const $=id=>document.getElementById(id);
-const art={previous:'Sentinel.jpg',study:'First-Clash.png',chosen:'Abyss.png'};
+const art={previous:'Sentinel.jpg',study:'First-Clash.png',first:'Abyss-v1.png',chosen:'Abyss.png'};
 const overlay=null;
 function refresh(){
- const earlier=$('version').value==='0',files=art;
- $('title').textContent=earlier?'The Sentinel':'First Clash';
- $('label').textContent=earlier?'01 / Previous':'02 / Study';
+ const version=$('version').value;
+ $('title').textContent={previous:'The Sentinel',study:'First Clash',first:'The Abyss'}[version];
+ $('label').textContent={previous:'01 / Previous',study:'02 / Study',first:'03 / First version'}[version];
  document.querySelector('.frame').dataset.before=$('title').textContent;
- $('left').alt=earlier?'A lone rifleman watches the lava beneath a horned skull.':'A blade clash above a wide orange lake and stepped towers.';
- $('openLeft').textContent=earlier?'Open previous ↗':'Open First Clash ↗';
- $('openLeft').href=$('left').src=earlier?files.previous:files.study;
- $('openRight').href=$('right').src=files.chosen;
+ $('left').alt={previous:'A lone rifleman watches the lava beneath a horned skull.',study:'A blade clash above a wide orange lake and stepped towers.',first:'The earlier ivory duelist and the falling figure just above the lava.'}[version];
+ $('openLeft').textContent='Open earlier painting ↗';
+ $('openLeft').href=$('left').src=art[version];
+ $('openRight').href=$('right').src=art.chosen;
 }
 function mode(on){
  document.body.classList.toggle('wipe',on);

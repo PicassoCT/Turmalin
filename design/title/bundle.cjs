@@ -18,7 +18,7 @@ const markup=load('index.html').match(/<main id="home">[\s\S]*?<\/main>/)[0]
 const css=load('style.css').replace('cond.ttf',data('cond.ttf','font/ttf',dist))
  .replace('url(abyss.jpg)','none');
 const overlay='<!doctype html><meta charset="utf-8"><style>'+css+'body{background:transparent}</style>'+markup;
-const art={previous:data('Sentinel.jpg','image/jpeg'),study:data('First-Clash.png','image/png'),chosen:data('Abyss.png','image/png')};
+const art={previous:data('Sentinel.jpg','image/jpeg'),study:data('First-Clash.png','image/png'),first:data('Abyss-v1.png','image/png'),chosen:data('Abyss.png','image/png')};
 const doc=load('index.html',__dirname)
  .replace(/ src="(?:Sentinel.jpg|Abyss.png)"/g,'')
  .replace(/const art=\{[^\n]+/,()=> 'const art='+JSON.stringify(art)+';')
