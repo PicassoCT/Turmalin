@@ -298,6 +298,7 @@ const Cradle=(()=>{
  }
  function mount(T,{lifts,leaves,team,relicSurface,relicUV,shrine,paving,warmStone}){
   const {groups,pods}=design(),clock={value:0},beat={value:0};
+  const livePod={value:new T.Vector3(0,-100,0)},wake={value:0};
   const data={};
   for(const [key,items] of Object.entries(groups))data[key]=geometry(T,items,relicUV);
   const eggTypes=['Chalice','Human','Android','Galerta'];
@@ -316,27 +317,30 @@ const Cradle=(()=>{
   for(const name of ['lens','fluid','honey','dawn']){
    const glass=name==='lens'||name==='honey',awake=name==='honey'||name==='dawn';
    materials[name]=new T.ShaderMaterial({
-    uniforms:{clock,beat,awake:{value:+awake},glass:{value:+glass}},
+    uniforms:{clock,beat,livePod,wake,awake:{value:+awake},glass:{value:+glass}},
     transparent:glass,depthWrite:!glass,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`varying vec3 N,E;varying vec2 v;
+     uniform vec3 livePod;uniform float wake;varying float response;
      void main(){
-      vec4 p=vec4(position,1.);vec3 n=normal;v=uv;
+      vec4 p=vec4(position,1.);vec3 n=normal;v=uv;response=0.;
       #ifdef USE_INSTANCING
        p=instanceMatrix*p;n=mat3(instanceMatrix)*n;
+       response=wake*(1.-step(.04,distance(instanceMatrix[3].xyz,livePod)));
       #endif
       vec4 q=modelViewMatrix*p;
       E=-q.xyz;N=normalMatrix*n;gl_Position=projectionMatrix*q;
      }`,
     fragmentShader:`varying vec3 N,E;varying vec2 v;
-     uniform float clock,beat,awake,glass;
+     uniform float clock,beat,awake,glass;varying float response;
      void main(){
       vec3 e=normalize(E),n=normalize(N),r=reflect(-e,n);
       float rim=pow(1.-clamp(abs(dot(n,e)),0.,1.),2.4);
       float edge=pow(abs(2.*v.x-1.),3.);
       float stripe=sin(43.*v.x+9.*sin(v.y*7.+clock*.13));
       float vig=sin(v.x*3.14159)*sin(v.y*3.14159);
-      float pulse=beat*(.06+.22*awake);
-      vec3 hue=mix(vec3(.18,.50,.65),vec3(1.,.345,.046),awake);
+      float heat=max(awake,response);
+      float pulse=beat*(.06+.22*heat);
+      vec3 hue=mix(vec3(.18,.50,.65),vec3(1.,.345,.046),heat);
       vec3 col=hue*(.14+.48*vig+pulse+.054*stripe+.12*edge);
       float alpha=1.;
       if(glass>.5){
@@ -347,7 +351,7 @@ const Cradle=(()=>{
        vec2 grid=vec2(61.,47.)*v+vec2(.09,.76)*clock;
        float seed=fract(sin(dot(floor(grid),vec2(7.13,55.25)))*331.79);
        float dust=step(.93,seed)*(1.-smoothstep(.01,.115,length(fract(grid)-.5)));
-       float ring=awake*pow(max(0.,1.-abs(fract(v.y+clock*.065)-.5)),195.);
+       float ring=heat*pow(max(0.,1.-abs(fract(v.y+clock*.065)-.5)),195.);
        col=hue*(.37+rim*.98+edge*.35+pulse)+vec3(.69,.85,.98)*glint+vec3(1.,.71,.29)*(ring+dust);
        alpha=clamp(.06+rim*.56+glint*.56+edge*.21+ring*.45+dust*.48,.06,.94);
       }
@@ -408,6 +412,21 @@ const Cradle=(()=>{
   return (p,w,god,q)=>{
    const t=clock.value=audioTime===null?w.t:audioTime;
    beat.value=pulse(t);
+   // A pressure lock sounds at a specific sleeper, and its lens warms
+   // briefly. The voice carries a Web Audio timestamp including pre-roll.
+   wake.value=0;
+   if(speaker&&speaker.team===(p.z<0?1:0)){
+    const age=speakerTime-speaker.at;
+    if(age>=0&&age<speaker.length){
+     const x=speaker.x*(speaker.team?-1:1);
+     let best=Infinity;
+     for(const c of pods)if(c.kind===['Human','Android','Galerta'][speaker.form]){
+      const cost=Math.abs(c.x-x)+Math.abs(c.y-6)+Math.abs(c.z+2.52);
+      if(cost<best){best=cost;livePod.value.set(c.x,c.y,c.z)}
+     }
+     wake.value=Math.min(1,age*4,(speaker.length-age)*2)
+    }
+   }
    materials.light.color.setScalar(.76+.24*beat.value);
    for(const {root,interior,waking,cellSets,piping,id} of stages){
     const x=p.x*(id?-1:1),y=p.y-w.baseY,z=p.z*(id?-1:1)-50;
@@ -440,7 +459,7 @@ const Cradle=(()=>{
    }
   }
  }
- let audioTime=null;
- return {design,sections,finishes,matrix,geometry,mount,pulse,sync:t=>{audioTime=t}}
+ let audioTime=null,speaker=null,speakerTime=0;
+ return {design,sections,finishes,matrix,geometry,mount,pulse,speaking:(who,time)=>{speaker=who;speakerTime=time},sync:t=>{audioTime=t}}
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=Cradle;

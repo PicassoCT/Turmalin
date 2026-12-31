@@ -54,3 +54,6 @@ Excerpt at 7.409 seconds, high and low pass filters, gain, fades, mono PCM at 32
 
 Cradle heartbeat
 Original stereo ambience generated with OpenAI Sound. The 14-second resting pulse in mother.mp3 uses a crossfade and a quieter beat offset by one second. The seal follows the audio clock.
+
+Elevator pods
+Original voices, pressure locks, glass impacts, coolant and machinery generated with OpenAI Sound for Turmalin. The eight processed wake-ups and the crossfaded life-support loop are packed as mono 16 kHz PCM in podbank.js.

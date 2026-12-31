@@ -27,7 +27,7 @@ let w=null,id=0,arena=null,paused=false,ending=false,net=null,seq=0,pending=[],o
 let keys={},edge={},yaw=0,pitch=0,ads=false,fire=false,locked=false,drag=false,tab=false,notice='',noticeEnd=0,damage=0,hit=0,kick=0,feed=[],frag=0,aimHead=false;
 let ac,noise;
 const samples={};
-let mix,whizTime=-1;
+
 // One stereo voice surrounds the listener on the moving deck. Use the
 // sample clock for the seal, even if a network snapshot adjusts world time.
 let cradleVoice=null,cradleLoading=false;
@@ -62,16 +62,19 @@ function cradleSound(p){
  a.gain.gain.setTargetAtTime(inside*(p.hurt?.12:.29),t,.115);
  Cradle.sync((t-a.start)%a.source.buffer.duration)
 }
+let mix,whizTime=-1,pods;
+function pcmBuffer(data,rate){
+ const bytes=atob(data),buf=ac.createBuffer(1,bytes.length/2,rate),out=buf.getChannelData(0);
+ for(let j=0;j<out.length;j++){
+ const n=bytes.charCodeAt(2*j)+bytes.charCodeAt(2*j+1)*256;out[j]=(n>32767?n-65536:n)/32768
+ }
+ return buf
+}
 function loadSamples(){
  if(typeof ShotAudio==='undefined')return;
  mix=ac.createDynamicsCompressor();mix.threshold.value=-12;mix.ratio.value=5;mix.connect(ac.destination);
- for(let [key,data] of Object.entries(ShotAudio)){
- let bytes=atob(data),buf=ac.createBuffer(1,bytes.length/2,32000),out=buf.getChannelData(0);
- for(let j=0;j<out.length;j++){
- let n=bytes.charCodeAt(2*j)+bytes.charCodeAt(2*j+1)*256;out[j]=(n>32767?n-65536:n)/32768
- }
- samples[key]=buf
- }
+ for(let [key,data] of Object.entries(ShotAudio))samples[key]=pcmBuffer(data,32000);
+ if(typeof PodBank!=='undefined'&&typeof ElevatorPods!=='undefined')pods=ElevatorPods(ac,mix,PodBank,pcmBuffer);
  // Bake a short flexing shaft once. Its higher modes die before the low
  // one settles. The same oscillation drives the tip-anchored visual.
  const twang=ac.createBuffer(1,25600,32000),wave=twang.getChannelData(0);
@@ -717,6 +720,7 @@ function start(count,room){
  console.error(e);menu();modal('Graphics unavailable','<p>Turmalin needs WebGL and hardware acceleration. Open the game in a desktop browser with WebGL enabled.</p>');return
  }
  home.hidden=true;panel.close();ending=false;paused=false;clear();capture();
+ pods?.begin();
  say((w.players[id].team?'EMBER':'TIDE')+'    /    FIRST TO '+w.goal,3.8)
 }
 function receive(ack,s){
@@ -778,7 +782,7 @@ function releaseMouse(){
  ungrabbed=paused=true;clear();
  if(document.pointerLockElement)document.exitPointerLock()
 }
-function clear(){for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();stopCradle();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
+function clear(){for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();stopCradle();pods?.stop();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
 function capture(){
  try{let a=view.requestPointerLock();if(a&&a.catch)a.catch(()=>say('DRAG TO LOOK   /   CLICK TO FIRE'))}catch{}
 }
@@ -873,8 +877,8 @@ function finish(){
  results.init();$('leave').onclick=menu;if($('again'))$('again').onclick=()=>{menu();start()}
 }
 document.addEventListener('pointerlockchange',()=>{let was=locked;locked=document.pointerLockElement===view;if(was&&!locked&&w&&!paused&&!ending)releaseMouse()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCradle()});
 window.addEventListener('blur',()=>{clear();if(!bench&&w&&!paused&&!ending)releaseMouse()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopCradle();pods?.stop()}});
 view.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('wheel',e=>{
  if(w&&!paused&&!ending&&w.control===id){e.preventDefault();arena.zoomBoard(e.deltaY*(e.deltaMode===1?16:1))}
@@ -1470,8 +1474,13 @@ function loop(now){
  acc+=dt;
  while(acc>=Sim.dt&&!ending){u=advance();acc-=Sim.dt}
  if(online)interpolate(now);
- cradleSound(w.players[id]);railHum(w.players[id]);huntHum(w.players[id]);stoneMotion(w.players[id]);fallingSpears(w.players[id]);
+ railHum(w.players[id]);huntHum(w.players[id]);stoneMotion(w.players[id]);fallingSpears(w.players[id]);
  let p=w.players[id];if(!p.dead){p.yaw=yaw;p.pitch=pitch}
+ if(!online||lastSnap){
+  pods?.update(w,id,opts.sound&&!paused&&!ending&&!document.hidden,!!lesson);
+  Cradle.speaking(pods?.speaker,ac?.currentTime);
+  cradleSound(p)
+ }
  if(p.dead||w.control===id)stroke=release=null;
  // Render between ticks without changing authoritative movement state.
  let x=p.x,y=p.y,z=p.z;

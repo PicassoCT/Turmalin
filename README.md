@@ -129,6 +129,12 @@ The included host is for trusted sessions. It serves both the game and /match. F
 
 Use the same build for the host and all clients. The host validates inputs, advances at 60 ticks per second and sends quantized player states and events at 20 Hz. Clients predict movement, replay unacknowledged input, and interpolate remote actors. A short position history supports hit checks. The simulated 50-client tests cover tick execution, packets and WebSocket framing in memory. They do not measure WAN latency, packet loss, browser frame rates or real host capacity.
 
+## The Cradle
+
+Look up on the starting deck. A human, android or Galerta wakes inside one of 38 hanging cells. Its lens turns amber as the first voice plays. Turn back from the exit to see a longer capsule above the floor seal. The seal pulses in time with a resting heartbeat. Follow the team-colored veins through the protective door. The sound recedes as you leave the base.
+
+The [listening room](design/pods/index.html) lets you hear all eight takes and switch between four paintings. The [Max model](models/Turmalin-Cradle01.max), [editing notes](models/Cradle/README.md) and [sound notes](design/pods/README.md) share the same design.
+
 ## Cthulhu’s Final Party
 
 Look through the glass at the level of the base elevators. The public build features a skeletal spider. In the personal build, Atlach occupies the middle couch of the east gallery, opposite the tentacled host. The hand holds a wine cup above a platter of dried fruit. The other couches hold a beaked diner, a horned king, a many-armed drinker and a sea creature. Each rides with the viewing gallery. The personal build screenshot is `screenshots/Turmalin-0.5.10-Atlach.jpg`.
