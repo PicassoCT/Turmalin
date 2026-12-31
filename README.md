@@ -1,4 +1,4 @@
-# Turmalin 0.5.12
+# Turmalin 0.5.13
 
 A desktop-browser prototype of a vertical team blood sport. Three.js r159, WebGL, fixed 60 Hz simulation, and a Node WebSocket host. All artwork, geometry and effects are included locally.
 
@@ -13,6 +13,7 @@ Use the repository root for the commands in this guide. The local development fo
 | Folder | Contents |
 | --- | --- |
 | [Turmalin/](Turmalin/) | Game runtime. The browser loads `dist/`. The multiplayer host uses `server.js` and `package.json`. |
+| [models/](models/) | The Cradle Max scene, spline source and Bridgehead installer |
 | [design/](design/) | Editable models, textures, concept art, audio and asset tools |
 | `boughtModels/` | Purchased packs and their local derivatives |
 | `screenshots/` | Captures from play sessions |

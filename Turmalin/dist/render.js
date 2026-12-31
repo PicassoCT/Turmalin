@@ -1564,52 +1564,22 @@ terrain();
 const leaves=[];
 function basePortal(root,teamId,c){
  const dir=teamId?1:-1,z=dir*4.35;
- const brass=0xab7542;
+ // The existing damage ward and door tracks retain their server sizes.
+ // Keep a stone core under the spline ribs, with the old banners outside.
  for(let s of [-1,1]){
- part(6.11*s,3.3,z,6.78,6.6,.94,0x897562,paving);
- part(s*3.04,3.27,z,.63,6.54,1.08,iron,panel);
- for(let f of [-1,1]){
- let front=z+f*.49;
- part(s*5.73,2.85,front,4.4,5.48,.055,0xe6d5bd,shrine);
- for(let j=0;j<3;j++){
- let a=s*(8.17+j*.38);
- part(a,3.25,front,.26,6.55,.29,j===1?brass:iron,panel);
- glow(a,2.76,front+f*.155,.046,4.73,.038,c)
+  part(6.11*s,3.3,z,6.78,6.6,.94,0x927c71,shrine);
+  part(6.11*s,3.24,z+dir*.481,6.45,6.31,.04,0xd3c4b8,shrine);
+  for(let i=0;i<3;i++){
+   let x=s*(8.23+i*.44);
+   rod([x,.11,z+dir*.54],[x,6.37,z+dir*.54],.215,i===1?brassDark:iron);
+   glow(x,3.16,z+dir*.654,.035,5.67,.022,c)
+  }
  }
- for(let y of [.23,5.7,6.16]){
- part(6.13*s,y,front,6.65,.21,.25,brass);
- glow(s*5.82,y,front+f*.134,3.26,.025,.02,c)
- }
- glow(2.78*s,2.27,front+f*.07,.067,4.46,.06,c);
- for(let i=0;i<5;i++){
- let u=2.76-i*.29,v=4.47+Math.sqrt(4-Math.pow(2-.29*i,2))*.58;
- rod([s*u,v,front],[s*(u-.29),4.47+Math.sqrt(4-Math.pow(2-.29*(i+1),2))*.58,front],.205,brass)
- }
- }
- for(let j=0;j<4;j++)rod([s*.76,.043,dir*(1.15+j*.69)],[0,.043,dir*(1.56+j*.69)],.053,c,flat)
- }
- part(0,5.56,z,5.44,2.08,.94,0x726257,paving);
- for(let f of [-1,1]){
- part(0,5.48,z+.51*f,2.75,1.85,.13,0xeee2ca,shrine);
- for(let s of [-1,1])rod([s*.44,5.85,z+.64*f],[0,4.65,z+.64*f],.096,c,flat)
- }
+ part(0,5.56,z,5.44,2.08,.94,0xb99771,shrine);
  bake(root);
  for(let b of world.doors[teamId].walls.filter(b=>b.k==='leaf')){
- const s=Math.sign(b.x),leaf=group(root);
- part(0,2.26,0,2.713,4.514,.38,0x8c8173,panel);
- for(let f of [-1,1]){
- part(0,2.26,f*.2,2.43,4.29,.04,0xa49588,paving);
- for(let j=0;j<6;j++){
- const h=j*.41;
- for(let k of [-1,1])rod([-s*1.25,2.26+k*h,.25*f],[s*1.17,2.26+k*(h*.62+.78),.25*f],.082,j%2?iron:brass)
- }
- part(-s*1.22,2.26,f*.27,.21,4.5,.19,black);
- glow(-s*1.22,2.26,f*.37,.044,4.24,.018,c);
- for(let k of [-1,1])for(let i=0;i<2;i++){
- let x=s*(-.89+i*.37);
- rod([x,1.73+.37*k,f*.32],[x+s*.32,1.73,f*.32],.057,c,flat)
- }
- }
+ const leaf=group(root);
+ part(0,2.26,0,2.713,4.514,.38,0x75635c,paving);
  bake(leaf);leaf.position.set(b.x,0,z);leaves.push({leaf,b})
  }
  const veil=new T.Mesh(new T.PlaneGeometry(5.42,4.5),new T.ShaderMaterial({
@@ -1627,7 +1597,7 @@ function basePortal(root,teamId,c){
 let lifts=world.lifts.map((b,i)=>{
  let obj=group(scene),c=b.k==="express"?blue:team(b.team);
  obj.position.set(b.x,b.y,b.z);if(b.k==="flag")return obj;
- seal(0,.034,0,i<2?7.4:3.16,-Math.PI/2);
+ if(i>=2)seal(0,.034,0,3.16,-Math.PI/2);
  if(b.k==='return'){
  for(let j of [-1,0,1])for(let a of [-1,1]){
  rod([0,.058,j*.83-.43],[a*1.48,.058,j*.83+.2],.135,c,flat);
@@ -1643,12 +1613,11 @@ let lifts=world.lifts.map((b,i)=>{
  let n=i<2?4:b.k==='return'?2:1;
  for(let a=0;a<n;a++)for(let f of [-1,1])part((a-(n-1)/2)*b.w/n,-.35,b.d*f/4,b.w/n-.008,.7,b.d/2-.008,0xe5e4d8,paving);
  for(let a of [-1,1]){
- glow(0,-.12,b.d*a*.5,b.w,.15,.1,c);
- glow((b.w-.5)*a/2,.016,0,.14,.03,b.d,c);
+ if(i>=2)glow(0,-.12,b.d*a*.5,b.w,.15,.1,c);
+ if(i>=2)glow((b.w-.5)*a/2,.016,0,.14,.03,b.d,c);
  if(i<2){
  standard(a*4.85,7.02,Math.sign(b.z),b.z);
- part(8*a,1.3,0,.38,2.6,.38,black);
- glow(8*a,1.4,0,.41,1.95,.41,c)
+
  }}
  bake(obj);if(i<2)basePortal(obj,i,c);return obj
 });
@@ -2243,6 +2212,8 @@ let rotor,muzzle,flare,flashAge=0,twist=0;
 // indexed WebGL surfaces. Each material costs one draw per moving assembly.
 const arsenal=new Map();
 const weaponMetal=relicSurface({vertexColors:true}),weaponLight=luminous(true);
+// The offline armory exporters load only the fighter and weapon sources.
+const updateCradle=typeof Cradle==='undefined'?null:Cradle.mount(T,{lifts,leaves,team,relicSurface,relicUV,shrine,paving,warmStone});
 function armory(type){
  if(arsenal.has(type))return arsenal.get(type);
  const layers=[],buckets=new Map(),c=glowColors[type]||glowColors[5],tau=2*Math.PI;
@@ -3815,6 +3786,7 @@ function frame(p,dt,u){
  if(count!==w.boxes.length||layout!==w.layout)terrain();showRooms(dt,p,god);
  if(C)flags[0].scale.set(w.highest?.58:1,1,w.highest?.58:1);
  [w.entry,w.outlet].forEach((b,i)=>flags[i].position.set(b.x,b.y,b.z));
+ if(updateCradle)updateCradle(p,w,god,qualityFactor);
  for(let {leaf,b} of leaves)leaf.position.x=b.x;
  for(let i=0;i<lifts.length;i++){
  let b=w.lifts[i];lifts[i].position.y=b.y+(b.k==='return'?.017:0);if(b.k==='return')lifts[i].visible=b.y!==w.baseY;

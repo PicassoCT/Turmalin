@@ -1,7 +1,7 @@
 'use strict';
 const {performance}=require('perf_hooks');
 const http=require('http'),fs=require('fs'),path=require('path'),WS=require('ws'),Net=require('./dist/net.js');
-const root=path.join(__dirname,'dist'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf','.jpg':'image/jpeg','.txt':'text/plain'};
+const root=path.join(__dirname,'dist'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf','.jpg':'image/jpeg','.mp3':'audio/mpeg','.txt':'text/plain'};
 const rooms=new Map();
 // Never expose the development folder as a static route. Only direct
 // localhost requests can get the owner's optional models in the start page.

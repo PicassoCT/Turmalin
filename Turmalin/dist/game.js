@@ -28,6 +28,40 @@ let keys={},edge={},yaw=0,pitch=0,ads=false,fire=false,locked=false,drag=false,t
 let ac,noise;
 const samples={};
 let mix,whizTime=-1;
+// One stereo voice surrounds the listener on the moving deck. Use the
+// sample clock for the seal, even if a network snapshot adjusts world time.
+let cradleVoice=null,cradleLoading=false;
+function stopCradle(){
+ if(!cradleVoice)return;
+ const {source,gain}=cradleVoice;
+ gain.gain.setTargetAtTime(0,ac.currentTime,.046);
+ source.stop(ac.currentTime+.28);cradleVoice=null;Cradle.sync(null)
+}
+function cradleSound(p){
+ if(!ac||!mix||!opts.sound||paused||ending||p.dead||w.control===id||document.hidden){stopCradle();return}
+ const z=p.z*(p.team?-1:1),v=p.y-w.baseY;
+ const inside=clamp((z-42.2)/5.3,0,1)*clamp((11-Math.abs(p.x))/2,0,1)*clamp((v+2.25)/2,0,1)*clamp((7-v)/3,0,1);
+ if(inside<=0){stopCradle();return}
+ if(!samples.cradle){
+  if(!cradleLoading){
+   cradleLoading=true;
+   fetch('mother.mp3').then(r=>r.arrayBuffer()).then(buf=>ac.decodeAudioData(buf))
+    .then(buf=>{samples.cradle=buf}).catch(()=>console.warn('Cradle ambience unavailable'))
+  }
+  return
+ }
+ const t=ac.currentTime;
+ if(!cradleVoice){
+  const source=ac.createBufferSource(),gain=ac.createGain();
+  source.buffer=samples.cradle;source.loop=true;gain.gain.value=0;
+  source.connect(gain);gain.connect(mix);
+  const offset=w.t%source.buffer.duration;
+  source.start(t,offset);cradleVoice={source,gain,start:t-offset}
+ }
+ const a=cradleVoice;
+ a.gain.gain.setTargetAtTime(inside*(p.hurt?.12:.29),t,.115);
+ Cradle.sync((t-a.start)%a.source.buffer.duration)
+}
 function loadSamples(){
  if(typeof ShotAudio==='undefined')return;
  mix=ac.createDynamicsCompressor();mix.threshold.value=-12;mix.ratio.value=5;mix.connect(ac.destination);
@@ -744,7 +778,7 @@ function releaseMouse(){
  ungrabbed=paused=true;clear();
  if(document.pointerLockElement)document.exitPointerLock()
 }
-function clear(){for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
+function clear(){for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();stopCradle();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
 function capture(){
  try{let a=view.requestPointerLock();if(a&&a.catch)a.catch(()=>say('DRAG TO LOOK   /   CLICK TO FIRE'))}catch{}
 }
@@ -839,6 +873,7 @@ function finish(){
  results.init();$('leave').onclick=menu;if($('again'))$('again').onclick=()=>{menu();start()}
 }
 document.addEventListener('pointerlockchange',()=>{let was=locked;locked=document.pointerLockElement===view;if(was&&!locked&&w&&!paused&&!ending)releaseMouse()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCradle()});
 window.addEventListener('blur',()=>{clear();if(!bench&&w&&!paused&&!ending)releaseMouse()});
 view.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('wheel',e=>{
@@ -1435,7 +1470,7 @@ function loop(now){
  acc+=dt;
  while(acc>=Sim.dt&&!ending){u=advance();acc-=Sim.dt}
  if(online)interpolate(now);
- railHum(w.players[id]);huntHum(w.players[id]);stoneMotion(w.players[id]);fallingSpears(w.players[id]);
+ cradleSound(w.players[id]);railHum(w.players[id]);huntHum(w.players[id]);stoneMotion(w.players[id]);fallingSpears(w.players[id]);
  let p=w.players[id];if(!p.dead){p.yaw=yaw;p.pitch=pitch}
  if(p.dead||w.control===id)stroke=release=null;
  // Render between ticks without changing authoritative movement state.

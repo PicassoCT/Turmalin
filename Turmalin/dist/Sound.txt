@@ -51,3 +51,6 @@ https://suche.tierstimmenarchiv.de/search/showdetails.html?from_search=true&lang
 Original recording and trimmed sample licensed CC BY-SA 3.0 DE
 https://creativecommons.org/licenses/by-sa/3.0/de/
 Excerpt at 7.409 seconds, high and low pass filters, gain, fades, mono PCM at 32 kHz. Pitch and volume vary with flight.
+
+Cradle heartbeat
+Original stereo ambience generated with OpenAI Sound. The 14-second resting pulse in mother.mp3 uses a crossfade and a quieter beat offset by one second. The seal follows the audio clock.
