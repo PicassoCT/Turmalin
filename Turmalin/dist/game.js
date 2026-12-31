@@ -375,7 +375,7 @@ function manual(exit){
  <p>Choose Sniper in Class for the Railgun. Hold fire for ${Sim.railSeconds} seconds. It fires automatically through cover and every enemy in line. Release early to cancel. Right click for magnification. Press F for a two-second Echo scan out to 80 m. Particle trails draw attention from 16 m around the muzzle. Keep moving to avoid the spear.</p>
  <p>Trapper 4 fires a four-round harpoon. Hold fire to reel. Move or drop to drag your catch. The line stays attached until either fighter dies, a blade (2) cuts the cable or a Railgun hits it. Cover and shields pause the pull. A hooked fighter can still shoot. Press 5 on firm ground to build a sentry for 45 rounds. One per Trapper, 42 seconds, 22 m range. Shots can destroy it.</p>
  <p>Trappers can aim at the center opening of any settled face within 6.5 m and press G to seal it. Press G again to reopen. Both sides lock together. A seal requires a clear doorway. Every seventh cube carries a floating mechanism. The central floor opening goes straight through.</p>
- <p>Warriors select rockets with 4 or bouncing grenades with 5. Shoot incoming projectiles to detonate them. Cover blocks the blast. Kills recover enemy ammo into reserve up to 90 rounds total. Walk toward your team's gate to open it. Its field blocks shots both ways. Ride your base for ammo. Mines cost 60 rounds, or 50 for trappers. Shoot enemy mines to disarm them. Green drops heal, blue protects, gold boosts speed. Check inside rooms for buried drops.</p>
+ <p>Warriors select rockets with 4 or bouncing grenades with 5. Right-click either launcher to fire a sticky charge (15 rounds). It arms after 0.75 seconds, triggers on nearby enemies and expires when you die. Shoot incoming projectiles to detonate them. Cover blocks the blast. Kills recover enemy ammo into reserve up to 90 rounds total. Walk toward your team's gate to open it. Its field blocks shots both ways. Ride your base for ammo. Mines cost 60 rounds, or 50 for trappers. Shoot enemy mines to disarm them. Green drops heal, blue protects, gold boosts speed. Check inside rooms for buried drops.</p>
  <p>The shaft starts empty. Race to the orange DropIn platform to start building. DropIn moves to the highest settled roof. Both bases follow one storey below that roof, starting at the lowest gallery. Use a Huntjump through an open ceiling hatch to reach the flag. Cyan express lifts stop every fourth level. Orange locals stop on every gallery. Build beneath the blue OUT marker to raise DropOut above the lava. Without a floor, hold W during the return launch to reach the east gallery. A teammate can defend DropIn without replacing you. An enemy capture sends you to the blue DropOut flag. Each reign lasts up to 25 seconds.</p>
  <dl><dt>Arrow keys</dt><dd>Orbit and tilt the view</dd><dt>Wheel</dt><dd>Zoom toward the stone</dd><dt>W A S D</dt><dd>Position rooms</dd><dt>Q E / R Z</dt><dd>Turn / tip on two axes</dd><dt>Space / X</dt><dd>Fast Fall / relinquish</dd></dl>
  <p>Each enemy crushed beneath your falling stone earns you one spear. While controlling DropIn, aim with the mouse and left-click to throw. Lead moving targets. Roofs, hatches and falling stones can intercept the spear. Unspent spears stay yours for the match.</p>
@@ -454,7 +454,11 @@ function playEvent(e){
  }else if(k==='tube'){
  if(mine){pitch=clamp(pitch+.034,-1.52,1.52);kick=1}
  fx(b===5?105:158,.3*vol,.38);sample('bolt',.52*vol,.54);fx(0,.35*vol,.48,1350)
- }else if(k==='emptyLauncher'&&mine)say('NEED AMMO   /   RETURN TO BASE')
+ }else if(k==='attach'){
+ const gain=1/(1+Math.hypot(p.x-b,p.y-n,p.z-e[4])*.17);
+ sample('bolt',.42*gain,.92);
+ if(mine)say('CHARGE SET   /   ARMING',.74)
+ }else if(k==='emptyLauncher'&&mine)say('NEED '+b+' ROUNDS   /   RETURN TO BASE')
  else if(k==='blast'){
  let gain=1/(1+Math.hypot(p.x-a,p.y-b,p.z-n)*.084);
  fx(81,.62*gain,.73);fx(0,.69*gain,.9,1700);sample('shot',gain,.45);
@@ -762,7 +766,10 @@ view.onmousedown=e=>{if(bench)return;if(ungrabbed&&w&&!ending){resume();return}i
  if(!locked){capture();drag=true}if(e.button===0&&blade&&w.control!==id&&!w.players[id].dead){
  stroke={x:0,y:0,side:0,lance:w.players[id].role===1}
  }else if(e.button===0)fire=true;
- if(e.button===2)ads=true};
+ if(e.button===2){
+ if(!blade&&!spiral&&(launcher===5||launcher===6))edge.sticky=true;
+ else ads=true
+ }};
 window.addEventListener('mouseup',e=>{drag=!!e.buttons;if(e.button===0){
  fire=false;if(stroke){
  release={cut:stroke.side?2:1,sxCut:stroke.side,syCut:0};stroke=null
@@ -830,7 +837,7 @@ window.addEventListener('keyup',e=>{
 function input(){
  if(!paused&&w.control!==id){yaw+=((keys.ArrowRight||0)-(keys.ArrowLeft||0))*.044;pitch=clamp(pitch+((keys.ArrowUp||0)-(keys.ArrowDown||0))*.033,-1.52,1.52)}
  let a=edge,attack=release;edge={};release=null;
- return {yaw,pitch,blade,spiral,launcher,sentry:!!a.sentry,spear:a.spear,draw:!!stroke,...attack,seq:++seq,x:(keys.KeyD||0)-(keys.KeyA||0),z:(keys.KeyW||0)-(keys.KeyS||0),run:!!(keys.ShiftLeft||keys.ShiftRight),wind:!!keys.Space&&w.control!==id,launch:!!a.launch,ads:ads&&!blade,crouch:!!(keys.KeyC||keys.ControlLeft),reload:!!a.KeyR,fire:fire&&!blade,trap:!!a.KeyT,hatch:!!a.KeyG,skill:!!a.KeyF,use:!!a.KeyE,
+ return {yaw,pitch,blade,spiral,launcher,sticky:!!a.sticky,sentry:!!a.sentry,spear:a.spear,draw:!!stroke,...attack,seq:++seq,x:(keys.KeyD||0)-(keys.KeyA||0),z:(keys.KeyW||0)-(keys.KeyS||0),run:!!(keys.ShiftLeft||keys.ShiftRight),wind:!!keys.Space&&w.control!==id,launch:!!a.launch,ads:ads&&!blade,crouch:!!(keys.KeyC||keys.ControlLeft),reload:!!a.KeyR,fire:fire&&!blade,trap:!!a.KeyT,hatch:!!a.KeyG,skill:!!a.KeyF,use:!!a.KeyE,
  orbit:(keys.ArrowRight||0)-(keys.ArrowLeft||0),tiltView:(keys.ArrowUp||0)-(keys.ArrowDown||0),
  dx:(a.KeyD||0)-(a.KeyA||0),dz:(a.KeyS||0)-(a.KeyW||0),rot:(a.KeyE||0)-(a.KeyQ||0),tilt:!!a.KeyR,roll:!!a.KeyZ,exit:!!a.KeyX,drop:!!a.Space}
 }
@@ -1055,7 +1062,7 @@ function combatHud(p,X,Y,now){
  text(title,R,base-(p.spiral?75:54),14,line?orange:white,'right')
  }
  if(w.hooks.some(h=>h.target===p.id))text(p.blade?'TETHERED   /   STRIKE THE CABLE':'TETHERED   /   2  BLADE',X/2,base-94,17,orange);
- if(!p.role&&!p.blade&&X>710)text('4   ROCKET    /    5   GRENADE',R,base-(p.spiral?75:54),14,p.launcher?orange:white,'right');
+ if(!p.role&&!p.blade&&X>710)text(p.launcher?'RMB   STICKY   /   15     •     '+w.mines.filter(m=>m.sticky&&m.owner===p.id).length+'   SET':'4   ROCKET    /    5   GRENADE',R,base-(p.spiral?75:54),14,p.launcher?orange:white,'right');
  if(Sim.gunType(p)===4&&!p.blade&&!p.load){
  let charge=p.rail/Sim.railTicks,col='#c5ff72';
  text(p.rail?'PIERCE    /    '+((Sim.railTicks-p.rail)*Sim.dt).toFixed(2)+' S':`HOLD FIRE    /    ${Sim.railSeconds} S`,R,base-54,16,col,'right');

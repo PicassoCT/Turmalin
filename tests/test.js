@@ -1164,3 +1164,66 @@ console.log('First contact, walkable bridge, rotated overhang, covered holes, ne
  assert.equal(p.stats.layers,1);assert.equal(m.score[0],1990)
 }
 console.log('Three parallel drops, staging, rays, transfer, unique ids, shared landing column and mid-flight clear passed');
+for(const launcher of [5,6]){
+ const m=empty(3),[p,q,f]=m.players;
+ place(p,0,10,24);place(q,3,-4,24);place(f,1,1,24);
+ m.add(box(0,33,0,9,12,.5));
+ m.trigger(p,{launcher,sticky:true});
+ const r=m.rounds[0];assert(r.sticky);assert.equal(p.mag,15);
+ for(let i=0;i<36;i++)m.stepRound(r);
+ assert(r.spent);assert.equal(m.mines.length,1);
+ let a=m.mines[0];assert(a.n.z===1&&a.z>.25);
+ const sync=Net.unpack(Net.pack(m,true).buffer).mines[0];
+ assert(sync.sticky&&sync.n.z===1&&!sync.mount);
+ place(q,0,-.8,24);
+ for(let i=0;i<4200;i++)m.stepCharge(a);
+ assert(!q.dead&&a.life&&a.arm===0,'no triggering through cover, no timeout');
+ place(q,0,1.3,24);m.stepCharge(a);
+ assert(!a.life&&q.dead&&!f.dead&&p.kills===1)
+}
+{
+ const m=empty(3),[p,q]=m.players;place(p,0,10,24);place(q,-5,2,24);
+ m.add(box(0,33,0,9,12,.5));m.trigger(p,{launcher:5,sticky:true});
+ for(let i=0;i<36;i++)m.stepRound(m.rounds[0]);
+ p.cd=0;m.trigger(p,{launcher:6,sticky:true});
+ m.mines.push({x:4,y:0,z:0,owner:p.id,team:p.team,life:57},{owner:q.id,sticky:true,life:1});
+ m.rounds.push({owner:p.id,team:p.team,type:5});
+ m.hurt(q,p,200);
+ assert(p.dead);assert.equal(m.mines.length,2);assert.equal(m.rounds.length,1);
+ assert(!m.rounds[0].sticky&&m.mines[1].owner===q.id);
+ assert(!m.events.some(e=>e[0]==='blast'||e[0]==='bang'))
+}
+{
+ const m=empty(),p=m.players[0];const lift=m.lifts[2];
+ place(p,lift.x,lift.z,lift.y+4);p.pitch=-Math.PI/2;
+ m.trigger(p,{launcher:5,sticky:true});
+ for(let i=0;i<18;i++)m.stepRound(m.rounds[0]);
+ const a=m.mines[0];assert(a&&a.mount.lift===lift);
+ const y=a.y;lift.y+=3;m.followCharge(a);assert(Math.abs(a.y-y-3)<.001);
+ m.spawn(p);assert.equal(m.mines.length,0)
+}
+{
+ const m=empty(2),[p,q]=m.players;m.enter(q);
+ const c=m.cursor,b=c.poses[0];place(p,b.x+2.25,b.z,b.y+11);p.pitch=-Math.PI/2;
+ m.trigger(p,{launcher:5,sticky:true});
+ for(let i=0;i<16;i++)m.stepRound(m.rounds[0]);
+ const a=m.mines[0];assert(a&&a.mount.uid===c.uid);
+ const start=a.y;m.command(q,{tilt:true,drop:true});for(let i=0;i<70;i++)m.command(q,{});
+ m.followCharge(a);assert(Math.abs(a.y-start)>.1&&Math.abs(a.n.y)<.9);
+ for(let i=0;i<700&&!c.locked;i++)m.command(q,{});
+ m.followCharge(a);m.settle();m.followCharge(a);
+ assert(a.life&&a.mount.uid==null&&a.y<25,'stays attached through landing')
+}
+console.log('Sticky launchers, arming, cover, long lifetime, disarming, lift and rotating stone mounts passed')
+{
+ const host=new Net.Host(2);host.join('a',{role:0,name:'Sticky'});host.join('b',{role:0,name:'Target'});
+ const w=host.w,p=w.players[0];place(p,0,10,24);w.add(box(0,33,0,9,12,.5));
+ host.input('a',[{seq:1,yaw:0,pitch:0,launcher:5,sticky:true}]);
+ let last;
+ for(let i=0;i<36;i++)host.step((id,ack,frame)=>{last=Net.unpack(frame.buffer)});
+ assert.equal(p.mag,15);assert(last.mines.some(m=>m.sticky&&m.owner===p.id));
+ host.leave('a');assert(!w.mines.some(m=>m.sticky&&m.owner===p.id));
+ p.role=1;p.mag=2;p.load=p.res=p.cd=0;
+ w.trigger(p,{fire:true,launcher:7});assert(w.events.some(e=>e[0]==='emptyLauncher'&&e[2]===4))
+}
+console.log('Authoritative secondary input, disconnect cleanup and empty harpoon passed')

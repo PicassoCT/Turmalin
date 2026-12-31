@@ -3159,7 +3159,7 @@ const roundPaths=new Map();
 function projectiles(dt){
  const live=new Set();
  for(const r of world.rounds){
- const at=[r.x,r.y,r.z],c=glowColors[r.type],rocket=r.type===5;
+ const at=[r.x,r.y,r.z],c=r.sticky?team(r.team):glowColors[r.type],rocket=r.type===5&&!r.sticky;
  live.add(r.uid);
  let path=roundPaths.get(r.uid);
  if(!path)roundPaths.set(r.uid,path=[]);
@@ -3530,6 +3530,22 @@ function frame(p,dt,u){
  }
  for(let m of w.mines){
  const {x,y,z}=m;
+ if(m.sticky){
+ const n=new V(m.n.x,m.n.y,m.n.z).normalize();
+ const a=new V().crossVectors(n,Math.abs(n.y)<.9?new V(0,1,0):new V(1,0,0)).normalize();
+ const b=new V().crossVectors(n,a),o=new V(x,y,z);
+ const pt=(h,r=0,t=0)=>o.clone().addScaledVector(n,h).addScaledVector(a,r*Math.cos(t)).addScaledVector(b,r*Math.sin(t)).toArray();
+ const glow=m.arm>0?hot:team(m.team);
+ rod(pt(-.108),pt(.065),.57,black);rod(pt(.05),pt(.085),.49,brassEdge);
+ rod(pt(.085),pt(.109),.32,glow,flat);
+ for(let i=0;i<5;i++){
+ const angle=i*1.257;
+ rod(pt(.09,.2,angle),pt(.045,.34,angle),.085,brassEdge);
+ rod(pt(.045,.34,angle),pt(-.128,.4,angle),.078,iron,mat,spike)
+ }
+ if(m.arm<=0||Math.sin(32*t)>0)orb(...pt(.12),.2,.2,.2,glow,plume);
+ continue
+ }
  part(x,y+.08,z,.74,.15,.74,black,mat,cyl);
  part(x,y+.15,z,.57,.07,.57,brassDark,mat,cyl);
  part(x,y+.18,z,.42,.42,.5,brassEdge,mat,trim,Math.PI/2);

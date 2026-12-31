@@ -27,7 +27,7 @@ function safeName(s){return String(s||'').replace(/[^a-zA-Z0-9 _-]/g,'').trim().
 function setup(p,config){
  p.name=safeName(config.name);p.form=[0,1,2].includes(config.form)?config.form:0;p.role=[0,1,2,3].includes(config.role)?config.role:0;p.bot=false;p.spearCount=0;p.nextRole=-1
 }
-const flags=['sentry','hatch','spiral','wind','launch','jump','use','run','ads','crouch','skill','trap','fire','reload','exit','drop','tilt','roll','blade','draw'];
+const flags=['sticky','sentry','hatch','spiral','wind','launch','jump','use','run','ads','crouch','skill','trap','fire','reload','exit','drop','tilt','roll','blade','draw'];
 function sanitize(u){
  if(!u||!Number.isFinite(u.yaw)||!Number.isFinite(u.pitch)||!Number.isSafeInteger(u.seq)||u.seq<0||u.seq>2147483647)return null;
  let v={seq:u.seq,yaw:u.yaw%(2*Math.PI),pitch:game.clamp(u.pitch,-1.52,1.52)};
@@ -54,7 +54,7 @@ class Host{
  leave(id){
  let c=this.clients.get(id);if(!c)return;
  if(this.w.control===c.p.id)this.w.exit();
- c.p.spearCount=0;c.p.nextRole=-1;c.p.bot=true;c.p.name=game.actor(c.p.id).name;this.clients.delete(id);this.dirty=true
+ this.w.disarm(c.p.id);c.p.spearCount=0;c.p.nextRole=-1;c.p.bot=true;c.p.name=game.actor(c.p.id).name;this.clients.delete(id);this.dirty=true
  }
  input(id,arr){
  let c=this.clients.get(id);if(!c||this.finished)return;

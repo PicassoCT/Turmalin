@@ -64,16 +64,22 @@ const reserved=(i,j)=>i===dropIn.i&&j===dropIn.j;
 function box(x,y,z,w,h,d,k='deck',team=-1){return {x,y,z,w,h,d,k,team}}
 function actor(i,bot=true){return {id:i,stats:{assists:0,streak:0,best:0,damage:0,taken:0,healed:0,shots:0,hits:0,heads:0,hooks:0,sentries:0,sentryHits:0,rockets:0,grenades:0,intercepts:0,fang:0,mines:0,spears:0,jumps:0,caps:0,control:0,stones:0,cubes:0,crushes:0,layers:0,cost:0,paid:0},name:names[i],team:i%2,bot,form:i%3,role:Math.floor(i/2)%4,kills:0,deaths:0,spearCount:0}}
 function overlap(p,b,r=.36){return !b.off&&Math.abs(b.x-p.x)<b.w/2+r&&Math.abs(b.z-p.z)<b.d/2+r}
-function ray(o,v,b,limit){
+function ray(o,v,b,limit,hit,stone,pose){
  if(b.off)return limit;
- let a=0,c=limit;
+ let a=0,c=limit,axis=0,sign=1;
  for(let i=0;i<3;i++){
  let u=i===0?o.x:i===1?o.y:o.z,d=i===0?v.x:i===1?v.y:v.z,m=i===0?b.x-b.w*.5:i===1?b.y-b.h:b.z-b.d*.5,
  n=m+(i===0?b.w:i===1?b.h:b.d);
  if(Math.abs(d)<1e-7){if(u<m||u>n)return limit;continue}
  let t=(m-u)/d,s=(n-u)/d;
+ if(hit&&Math.min(t,s)>=a){axis=i;sign=-Math.sign(d)}
  a=Math.max(a,Math.min(t,s));c=Math.min(c,Math.max(t,s));if(a>c)return limit;
- }return a
+ }
+ if(hit&&a<limit){
+ hit.b=b;hit.stone=stone;hit.pose=pose;
+ hit.normal={x:axis===0?sign:0,y:axis===1?sign:0,z:axis===2?sign:0}
+ }
+ return a
 }
 function aim(yaw,pitch){return {x:Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:-Math.cos(yaw)*Math.cos(pitch)}}
 function elevator(t,i,base=0){
@@ -303,12 +309,13 @@ function blades(w){
  if(!q.shield)p.stats.fang++;w.hurt(p,q,p.cut===2?72:105,false,null,false,[-2,[p.x,p.y+1,p.z],[contact.x,contact.y,contact.z]])}
  }
  for(let m of w.sentries)if(m.hp>0&&m.team!==p.team&&!p.hitSet.has(m)&&ray(a,v,box(m.x,m.y+1.23,m.z,.86,1.23,.86),len)<len){p.hitSet.add(m);w.damageSentry(m,80)}
- for(let m of w.mines)if(m.life>0&&ray(a,v,box(m.x,m.y+.35,m.z,.76,.35,.76),len)<len){
+ for(let m of w.mines)if(m.life>0&&ray(a,v,mineBounds(m,.76),len)<len){
  m.life=0;w.event('bang',m.x,m.y,m.z,'mine')
  }
  }
  }
 }
+function mineBounds(m,d){return box(m.x,m.y+.35,m.z,d,m.sticky?.7:.35,d)}
 function unit(a,b){let x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,l=Math.hypot(x,y,z)||.0001;return {x:x/l,y:y/l,z:z/l,l}}
 
 
@@ -588,6 +595,7 @@ class World{
  for(let h of this.hooks)if(h.owner===p.id)h.reel=false
  }
  spawn(p){
+ this.disarm(p.id);
  if(p.nextRole>=0)p.role=p.nextRole;
  p.nextRole=-1;
  p.releaseReel=false;
@@ -898,6 +906,17 @@ class World{
  }
  this.rebuild(kept);
  for(let obj of [...this.players,...this.items,...this.mines,...this.sentries]){
+ if(obj.sticky){
+ const a=obj.mount;
+ if(a.lift||a.uid!=null)continue;
+ const i=Math.floor((obj.x-obj.n.x*.28)/S)+.5,j=Math.floor((obj.z-obj.n.z*.28)/S)+.5;
+ const col=columns.get(i*20+j),h=Math.floor((obj.y-obj.n.y*.28)/H);
+ if(col&&Math.max(Math.abs(i),Math.abs(j))<5){
+ if(col.includes(h))obj.life=0;
+ else obj.y-=col.filter(l=>l<h).length*H
+ }
+ continue
+ }
  let i=Math.floor(obj.x/S)+.5,j=Math.floor(obj.z/S)+.5,col=columns.get(i*20+j);
  if(!col||Math.max(Math.abs(i),Math.abs(j))>4.5)continue;
  let top=this.height(i,j)*H;
@@ -1026,19 +1045,19 @@ class World{
  }
  }
 
- blockRay(o,v,len,ignoreField=false){
+ blockRay(o,v,len,ignoreField=false,hit=null){
  let end=ignoreField?len:this.fieldRay(o,v,len),token=++World.token,previous;
  // Sample grid buckets along the segment, testing each solid only once.
  for(let i=0;i<=end+1.25;i+=1.25){
  let list=this.bands[Math.floor((o.x+v.x*i)/8)*32+Math.floor((o.z+v.z*i)/8)+Math.floor((o.y+v.y*i)/H)*1024];
  if(list===previous)continue;previous=list;
- if(list)for(let b of list)if(b.hit!==token){b.hit=token;end=ray(o,v,b,end)}
- }for(let b of this.lifts)end=ray(o,v,b,end);
+ if(list)for(let b of list)if(b.hit!==token){b.hit=token;end=ray(o,v,b,end,hit)}
+ }for(let b of this.lifts)end=ray(o,v,b,end,hit);
  for(const stone of this.airborne)for(const b of stone.poses){
  if(Math.max(o.y,o.y+v.y*end)<b.y-3||Math.min(o.y,o.y+v.y*end)>b.y+11)continue;
  let f=frameOf(b),from=local(f,o.x-f.x,o.y-f.y,o.z-f.z),dir=local(f,v.x,v.y,v.z);
  from.y+=4;
- for(let a of movingBoxes)end=ray(from,dir,a,end)
+ for(let a of movingBoxes)end=ray(from,dir,a,end,hit,stone,b)
  }
  return end
  }
@@ -1324,7 +1343,7 @@ class World{
  if(!q.hp){
  q.stats.streak=0;
  for(let [key,t] of Object.entries(q.wounds||{}))if(+key!==p.id&&this.t-t<=8)this.players[key].stats.assists++;
- q.wounds=null;q.deaths++;q.dead=3.2;q.rail=0;
+ q.wounds=null;q.deaths++;q.dead=3.2;q.rail=0;this.disarm(q.id);
  // Remove every incoming and outgoing line immediately, even for lethal
  // hook impacts or kills after this tick's cable update. No respawn links.
  if(this.hooks.length)this.hooks=this.hooks.filter(h=>{
@@ -1351,7 +1370,7 @@ class World{
  }
  castHook(p,u,predict){
  if(p.releaseReel||this.hooks.some(h=>h.owner===p.id)||u.ads)return;
- if(p.mag<4){if(p.res)p.load=1.55;else if(!predict)this.event('emptyLauncher',p.id);return}
+ if(p.mag<4){if(p.res)p.load=1.55;else if(!predict)this.event('emptyLauncher',p.id,4);return}
  p.mag-=4;p.shield=0;p.cd=1.25;recoilBody(p,u);
  if(predict)return;
  const v=aim(p.yaw,p.pitch);
@@ -1445,19 +1464,83 @@ class World{
  p.stats.sentryHits++;
  this.hurt(p,target,10,false,null,false,[1,from,to]);return true
  }
- launchRound(p,u,predict){
- const type=p.launcher,rocket=type===5,price=rocket?6:4;
- if(p.mag<price){
- if(p.res&&!p.load)p.load=1.55;
- else if(!predict)this.event('emptyLauncher',p.id);
+ disarm(owner){
+ for(let r of this.rounds)if(r.sticky&&r.owner===owner)r.spent=true;
+ for(let m of this.mines)if(m.sticky&&m.owner===owner)m.life=0;
+ this.rounds=this.rounds.filter(r=>!r.spent);
+ this.mines=this.mines.filter(m=>m.life>0)
+ }
+ stick(r,v,at,hit){
+ r.spent=true;
+ const {b,stone,pose,normal}=hit;
+ // The shield and moving base enclosure absorb a charge.
+ if(!b||b.k==='flag'||b.k==='base'||b.k==='return'||b.k==='leaf'||b.k==='jamb'||b.k==='lintel'||b.k==='refuge')return;
+ const f=pose&&frameOf(pose),n=f?globalVector(f,normal.x,normal.y,normal.z):normal;
+ const m={x:r.x+v.x*at+n.x*.105,y:r.y+v.y*at+n.y*.105,z:r.z+v.z*at+n.z*.105,
+ owner:r.owner,team:r.team,life:1,sticky:true,arm:.75,n};
+ if(m.y<=lavaY)return;
+ // Mounting information only matters to the authority. Snapshots carry
+ // the current world-space surface normal and position.
+ const mount={revision:this.revision};
+ Object.defineProperty(m,'mount',{value:mount});
+ if(stone){
+ mount.uid=stone.uid;mount.index=stone.poses.indexOf(pose);mount.normal=normal;
+ mount.delta=local(f,m.x-f.x,m.y-f.y,m.z-f.z)
+ }else if(this.lifts.includes(b)){
+ mount.lift=b;mount.offset=m.y-b.y
+ }
+ this.mines.push(m);this.players[r.owner].stats.mines++;this.event('attach',r.owner,m.x,m.y,m.z)
+ }
+ followCharge(m){
+ const a=m.mount;
+ if(a.lift){m.y=a.lift.y+a.offset;return}
+ if(a.uid!=null){
+ const stone=this.stone(a.uid);
+ if(stone){
+ const f=frameOf(stone.poses[a.index]),p=globalVector(f,a.delta.x,a.delta.y,a.delta.z);
+ m.x=f.x+p.x;m.y=f.y+p.y;m.z=f.z+p.z;
+ m.n=globalVector(f,a.normal.x,a.normal.y,a.normal.z);
  return
  }
- p.mag-=price;p.cd=rocket?1.65:1.15;p.shield=0;recoilBody(p,u);
+ delete a.uid;a.revision=-1
+ }
+ if(this.revision!==a.revision){
+ // A hatch may open, or the supporting layer may have disappeared.
+ a.revision=this.revision;
+ const depth=this.blockRay(m,{x:-m.n.x,y:-m.n.y,z:-m.n.z},.23);
+ if(depth>=.23||depth<.01)m.life=0
+ }
+ }
+ stepCharge(m){
+ if(!m.life||this.players[m.owner].dead){m.life=0;return}
+ this.followCharge(m);
+ if(!m.life)return;
+ if(m.arm>0){m.arm=Math.max(0,m.arm-dt);return}
+ const enemies=[];
+ let triggered=false;
+ for(let q of this.players){
+ if(q.dead||q.id===this.control||q.team===m.team||q.shield||dist(m,q)>6)continue;
+ const dir=unit(m,{x:q.x,y:q.y+(q.crouch?.56:.91),z:q.z});
+ if(dir.l>=5||this.blockRay(m,dir,dir.l)<dir.l-.02)continue;
+ enemies.push([q,dir.l]);if(dir.l<2.6)triggered=true
+ }
+ if(!triggered)return;
+ m.life=0;this.event('bang',m.x,m.y,m.z,'mine');
+ for(let [q,d] of enemies)this.hurt(this.players[m.owner],q,Math.round(155-d*19))
+ }
+ launchRound(p,u,predict){
+ const type=p.launcher,rocket=type===5,sticky=!!u.sticky,price=sticky?15:rocket?6:4;
+ if(p.mag<price){
+ if(p.mag+p.res>=price&&!p.load)p.load=1.55;
+ else if(!predict)this.event('emptyLauncher',p.id,price);
+ return
+ }
+ p.mag-=price;p.cd=sticky?1.4:rocket?1.65:1.15;p.shield=0;recoilBody(p,u);
  if(predict)return;
- p.stats[rocket?'rockets':'grenades']++;
- const v=aim(p.yaw,p.pitch),speed=rocket?16:21;
+ if(!sticky)p.stats[rocket?'rockets':'grenades']++;
+ const v=aim(p.yaw,p.pitch),speed=sticky?25:rocket?16:21;
  let round={uid:++this.roundId,owner:p.id,team:p.team,type,x:p.x,y:p.y+(p.crouch?.94:1.58),z:p.z,
- vx:v.x*speed,vy:v.y*speed+(rocket?0:3),vz:v.z*speed,life:rocket?7:2.35};
+ vx:v.x*speed,vy:v.y*speed+(rocket?0:3),vz:v.z*speed,life:rocket?7:2.35,sticky};
  this.rounds.push(round);this.event('tube',p.id,type,u.seq||0)
  }
  detonate(r,shooter=null){
@@ -1483,6 +1566,14 @@ class World{
  let rocket=r.type===5;
  if(!rocket)r.vy-=15*dt;
  let speed=Math.hypot(r.vx,r.vy,r.vz)||.001,v={x:r.vx/speed,y:r.vy/speed,z:r.vz/speed},stride=speed*dt;
+ if(r.sticky){
+ if(this.players[r.owner].dead){r.spent=true;return}
+ const hit={},at=this.blockRay(r,v,stride+.01,false,hit);
+ if(at<stride+.01){this.stick(r,v,at,hit);return}
+ r.x+=r.vx*dt;r.y+=r.vy*dt;r.z+=r.vz*dt;r.life-=dt;
+ if(r.life<=0||r.y<=lavaY||Math.abs(r.x)>45||Math.abs(r.z)>55||r.y>288)r.spent=true;
+ return
+ }
  let at=this.blockRay(r,v,stride+.13),hit=false;
  for(let q of this.players){
  if(q.dead||q.id===this.control||q.team===r.team)continue;
@@ -1551,7 +1642,7 @@ class World{
  if(d<near){near=d;victim=q;head=o.y+v.y*d>b.y+ht-.39}
  }
  for(let m of this.sentries)if(m.hp>0&&m.team!==p.team){let d=ray(o,v,box(m.x,m.y+1.23,m.z,.86,1.23,.86),near);if(d<near){near=d;victim=m}}
- for(let m of this.mines)if(m.team!==p.team){let d=ray(o,v,box(m.x,m.y+.35,m.z,.7,.35,.7),near);if(d<near){near=d;victim=m}}
+ for(let m of this.mines)if(m.team!==p.team){let d=ray(o,v,mineBounds(m,.7),near);if(d<near){near=d;victim=m}}
  for(let r of this.rounds)if(!r.spent){
  let d=ray(o,v,box(r.x,r.y+.42,r.z,.84,.84,.84),near);
  if(d<near){near=d;victim=r}
@@ -2164,6 +2255,10 @@ class World{
  if(gunType(p)!==4||p.blade||!u.fire||p.load||!p.mag||u.reload)p.rail=0;
  if(!p.spiral||p.blade||!u.fire||p.load||!p.mag||u.reload)p.spin=0;
  if(!p.blade&&(!p.mag||u.reload)&&p.mag<30&&p.res&&!p.load){p.load=1.55;if(!predict)this.event('load',p.id)}
+ if(!p.blade&&(gunType(p)===5||gunType(p)===6)&&u.sticky){
+ if(!p.load&&p.cd<=.000051)this.launchRound(p,u,predict);
+ return
+ }
  if(!p.blade&&u.fire){
  this.rewind=u.rewind||null;this.fire(p,u,predict);this.rewind=null;
  if(p.spiral&&!p.load&&p.mag)p.spin=Math.min(90,p.spin+1)
@@ -2268,6 +2363,7 @@ class World{
  }}
  this.items=this.items.filter(i=>i.life>0);
  for(let m of this.mines){
+ if(m.sticky){this.stepCharge(m);continue}
  m.life-=dt;if(m.life<=0||m.life>64)continue;
  if(this.players.some(p=>!p.dead&&p.id!==this.control&&p.team!==m.team&&dist(p,m)<2.6&&Math.abs(p.y-m.y)<2)){
  m.life=0;this.event('bang',m.x,m.y,m.z,'mine');
