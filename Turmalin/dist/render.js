@@ -726,7 +726,60 @@ for(let s of [-1,1]){
  for(let h=-10;h<=267;h+=8)part(0,h+4,s*55.03,16,7.99,.29,0xf6e9db,shrine);
 }
 
-const glass=new T.MeshPhongMaterial({transparent:true,opacity:.115,color:0x9fe5ee,depthWrite:false,shininess:90});
+// One transparent pass for the entire gallery. Trace the edges of the buried
+// sheets inside the slab instead of sorting overlapping transparent meshes.
+const glass=new T.MeshBasicMaterial({transparent:true,opacity:.075,depthWrite:false});
+glass.onBeforeCompile=s=>{
+ s.uniforms.minerals={value:field};
+ s.vertexShader='varying vec3 paneWorld;\n'+s.vertexShader.replace('#include <project_vertex>',`
+ paneWorld=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+ #include <project_vertex>`);
+ s.fragmentShader=`
+ varying vec3 paneWorld;
+ uniform sampler2D minerals;
+ // Signed distance inward from the rounded seal on each 8 m bay.
+ float insetGlass(vec2 p){
+ vec2 d=abs(p)-vec2(3.25,3.365);
+ return .39-length(max(d,0.))-min(max(d.x,d.y),0.);
+ }
+ `+s.fragmentShader.replace('#include <opaque_fragment>',`
+ vec3 eye=cameraPosition-paneWorld;
+ float range=length(eye);
+ float closeGlass=1.-smoothstep(14.,42.,range);
+ vec3 viewRay=eye/max(.001,range);
+ float grazing=pow(max(0.,1.-abs(viewRay.x)),3.);
+ vec2 planeUV=paneWorld.zy;
+ vec2 bay=mod(planeUV,8.)-4.;
+ float aa=clamp(max(fwidth(planeUV.x),fwidth(planeUV.y)),.001,.07);
+ outgoingLight=diffuseColor.rgb*vec3(.17,.22,.255);
+ diffuseColor.a+=.135*grazing;
+ if(closeGlass>0.){
+ // Refraction through glass (n = 1.5) limits the parallax even at grazing angles.
+ vec2 stepUV=-.135*viewRay.zy*inversesqrt(1.25+viewRay.x*viewRay.x);
+ vec3 edges=vec3(insetGlass(bay),insetGlass(bay+stepUV),insetGlass(bay+2.*stepUV));
+ vec3 glints=1.-smoothstep(vec3(.004),vec3(.012+aa),abs(edges-vec3(.035,.093,.151)));
+ float rim=dot(glints,vec3(.87,.64,.46))*.016/(.016+aa);
+ float depth=min(edges.x,min(edges.y,edges.z));
+ float seal=1.-smoothstep(-.02,.16,depth);
+ // Mineral blooms, fine pits and runoff collect at the frame and lower sill.
+ vec2 cloud=texture2D(minerals,planeUV*.23).rg;
+ float runs=texture2D(minerals,planeUV*vec2(3.7,.095)+cloud*.017).r;
+ vec2 grain=texture2D(minerals,planeUV*5.7).rg;
+ float damp=1.-smoothstep(.0,.82+max(0.,-bay.y)*.105,edges.x);
+ float salt=smoothstep(.53,.82,.39*cloud.g+.36*runs+.25*grain.r);
+ float patina=(.13+.87*damp)*salt+.24*smoothstep(.85,.96,grain.g);
+ // A soft reflection with a fainter return from the second surface.
+ vec2 lightUV=planeUV-3.8*viewRay.zy;
+ float band=mod(lightUV.x+.24*lightUV.y+.06*cloud.r,8.)-4.;
+ float gleam=(1.-smoothstep(.0,.55,abs(band)))+.45*(1.-smoothstep(.0,.14,abs(band+.68)));
+ outgoingLight+=closeGlass*(vec3(.085,.18,.19)*gleam+vec3(.28,.37,.31)*patina);
+ outgoingLight=mix(outgoingLight,vec3(.006,.072,.076)+.055*cloud.r,seal*closeGlass*.9);
+ outgoingLight+=closeGlass*(vec3(.33,.74,.72)*rim+vec3(.38,.17,.045)*glints.x);
+ diffuseColor.a+=closeGlass*(.072*gleam+.24*patina+.41*seal+.38*rim);
+ diffuseColor.a=min(.88,diffuseColor.a);
+ }
+ #include <opaque_fragment>`);
+};
 for(let s of [1,-1]){
  for(let a of [1,-1]){
  for(let k=0;k<12;k++){
@@ -755,7 +808,7 @@ for(let s of [1,-1]){
  for(let k=-7;k<=7;k++){
  part(45.55*s,129,k*8,.6,280,.72,black,panel);
  glow(45.2*s,129,k*8,.1,280,.09,0xff9d46);
- part(45.45*s,129,k*8+4,.12,280,7.7,0x68cbe0,glass);
+ part(45.55*s,129,k*8+4,.32,280,7.7,0x68cbe0,glass);
  }
  for(let y=-8;y<284;y+=8){
  part(s*45.5,y,0,.7,.49,114,iron);

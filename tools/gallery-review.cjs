@@ -5,6 +5,7 @@ const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),version=require('../Turmalin/package.json').version;
 const ref=path.join(root,'exports/builds/Turmalin-'+version+'.html');
 const shots={
+ Oblique:[42.5,0,6.7,1.14,.22,67],
  Atlach:[43.34,0,4,Math.PI/2,.27,61],
  Court:[-43.9,0,-4,-Math.PI/2,.255,61],
  Rift:[44.32,4.68,4,Math.PI/2,.22,45],
@@ -20,6 +21,7 @@ function gallery(){
  Inverted:['The four gates','Only the narrow stone sills are within reach. The gates have no parapets or rooms to hide in.'],
  Roof:['From the last gallery','Stand on the inner edge at the middle of a wall. Face inward, aim 61° up and release a fully charged Huntjump.'],
  Lookout:['Across the shaft','The underside of an occupied ledge lights up in team colours. Sky spears can still reach it.'],
+ Oblique:['Behind the glass','Look along the rim of a window. Three layers of glass separate the gallery from the banquet.'],
  Atlach:['The last toast','Look through the east glass at the start of a match. Behind the raised cup the cavern wall has split.'],
  Rift:['The breach','A gap between the bones reveals a broken aqueduct and an arch of green light.'],
  Drowned:['The drowned district','Climb one gallery to see the flooded ruins through the cleft. The banquet rises past them as towers grow in the shaft.'],
