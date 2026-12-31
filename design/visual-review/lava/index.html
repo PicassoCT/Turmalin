@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Turmalin • Lava study</title>
+<style>
+*{box-sizing:border-box}body{max-width:1700px;margin:auto;padding:3.2vw 4.5vw 6vw;background:#0d0e13;color:#ede9ec;font:16px/1.5 system-ui,sans-serif}
+small,b,label,button{font:600 12px/1.4 monospace;text-transform:uppercase;letter-spacing:1.55px;color:#ff9e61}h1{font-size:clamp(34px,4vw,70px);font-weight:500;line-height:1.05;letter-spacing:-.05em;margin:12px 0 22px}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+button{color:#c6becb;background:#201c1a;border:1px solid #554339;padding:11px 16px;cursor:pointer}
+button[aria-pressed=true]{color:#111019;background:#ffab67}button:hover{border-color:#ffab67}
+#plates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;position:relative;margin:20px auto;background:#0d0e13}
+img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}
+figure{margin:0;position:relative}figcaption{position:absolute;background:#0b0c14ed;font:600 12px/1.4 monospace;letter-spacing:1.2px;text-transform:uppercase;left:15px;top:15px;padding:8px 13px}
+#plates.wipe{display:block;max-width:min(100%,130vh);cursor:ew-resize;touch-action:none}
+.wipe #concept{position:absolute;inset:0;z-index:1;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+.wipe #live figcaption{left:auto;right:15px}.wipe:after{content:'';position:absolute;top:0;bottom:0;left:var(--cut);width:2px;background:#fff;z-index:2;pointer-events:none}
+#plates:not(.wipe) input{display:none}input{position:absolute;bottom:9px;left:4%;width:92%;accent-color:white;z-index:3;cursor:ew-resize}
+nav{justify-content:flex-start;gap:6px}footer{margin-top:24px;border-top:1px solid #35303b;padding-top:18px}p{color:#bbb6c7;max-width:78ch;margin:0}a{color:#ffab67}
+@media(max-width:750px){#plates{grid-template-columns:1fr}button{font-size:10px;padding:9px}figcaption{left:6px;top:6px;font-size:10px}}
+
+video{display:block;width:100%;aspect-ratio:16/9} [hidden]{display:none!important}
+#detail{display:grid;grid-template-columns:repeat(3,1fr);gap:3vw;padding-top:22px;border-top:1px solid #423632}
+#detail p{margin:8px 0 0;font-size:15px}
+@media(max-width:750px){#detail{grid-template-columns:1fr}}
+</style>
+<small>Turmalin &nbsp; / &nbsp; Build 0.5.3 &nbsp; / &nbsp; The shaft</small>
+<header><h1>Heat at the rim</h1><button id="mode" aria-pressed="false">Compare with slider</button></header>
+<nav id="views"><button aria-pressed="true">Gallery view</button><button aria-pressed="false">Surface detail</button><button aria-pressed="false">▶ Watch flow</button><button aria-pressed="false">Before / after</button><button aria-pressed="false">Buttresses</button><button aria-pressed="false">Near / far</button></nav>
+<div id="plates" style="--cut:50%">
+<figure id="concept"><img src="../lava-target.jpg" alt="Lava concept with basalt rafts and branching flows"><figcaption>Concept art</figcaption></figure>
+<figure id="live"><img src="gallery.jpg" alt="Turmalin in Chrome"><video hidden muted playsinline loop preload="none" src="motion.mp4"></video><figcaption id="label">In game</figcaption></figure>
+<input type="range" min="0" max="100" value="50" aria-label="Amount of concept art visible">
+</div>
+<section id="detail">
+<div><b>Surface</b><p>Broad rafts of cooling basalt drift between branching streams. Even the darkest crust is lethal.</p></div>
+<div><b>Light</b><p>Fissures glow through the rock. Heat shimmer and rising steam soften the shoreline, while the upper galleries fade into blue haze.</p></div>
+<div><b>Cover</b><p>Twenty carved buttresses protect the walkways. Slip behind them to change angles, or leap through the gaps between them.</p></div>
+</section>
+<footer><p id="note">8 m gallery · 78° vertical field of view · Chrome · HUD hidden</p><button id="pause" hidden>Pause</button></footer>
+<script>
+const el=x=>document.getElementById(x),plates=el('plates'),slider=plates.querySelector('input'),mode=el('mode'),clip=document.querySelector('video'),still=el('live').querySelector('img'),wide=still.src,pause=el('pause');
+const buttons=[...el('views').children];
+const reference=el('concept').querySelector('img'),art=reference.src;
+function set(i){
+ const prior=i===3;
+ reference.src=prior?'previous.jpg':i===5?wide:art;
+ reference.alt=prior?'Previous game build':i===5?'Lower gallery':'Lava concept art';
+ el('concept').querySelector('figcaption').textContent=prior?'Build 0.5.2':i===5?'8 m ledge':'Concept art';
+ slider.setAttribute('aria-label','Amount of left image visible');
+ const moving=i===2;
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ still.hidden=moving;clip.hidden=pause.hidden=!moving;
+ still.src=i===1?'surface.jpg':i===4?'pier.jpg':i===5?'high.jpg':wide;
+ el('label').textContent=['In game','In game · Detail','In game · Motion','Build 0.5.3','In game · Buttresses','246 m above the board'][i];
+ el('note').textContent=['8 m gallery · 78° vertical field of view · Chrome · HUD hidden','Lower gallery · Camera angled down to inspect the crust · HUD hidden','5 seconds · 30 frames per second · Same 8 m gallery camera · Silent loop','Same 8 m ledge and camera angle · Previous build on the left','View towards the south gallery from over the lava · HUD hidden','From high above, the lava keeps its animated channels while the game skips fine cracks and surface ripples.'][i];
+ if(moving){clip.currentTime=0;clip.play()}else clip.pause();
+}
+pause.onclick=()=>clip.paused?clip.play():clip.pause();
+clip.onplay=()=>pause.textContent='Pause';clip.onpause=()=>pause.textContent='Play';
+buttons.forEach((b,i)=>b.onclick=()=>set(i));
+mode.onclick=()=>{let on=plates.classList.toggle('wipe');mode.textContent=on?'Side by side':'Compare with slider';mode.setAttribute('aria-pressed',on)};
+slider.oninput=()=>plates.style.setProperty('--cut',slider.value+'%');
+function drag(e){if(!plates.classList.contains('wipe')||e.target===slider)return;let r=plates.getBoundingClientRect();slider.value=100*(e.clientX-r.left)/r.width;slider.oninput()}
+plates.onpointerdown=e=>{if(e.target!==slider){plates.setPointerCapture(e.pointerId);drag(e)}};plates.onpointermove=e=>{if(e.buttons)drag(e)};
+</script></html>

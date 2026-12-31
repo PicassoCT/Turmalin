@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Turmalin • Armory</title>
+<style>
+*{box-sizing:border-box}html{background:#0b0f14;color:#e5e4dc;font-family:Arial,sans-serif;scroll-behavior:smooth;--gold:#ffad67}body{max-width:1410px;margin:auto;padding:0 5% 10vh}
+a{color:inherit;text-decoration:none}a:hover,b,small{color:var(--gold)}nav,header,.switches{display:flex;align-items:center;gap:21px;flex-wrap:wrap}
+nav{padding:27px 0;border-bottom:1px solid #38404c}nav,button,small,.fig{font:600 12px/1.35 monospace;letter-spacing:1.55px;text-transform:uppercase}nav b{margin-right:auto;letter-spacing:4px}header{justify-content:space-between;margin-top:42px}
+h1,h2,h3{margin:0;line-height:1;letter-spacing:-.04em}h1{font-size:clamp(44px,6vw,90px);font-weight:500}h2{font-size:clamp(28px,4vw,47px);font-weight:500;padding:12px 0 22px}
+p{color:#b4bdc8;line-height:1.55;max-width:64ch;margin:12px 0;font-size:16px}
+section{margin-top:57px;padding-top:30px;border-top:1px solid #38404c}
+img{display:block;width:100%;cursor:zoom-in;background:#171f29}
+.grid,.twins,.hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.twins{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{grid-template-columns:1.6fr 1fr;margin-top:25px;align-items:center;background:#171f29}.hero div{padding:24px}.hero h2{padding-bottom:0}
+article,figure{margin:0;min-width:0}article{background:#151b23;position:relative}article p{font-size:14px;margin:6px 0 0}article div{padding:18px 20px 20px}article small{float:right}h3{font-size:24px;font-weight:500}
+.switches{gap:7px;margin-bottom:15px}button{background:#16202b;color:#b9c9d6;border:1px solid #36434e;cursor:pointer;padding:11px 15px}button.active,button:hover{background:#e8ad73;color:#101419;border-color:#ffc869}.fig{margin:13px 0 20px;color:#c6cfd8}dialog{border:none;background:#0b0f14;color:#fff;padding:0;width:min(94vw,1640px);max-width:100%}dialog img{max-height:88vh;object-fit:contain;cursor:zoom-out}dialog::backdrop{background:#07090de8}dialog button{position:absolute;top:10px;right:10px}
+@media(max-width:800px){.hero,.twins{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}nav{gap:14px}nav b{width:100%}article small{float:none;display:block;padding-bottom:7px}}@media(max-width:510px){.grid{grid-template-columns:1fr}nav a{font-size:10px}}
+
+video{display:block;width:100%;aspect-ratio:16/9;background:#171f29}
+#surface{margin-top:30px}
+#surface p{max-width:84ch}
+#pair{margin-top:18px}
+#pair figure{position:relative}
+#pair b{position:absolute;top:15px;left:15px;color:#dfebec;background:#0b0f14c9;font:600 12px monospace;letter-spacing:1.6px;padding:8px 11px;text-transform:uppercase;pointer-events:none}
+#pair figure:last-child b{color:#ffb77d}
+#samples{gap:5px}
+#samples button{font-size:11px;padding:10px 12px}
+#motion h3{margin-top:20px}
+@media(max-width:600px){#pair b{top:8px;left:8px;font-size:10px}#samples button{padding:9px 10px}nav{gap:10px}}
+</style>
+<nav><b>Turmalin / 0.5.8</b><a href="#surface">Materials</a><a href="#motion">Combat</a><a href="#cast">Fighters</a><a href="#weapons">Weapons</a><a href="#sky">Offerings</a><a href="#art">Concepts</a></nav>
+<header><h1>The armory</h1><small>10 weapons &nbsp; / &nbsp; 03 bodies &nbsp; / &nbsp; 04 classes</small></header>
+<div class="hero"><img src="rotor.jpg" alt="The Spiral in three-quarter view"><div><small>Rotary induction rifle</small><h2>Spiral</h2><p>Six vanes turn around a central spindle. The gaps between them expose the induction rings as the rotor accelerates from 240 to 900 rounds per minute.</p><p>The bronze inlays, worn steel and purple enamel follow each moving vane. Compare the finishes below, or select a picture to enlarge it.</p></div></div>
+<section id="surface"><small>Material studies</small><h2>Before and after</h2>
+<div id="samples" class="switches"></div>
+<div class="twins" id="pair"><figure><img id="oldPlate" alt="Previous finish"><b>0.5.7</b></figure><figure><img id="newPlate" alt="New finish"><b>0.5.8</b></figure></div>
+<p id="surfaceNote"></p></section>
+<section id="motion"><small>Recorded in the shaft</small><h2>Two attacks in motion</h2><div class="twins">
+<figure><video src="fang.mp4" poster="fang-turn.jpg" controls playsinline preload="none" aria-label="Fang sweep against four enemies"></video><h3>Fang</h3><p>Tap for a straight stab. Hold for 0.4 seconds and release for a full turn. The blade catches four opponents in this overhead view. Each takes one hit.</p></figure>
+<figure><video src="rail.mp4" poster="rail-wake.jpg" controls playsinline preload="none" aria-label="Railgun fires through a cube and two players"></video><h3>Railgun</h3><p>The beam is half its previous width. Watch it punch through a cube and two fighters. The green strands curl, drift upward and fade over three seconds.</p></figure>
+</div></section>
+<section id="cast"><small>01 &nbsp; / &nbsp; Combatants</small><h2>Body and class</h2><div class="switches" id="body"></div><div class="switches" id="role"></div><div class="twins"><figure><img id="front" src="body-0-0.jpg" alt="Front"><figcaption class="fig" id="label"></figcaption></figure><figure><img id="back" src="body-0-1.jpg" alt="Rear"><figcaption class="fig">Rear view</figcaption></figure></div></section>
+<section id="weapons"><small>02 &nbsp; / &nbsp; Loadouts</small><h2>Weapons in hand</h2><div id="options" class="switches"></div><div class="grid" id="bank"></div></section>
+<section><small>Trapper equipment</small><h2>Harpoon and sentry</h2><div class="twins"><figure><img src="line-game.jpg" alt="Trapper harpoon in action"><p>Press 4 and fire. Hold to reel in a hooked enemy. A taut line carries your downward momentum over the edge. Either fighter’s death ends the tether. A blade or Railgun can cut the cable.</p></figure><figure><img src="sentry.jpg" alt="Sentry"><p>Press 5 to deploy a sentry on solid ground for 45 rounds. The three-legged mount supports a rotating head with two barrels.</p></figure></div></section>
+<section id="sky"><small>03 &nbsp; / &nbsp; From above</small><h2>Offerings and punishment</h2><div class="twins"><figure><img src="offerings.jpg" alt="Three airborne bonuses"><p>Green restores health. Blue grants six seconds of shielding. Gold increases speed for twelve seconds.</p></figure><figure><img src="barb.jpg" alt="Barbed head of the Skyspear"><p>Four barbs converge at the Skyspear’s point. The shaft glows red on a natural drop and takes the keeper’s team color on a thrown spear.</p></figure><img src="gifts-game.jpg" alt="Offerings on the gallery"><img src="strike-game.jpg" alt="Skyspear at impact"><img src="sky-game.jpg" alt="Tide Skyspear descending"><img src="chasm-game.jpg" alt="Ember Skyspear over lava"></div></section>
+<section id="art"><small>04 &nbsp; / &nbsp; Visual development</small><h2>From sketch to arena</h2><div class="twins"><figure><img src="bodies.png" alt="Body concept sheet"><p>Body studies. The early Pelagic design became Galerta.</p></figure><figure><img src="classes.png" alt="Class concept sheet"><p>Class studies for the Warrior, Trapper, Medic and Sniper.</p></figure><img src="forms.jpg" alt="Three game bodies"><img src="kits.jpg" alt="Four game classes"></div></section>
+<section><small>05 &nbsp; / &nbsp; Archive from 0.5.2</small><h2>Gates and combat</h2><div class="twins"><figure><img src="gate-open-game.jpg" alt="Protective door"><figcaption class="fig">Base door</figcaption></figure><figure><img src="fall10-game.jpg" alt="Death pose"><figcaption class="fig">Articulated fall</figcaption></figure><figure><img src="kill1-game.jpg" alt="Killcam"><figcaption class="fig">Fatal trajectory</figcaption></figure><figure><img src="kill3-game.jpg" alt="Impact"><figcaption class="fig">Killcam close-up</figcaption></figure></div></section>
+<dialog id="zoom"><img alt="Enlarged image"><button>Close ×</button></dialog>
+<script>
+const files={/*BUNDLE*/},urls={};
+function media(key){
+ if(!files[key])return key;
+ if(!urls[key]){
+ const raw=atob(files[key]),bytes=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ const type=key.endsWith('.mp4')?'video/mp4':key.endsWith('.png')?'image/png':'image/jpeg';
+ urls[key]=URL.createObjectURL(new Blob([bytes],{type}))
+ }
+ return urls[key]
+}
+for(const el of document.querySelectorAll('[data-file]')){
+ if(el.dataset.poster)el.poster=media(el.dataset.poster);
+ el.src=media(el.dataset.file)
+}
+for(const video of document.querySelectorAll('video'))video.volume=.55;
+
+const find=s=>document.getElementById(s), bodies=['Human','Android','Galerta'],roles=['Warrior','Trapper','Medic','Sniper'];
+let body=0,role=0;
+function pick(id,list,change){const root=find(id);list.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v;b.classList.toggle('active',!i);b.onclick=()=>{for(const t of root.children)t.classList.toggle('active',b===t);change(i)};root.appendChild(b)})}
+const subjects=[
+ ['Human','human','Fine scratches break up the blackened steel. Brass traces the rolled edges of each shoulder plate. The visor keeps its team color.'],
+ ['Android','android','Ivory panels show pores, hairline cracks and recessed fasteners. Dark woven joints separate the ribs.'],
+ ['Galerta','galerta','A scalloped bell sits beneath the bronze ribs. Blue veins continue down the seven flexible tentacles.'],
+ ['Medic','medic','Aged ivory plates surround the turquoise cross. The flexible undersuit carries a woven surface.'],
+ ['Spiral','rotor','Look along the mantle at the purple enamel, worn flutes and bronze inlay. The rotor keeps its finish as it turns.'],
+ ['Thorn','thorn','Crimson barbs frame a dark steel receiver. Polished edges catch the light above the trigger.'],
+ ['Bloom','bloom','Ivory petals and luminous seams surround the bore. The darker metal protects the receiver and grip.'],
+ ['Railgun','railgun','Bronze rails and porcelain insulators alternate along the barrel.'],
+ ['Fang','fang','The steel bevel runs from guard to tip. A bronze channel follows the spine.'],
+ ['Lineup','forms','Three fighter bodies under the same studio lighting.'],
+ ['Classes','kits','From left to right, Warrior, Trapper, Medic and Sniper.']
+];
+function sample(i){
+ const [title,key,copy]=subjects[i];
+ for(let which of ['oldPlate','newPlate']){
+ const prior=which==='oldPlate',img=find(which);
+ img.alt=title+' in '+(prior?'0.5.7':'0.5.8');
+ img.src=media((prior?'previous/':'')+key+'.jpg')
+ }
+ find('surfaceNote').textContent=copy
+}
+pick('samples',subjects.map(a=>a[0]),sample);sample(0);
+function paint(){let n=body*4+role;['front','back'].forEach((side,i)=>find(side).src=media('body-'+n+'-'+i+'.jpg'));find('label').textContent=bodies[body]+' / '+roles[role]}
+pick('body',bodies,i=>{body=i;paint()});pick('role',roles,i=>{role=i;paint()});paint();
+const row=[['Vesper','Warrior','Automatic rifle'],['Thorn','Trapper','Twin barbs and a recessed barrel'],['Bloom','Medic','Petal shroud and luminous veins'],['Spiral','Universal','Six rotating induction rails'],['Railgun','Sniper','Split tusks and ceramic insulators'],['Rocket','Warrior','Interceptable heavy rocket'],['Grenade','Warrior','Drum-fed grenade launcher'],['Fang','Melee','Tap to stab or charge for one full turn'],['Lance','Trapper','Spline study with the same reach as Fang'],['Harpoon','Trapper','32 m bolt range and a rotating winch']];
+function weapons(mode){find('bank').innerHTML=row.map(([name,group,text],i)=>'<article><img src="'+media((mode?'wield-'+i:name.toLowerCase())+'.jpg')+'" alt="'+name+'"><div><small>'+group+'</small><h3>'+name+'</h3><p>'+text+'</p></div></article>').join('')}
+pick('options',['Side profiles','Held by fighters'],weapons);weapons(0);
+const popup=find('zoom');document.addEventListener('click',e=>{if(popup.open){popup.close();return}if(e.target.tagName==='IMG'){popup.querySelector('img').src=e.target.src;popup.showModal()}})
+</script></html>

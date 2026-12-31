@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turmalin • Cross chamber</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b121d;color:#eef6f8;font:15px system-ui;min-height:100svh;display:flex;flex-direction:column}main{display:flex;flex:1;position:relative;min-height:55svh;overflow:hidden}canvas{width:100%;height:100%;position:absolute;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}header,footer{padding:18px 4vw;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #263441}footer{border-top:1px solid #263441;border-bottom:0}header strong{letter-spacing:.24em}small,output{font:12px ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:#76eee2}aside{font-size:13px;color:#b9c9d6;position:absolute;bottom:12px;left:4%;pointer-events:none;background:#0b121dbf;padding:5px}button{border:1px solid #43505e;background:#121e2c;color:#fff;padding:11px 16px;font:inherit;border-radius:4px;cursor:pointer}button[aria-pressed=true]{background:#75ebdc;color:#0a1a1b}button:hover{border-color:#75ebdc}nav{display:flex;gap:5px;flex-wrap:wrap}@media(max-width:600px){button{padding:10px;font-size:13px}header,footer{padding:12px}}
+</style>
+<header><strong>TURMALIN</strong><small>8 m &nbsp; / &nbsp; Cross chamber</small><output>Loading model</output></header>
+<main><canvas></canvas><aside>Drag to orbit · Scroll to zoom</aside></main>
+<footer><nav id="mode"><button value="closed">Separate</button><button value="walk" aria-pressed="true">Solid landing</button><button value="guard">Drop beyond</button></nav>
+<nav><button id="seal" aria-pressed="false">G · Seal</button><button id="machine" aria-pressed="true">Seventh cube</button></nav>
+<nav id="camera"><button value="orbit" aria-pressed="true">Orbit</button><button value="face">Front</button><button value="dock">In passage</button><button value="vault">Interior</button><button value="core">Relic</button><button value="roll">Rotate 90°</button></nav></footer>
+<script src="three.min.js"></script><script src="gltf.js"></script><script src="connection.js"></script><script src="preview.js"></script>
+<script>
+(async()=>{
+ const $=s=>document.querySelector(s),canvas=$('canvas'),out=$('output');
+ try{
+ const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+ let view=await CubePreview(renderer,Uint8Array.from(atob('@@DATA@@'),c=>c.charCodeAt(0)).buffer);
+ let mode='walk',camera='orbit',t0=performance.now(),drag=null;
+ function resize(){
+ let {clientWidth:w,clientHeight:h}=canvas;
+ renderer.setPixelRatio(Math.min(1.6,devicePixelRatio));renderer.setSize(w,h,false);view.camera.aspect=w/h;
+ }
+ resize();window.addEventListener('resize',resize);
+ function select(name,val){document.querySelectorAll('#'+name+' button').forEach(b=>b.setAttribute('aria-pressed',String(b.value===val)))}
+ function aim(k){
+ camera=k;view.dock(k==='dock',k==='vault');
+ $('aside').textContent=k==='vault'?'Drag to look around':k==='dock'?'View from the adjoining cube':'Drag to orbit · Scroll to zoom';
+ if(k==='vault'){view.pose(mode,.78,-.056);view.machine(seventh=false);$('#machine').setAttribute('aria-pressed','false')}
+ else if(k==='core'){view.pose(mode,.38,.1,3.65);view.machine(seventh=true);$('#machine').setAttribute('aria-pressed','true')}
+ else if(k!=='dock')view.pose(mode,k==='face'?0:.54,k==='face'?0:.32,(k==='face'?17:22)/Math.min(1,view.camera.aspect));
+ select('camera',k)
+ }
+ let sealed=false,seventh=true;
+ aim('vault');view.draw(0,true);
+ $('#seal').onclick=()=>{view.seal(sealed=!sealed);$('#seal').textContent=sealed?'G · Reopen':'G · Seal';$('#seal').setAttribute('aria-pressed',String(sealed))};
+ $('#machine').onclick=()=>{view.machine(seventh=!seventh);$('#machine').setAttribute('aria-pressed',String(seventh))};
+ addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat)$('#seal').click()});
+ $('#mode').onclick=e=>{if(e.target.value){mode=e.target.value;select('mode',mode);view.set(mode)}};
+ $('#camera').onclick=e=>{let k=e.target.value;if(k==='roll')view.roll();else if(k)aim(k)};
+ canvas.onpointerdown=e=>{if(camera!=='dock'){canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}};
+ canvas.onpointermove=e=>{if(drag){view.orbit(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY];if(camera!=='vault')select('camera','orbit')}};
+ canvas.onlostpointercapture=()=>drag=null;
+ canvas.onwheel=e=>{e.preventDefault();if(camera!=='dock')view.zoom(e.deltaY)};
+ function animate(now){
+ view.draw(Math.min(.1,(now-t0)/1000));t0=now;
+ let label=sealed?'Sealed · South':view.connected?(mode==='walk'?'Connected · Walkable':'Connected · Lower guard'):'Center only';
+ if(out.textContent!==label)out.textContent=label;
+ requestAnimationFrame(animate)
+ }
+ requestAnimationFrame(animate)
+ }catch(e){out.textContent=e.message}
+})();
+</script></html>

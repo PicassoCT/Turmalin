@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turmalin • Weapon effects</title>
+<style>
+@font-face{font-family:Ops;src:url(../../../Turmalin/dist/cond.ttf)}
+:root{color-scheme:dark;--hot:#ff914f;--ice:#85e7ec;--edge:#303640}
+*{box-sizing:border-box}body{margin:0 auto;width:min(94%,1660px);background:#0b0e13;color:#f5f3ed;font:15px/1.45 system-ui,sans-serif}
+header,nav,footer,.row,.tools,.playback,figcaption,.title,.pick{display:flex;align-items:center;gap:12px}
+header,footer,.title,figcaption{justify-content:space-between}
+header{height:74px;border-bottom:1px solid var(--edge)}
+.logo{width:159px;color:#eff0eb;display:flex}.logo svg{width:100%;height:auto}
+small,button,select,.meta,summary,a,output{font:600 12px/1.35 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.15px}
+.meta,small{color:#949fad}.meta{border-left:1px solid #54606b;padding-left:17px;margin-left:6px}
+button,select{cursor:pointer;border:1px solid var(--edge);background:#171d24;color:#eef3f6;padding:10px 14px;border-radius:3px;white-space:nowrap;line-height:16px}
+button:hover,select:hover{background:#242c36;color:white;border-color:#516072}
+:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
+nav button{font:24px/24px system-ui;padding:3px 11px 8px}nav{gap:7px}output{color:var(--hot);margin-right:12px}
+.title{padding:24px 0 18px}.title .row{align-items:baseline;gap:18px}
+h1,h2,h3,p,figure{margin:0}h1{font:clamp(34px,4vw,60px)/1 Ops,system-ui;text-transform:uppercase;letter-spacing:-.02em}
+#move{font-weight:400;font-size:clamp(17px,2vw,29px);line-height:1.05;color:#a8b4bf;letter-spacing:-.04em}
+#move:before{content:'/';color:var(--hot);margin-right:17px}
+#choose{max-width:370px;color:#d4dde6}
+.twins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.art,.screen,.mini{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;background:#15191e}
+.art img,.mini img{position:absolute;width:200.4%;height:200.4%;max-width:none;object-fit:fill}
+figcaption{margin-bottom:9px}figcaption b{font:600 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.3px;color:var(--hot)}
+figure+figure figcaption b{color:var(--ice)}
+figcaption b:before{content:"";display:inline-block;width:6px;height:12px;transform:skewX(-19deg);background:currentColor;margin-right:10px;vertical-align:-1px}
+figure small{font-size:10px}
+video{width:100%;height:100%;display:block;background:#0e1015;cursor:pointer}
+.playback,.tools{margin:15px 0 18px;gap:10px}.tools{justify-content:space-between}
+#play{background:var(--ice);color:#091417;border-color:var(--ice);min-width:110px}
+#play:hover{background:#c2fbff}#scrub{flex:1;min-width:50px;accent-color:var(--ice);cursor:pointer}#speed{width:84px;padding:10px 6px}
+.screen:fullscreen{aspect-ratio:auto;background:black}
+#time{margin:0;color:var(--ice);font-size:11px;letter-spacing:.25px}
+a{color:var(--hot);text-decoration:none}a:hover{text-decoration:underline}
+.tools a{font-size:11px}#sheet{margin-left:auto}
+.note{padding:15px 0;border-top:1px solid var(--edge)}
+.note b{font:19px/1.35 Ops,system-ui;letter-spacing:.03em;text-transform:uppercase;color:#f4efe7}
+.note p{max-width:78ch;margin-top:5px;color:#c3ccd5}
+#notes{margin-bottom:9px}
+#studies{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;margin:12px 0 24px}
+#studies button{padding:0;text-align:left;border:1px solid transparent;letter-spacing:.2px;background:#141a22;overflow:hidden}
+#studies button:hover{border-color:#96a3b2}
+#studies button[aria-current=true]{border-color:var(--hot);color:var(--hot);background:#2c201b}
+#studies strong{display:block;overflow:hidden;text-overflow:ellipsis;padding:7px 8px;font:16px/1.1 Ops,system-ui}
+#studies em{position:absolute;top:0;left:0;padding:2px 6px;background:#080e15db;font:11px/1.5 monospace;color:#f3f5ff}
+#studies button[aria-current=true] em{background:var(--hot);color:#171410}
+.pick{border-top:1px solid var(--edge);padding-top:18px;justify-content:space-between}
+h2{font:23px/1.2 Ops,system-ui;text-transform:uppercase}
+details{border-block:1px solid var(--edge);padding:16px 0}summary{cursor:pointer;color:var(--hot)}
+details p{max-width:92ch;margin:12px 0;color:#c2cad2}
+footer{padding:21px 0 30px;flex-wrap:wrap}
+footer a,footer small{font-size:11px}
+@media(min-width:1450px){.note p{font-size:17px}}
+@media(max-width:1110px){.tools,.playback{gap:6px}#time{display:none}button{padding:9px 10px}.meta{display:none}#studies{grid-template-columns:repeat(4,1fr)}.playback button{padding-inline:7px}}
+@media(max-width:850px){.twins{grid-template-columns:minmax(0,1fr);gap:12px}#studies{grid-template-columns:repeat(4,1fr)}header{height:59px}.logo{width:123px}#titleRow{gap:10px}#move:before{margin-right:10px}.title{padding:18px 0}#choose{width:120px;padding:7px}#time{display:inline}.tools{margin:9px 0 0}.playback{margin:10px 0 5px}.note{padding:10px 0 4px}#notes{margin-bottom:22px}.pick small{display:none}}
+@media(max-width:550px){#time,.row small,.tools a{display:none}.playback{gap:6px}.playback button,#speed{padding:8px 7px;font-size:11px}#play{min-width:76px}#speed{width:68px}#studies{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#studies strong{font-size:14px;padding:6px}.title .row{display:block}#move{display:block;margin-top:4px}#move:before{display:none}#choose{max-width:39vw}output{margin-right:1px}.logo{width:105px}nav button{padding-inline:8px}figcaption{margin-bottom:5px}#sheet{margin:0}.tools{justify-content:start}button{font-size:11px}}
+.twins>*{min-width:0}#big svg{display:block;width:15px;height:16px}
+#scrub{width:0;min-width:32px}.tools #sheet{margin-left:0}.playback button{padding-inline:10px}
+@media(min-width:851px) and (max-width:1060px){#time{display:none}#play{min-width:76px}#speed{width:73px}.playback button{padding-inline:6px}}
+@media(max-width:850px){.title select{display:none}.title .row{max-width:100%}.playback button{padding-inline:6px}.playback{gap:6px}#big{padding-inline:9px}}
+@media(max-width:370px){#play{min-width:60px}.playback{gap:4px}#speed{max-width:55px}.playback button{font-size:10px}#big{padding-inline:5px}}
+@media(max-width:550px){
+.playback{display:grid;grid-template-columns:1fr 1.15fr .95fr .8fr 36px;gap:4px}
+.playback button,#speed{padding-inline:1px;width:100%;min-width:0;max-width:none;letter-spacing:.3px}
+#play{min-width:0}#scrub{order:6;grid-column:1/-1;width:100%;margin:7px 0 0}
+#big svg{margin:auto}}
+figcaption{height:30px}
+.builds{display:flex;gap:0;margin-right:auto}
+.builds button{border-radius:0;padding:5px 12px;font-size:12px;letter-spacing:.7px}
+.builds button:first-child{border-radius:3px 0 0 3px}
+.builds button:last-child{border-radius:0 3px 3px 0}
+.builds button[aria-pressed=true]{color:#091417;background:var(--ice);border-color:var(--ice)}
+#rule{display:flex;align-items:center;gap:18px;border-top:1px solid var(--edge);padding:14px 0 22px}
+#rule[hidden]{display:none}
+#rule p{color:#c3ccd5}
+#rule a{flex-shrink:0}
+@media(max-width:850px){#rule{align-items:flex-start;flex-direction:column;gap:12px}}
+@media(max-width:600px){#camera{display:none}.builds{margin-right:0}}
+</style></head>
+<body>
+<header><div class="row"><div class="logo"><svg role="img" aria-label="Turmalin" viewBox="0 0 684 102">
+<defs><filter id="wear" x="0" y="0" width="100%" height="100%"><feTurbulence baseFrequency=".48" numOctaves="3" seed="41" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 -3 -3 -3 0 5.85" result="a"/><feComposite in="SourceGraphic" in2="a" operator="in"/></filter></defs>
+<g fill="currentColor" filter="url(#wear)" fill-rule="evenodd">
+<path d="M0 1H78V22H52V101H26V22H0Z M87 1H113V80H140V1H166V88L153 101H100L87 88Z M179 1H245L258 14V54L247 65L264 101H235L220 68H205V101H179ZM205 22V47H232V22Z M273 1H302L321 51L340 1H369V101H345V47L329 85H313L297 47V101H273Z M401 1H437L464 101H437L433 82H404L400 101H374ZM409 62H428L419 22Z M472 1H498V80H542V101H472Z M552 1H578V101H552Z M592 1H618L654 59V1H679V101H653L617 44V101H592Z"/>
+</g></svg></div><span class="meta">Weapon effects &nbsp; / &nbsp; 0.5.7</span></div>
+<nav aria-label="Change study"><output id="count"></output><button aria-label="Previous study" id="prev">←</button><button aria-label="Next study" id="next">→</button></nav></header>
+<main id="viewer">
+<div class="title"><div id="titleRow" class="row"><h1 id="name"></h1><span id="move"></span></div><select aria-label="Choose a study" id="choose"></select></div>
+<div class="twins">
+<figure><figcaption><b>Concept art</b><small id="series"></small></figcaption><div class="art"><img id="painting" alt=""></div>
+<div class="tools"><button id="sheet">View full sheet ↗</button><a id="download" download>Save original PNG ↓</a></div>
+</figure>
+<figure><figcaption><b>In game</b><div class="builds" aria-label="Game build" role="group"><button id="now" aria-pressed="true">0.5.7</button><button id="then" aria-pressed="false">0.5.6</button></div><small id="camera"></small></figcaption>
+<div class="screen" id="screen"><video id="video" playsinline preload="auto" aria-label="Game capture with effects audio"></video></div>
+<div class="playback"><button id="play">▶ Play</button><button id="sound" aria-label="Toggle sound" aria-pressed="true">Sound on</button><input id="scrub" aria-label="Clip time" type="range" min="0" max="1" step=".001" value="0"><output id="time">0.00 s</output>
+<select aria-label="Playback speed" id="speed"><option value="1">1×</option><option value=".5">0.5×</option><option value=".25">0.25×</option></select>
+<button id="still" title="Return to the selected still">Still</button><button id="big" aria-label="Fullscreen video" title="Fullscreen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 6V1H6M10 1H15V6M15 10V15H10M6 15H1V10" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button></div></figure>
+</div>
+<div class="twins" id="notes"><section class="note"><b>What to watch</b><p id="observe"></p></section><section class="note"><b>Where they differ</b><p id="delta"></p></section></div>
+<div id="rule" hidden><a id="tether" target="_blank" rel="noopener">▶ Four tether breaks &nbsp; / &nbsp; 9 s</a><p>The Trapper’s line holds until a blade or Railgun hits the cable, the Trapper dies or the hooked player dies. Watch the four cases filmed in 0.5.7.</p></div>
+<div class="pick"><h2>All 16 studies</h2><small>← → &nbsp; Browse &nbsp; / &nbsp; Space &nbsp; Play or pause</small></div>
+<div id="studies"></div>
+<details><summary>Capture method &amp; credits</summary>
+<p>Four original concept sheets were created with the built-in image generator. Each study pairs one painting with staged captures from builds 0.5.7 and 0.5.6. Choose a version above the game image. Switching builds while watching a clip keeps the playback position. The stills highlight the effects and can show different moments in the same action. Angles differ so you can see the effect from its most useful viewpoint.</p>
+<p>The clips use the game’s WebGL renderer, combat events and Web Audio effects at 30 frames per second. A fixed camera, scripted timing and pre-positioned fighters make the shots repeatable. The HUD is hidden. Side views also hide the observer’s weapon. The charge clip shows the last 1.5 seconds of the five-second windup. The Spiral clips sample its initial and maximum speeds separately.</p>
+<p>These are isolated demonstrations. Game audio was rendered in stereo and peaks were reduced to prevent clipping. Playback starts at a moderate volume. The grenade bounces before it detonates. Use 0.25× speed to catch single-frame flashes.</p>
+<p><a id="prompts" download="Turmalin-Concept-Prompts.md">Download the prompts ↓</a> &nbsp; <a id="credits" download="Turmalin-Sound.txt">Audio sources and licenses ↓</a> &nbsp; <a id="font" download="Font.txt">Font license ↓</a></p>
+</details>
+<footer><small>Turmalin &nbsp;/&nbsp; The Shaft &nbsp; • &nbsp; 13 weapons and traps</small><a id="clip" download>Save game clip ↓</a></footer>
+</main>
+<script>
+const files={/*BUNDLE*/},links={};
+function src(name){
+ if(!files[name])return name;
+ if(!links[name]){
+ const [type,data]=files[name],raw=atob(data),bytes=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ links[name]=URL.createObjectURL(new Blob([bytes],{type}))
+ }
+ return links[name]
+}
+const $=id=>document.getElementById(id);
+const sheets=['arms','flux','ordnance','blades'],series=['Class weapons','Sustained fire','Ordnance & traps','Steel & impact'];
+const studies=[
+['vesper','Vesper','Rifle burst','Single shot','The orange muzzle star and the warm light on the barrel make the Warrior’s rifle easy to identify. Listen for the action cycling behind the report.','The painted tracer separates the muzzle from the hit. In first person those points almost overlap, so the distant spark is harder to see.'],
+['thorn','Thorn','Carbine','Single shot','The hooked spine catches the crimson flash. Compare the short, heavier report with Bloom’s higher pitch.','The concept breaks the impact into angular red chips. The game scatters small straight sparks. Its flare has much the same outline as Vesper’s.'],
+['bloom','Bloom','Medic firearm','Single shot','The white shell and mint light distinguish Bloom before the shot. Turquoise light briefly washes over the plate where it lands.','The painted muzzle opens like a flower. The in-game flash is a compact star, partly obscured by the outer petals of the gun.'],
+['coil','Spiral','First round','Startup','Watch at quarter speed for one violet dash and the first few sparks. The shot has room to fade before the next round at 240 RPM.','The painting shows a clear gap between the gun and the tracer. The short head-on sightline in the game places most of that gap behind the muzzle.'],
+['spiral','Spiral','Full spin','900 RPM','Violet streaks overlap at full speed. Gold sparks skip across the deck while the pitch of the mechanism stays high.','The painted streaks read individually over the dark background. In the game the bright panel and tightly grouped shots merge into a white patch near the hit.'],
+['charge','Railgun','Charge','Final 1.5 s','Green particles accelerate inward from two cube widths away. Follow the collector as the tone rises toward release.','The concept bends long trails toward the core. The game uses mostly short, separated dashes that leave more of the sight picture clear.'],
+['rail','Railgun','Penetration','Two targets','One beam crosses a solid cube and hits two enemies. Watch both bodies react, then follow the green helix as it unravels.','The game matches the white core and green coil closely. The thick wall hides the middle of the shot, and both hits give off short red sprays instead of green flares.'],
+['sentry','Sentry','Tracking fire','Four shots','The cyan eye sits below the barrel. Listen for the four short shots and follow the fine blue line to the target.','Against the bright floor the tracer is easy to lose. In the painting, the dark background separates the muzzle spark, the flight path and the hit.'],
+['rocket','Rocket launcher','Powered flight','Launch to impact','The straight orange exhaust gives away the slow rocket early enough to intercept it. The launch and explosion are separate beats.','The painting shows fins, a dark shell and a trail of smoke. The game’s bright plume masks much of the small projectile body.'],
+['grenade','Grenade launcher','Arcing shot','Launch to detonation','The green ring marks the shell as gravity pulls it down. Let the clip run through the first bounce to hear the delayed explosion.','The concept leaves a curved trail across the sky. In the game a short streak shows the current direction, so the arc reads most clearly in motion.'],
+['mine','Mine','Proximity trigger','Floor trap','Watch the cyan center of the low black disc as the fighter approaches. The orange burst comes from the floor and the body immediately falls.','The game produces a small spray and a heavy report. The broad glowing ring and tall plume in the painting are absent.'],
+['harpoon','Harpoon','Tether','Hook and pull','The barb crosses the gap and a second metallic sound marks the catch. Follow the cyan dashes along the taut cable as the enemy moves closer.','The gun and cable overlap in first person. Against the illuminated floor the thin bronze line is much harder to follow than the painted tether.'],
+['fang','Fang','Heavy sweep','Blade contact','The wielder winds up and turns the long blade across the target. A red spray marks contact after the low rush of the swing.','The game shows the blade moving through the arc. The painting leaves a glowing crescent behind it, which makes the width of the swing legible in a still.'],
+['lance','Lance','Thrust','Trapper melee','Follow the long shaft through the forward strike. A red contact burst and the target falling backward show where the point landed.','The concept emphasizes the forked tip with a white flash. The in-game strike shares its red hit effect and impact sound with the Fang.'],
+['parry','Parry','Blade clash','Melee defense','Two active blades meet before either attack can do damage. Listen for the metallic clack as both attacks stop.','The painting proposes a bullet ricochet. The game supports blade-on-blade clashes only. There is no reflected bullet in this capture.'],
+['sky','Skyspear','Near miss','Embedded shaft','Listen for the whistle, the initial clang and the softer falling pitch that follows it. The tip stays planted as the shaft oscillates.','The concept throws a wide fan of hot filings across the floor. The game uses a tighter spray. The new vibration is easiest to see at quarter speed.']
+];
+const updated=[["Follow the long and short points of the orange flash. A pale core briefly lights the barrel, then the tracer leads to a second glint on the wall.", "The new star has the shape and color of the painted flash. The first-person view foreshortens the flight path."], ["Look for three prominent red needles and a second set of shorter ones. The thin scarlet streak ends in a pink flash on the panel.", "Thorn now has a sharper profile than Vesper. The painting also shows large angular fragments where the shot strikes. The game scatters smaller sparks."], ["Slow the clip to see the lit edges of seven mint petals around the muzzle. A fading turquoise glint marks the impact.", "The glow follows the painted bloom. From behind the gun, the housing partly covers the lower petals."], ["The first violet dash fades before the next round would leave the barrel. Watch the brief contact flash and the sparks falling away.", "At startup, each shot stays separate. The game gives the rotating casing more room on screen than the painted muzzle."], ["At full speed, look for gaps between violet rounds and for sparks that skip off nearby surfaces. Compare the first round in study 04.", "The painted stream is longest in a side view. The camera looking down the barrel compresses the gaps near the point of impact."], ["Green particles curve inwards from two cube widths away. The collector tightens to a white point as its pitch rises.", "The green centre is more focused in this build. You can still see the target through the wider gaps between incoming particles."], ["One Railgun shot crosses a solid cube and hits both enemies. A separate green flash marks each hit. Look for the helix around the white core.", "The beam and contact lights follow the painting. The wall masks the middle section of the beam, and the game shows the knockback on both targets."], ["Count four short bursts. A blue glint at the Sentry’s muzzle and a second flash on the target bracket each thin tracer.", "The new flashes make the beam easier to follow over the glowing floor. The painting has a darker background."], ["The dark nose leads the projectile. Four swept fins frame a white exhaust cone with an orange halo and a tail of embers.", "The motor is more distinct from the casing. The painting has thicker smoke, which would hide an interceptable rocket from behind."], ["Trace the mint wake back from the bronze shell. The trail follows the actual ballistic path, including the bounce before detonation.", "The launcher painting shows a long arc. In play, the oldest section fades after about a third of a second."], ["Watch the centre of the bronze disc. A narrow orange ring spreads across the deck as a fountain of sparks rises through it.", "The shock ring and vertical spray reproduce the two main shapes. The painted floor catches a longer reflection."], ["The barb catches the fighter. Moving lights on the dark cable show the direction of the pull. Use the extra clip below to see how to break it.", "The cable stays visible against the blue floor. The first-person view puts the hook and the fighter closer together than the side view in the painting."], ["The Fang leaves an amber crescent along the path of its cutting edge. Follow the tip past the impact and through the end of the swing.", "The game follows the actual reach of the blade. This side angle shows a narrower crescent than the painted sweep."], ["A glint travels with the forked point. A warm flash marks contact just before the opponent falls back.", "The bright point is closer to the painted thrust. The flash is brief so the target stays visible through the recoil."], ["Both attacks stop on contact. Look for a cool white star, thin sparks and a metallic clash where the weapons meet.", "The painting imagines a bullet ricochet. In play, two melee weapons parry one another. Bullets still pass the guard."], ["The tip plants in the metal. Hot filings fan out low across the deck as the shaft flexes. Listen for the clang and the falling pitch of the twang.", "The new spray spreads across the floor as in the painting. The embedded shaft continues to tremble after the light fades."]];
+let n=0,showStill=true,old=false;
+const v=$('video'),pad=k=>String(k).padStart(2,'0'),buttons=[];
+v.volume=.55;
+function paint(img,i){
+ img.src=src(sheets[i>>2]+'.png');img.style.left=i%2?'-100.2%':'-.2%';img.style.top=i%4>=2?'-100.2%':'-.2%';
+}
+studies.forEach(([key,name,mode],i)=>{
+ const title=pad(i+1)+'   '+name+' / '+mode;
+ $('choose').add(new Option(title,i));
+ const b=document.createElement('button');b.title=title;b.setAttribute('aria-label',title);
+ const label=i===3?'Spiral · Start':i===4?'Spiral · Max':i===5?'Rail · Charge':i===6?'Rail · Shot':name;
+ b.innerHTML='<span class="mini"><img loading="lazy" alt=""><em>'+pad(i+1)+'</em></span><strong>'+label+'</strong>';
+ paint(b.querySelector('img'),i);b.onclick=()=>{show(i);window.scrollTo(0,0)};
+ buttons.push(b);$('studies').append(b)
+});
+function show(i){
+ n=(i+studies.length)%studies.length;
+ const [key,name,move,cam,...prior]=studies[n],file=(old?'old-':'')+key;
+ const [watch,diff]=old?prior:updated[n];
+ $('then').setAttribute('aria-pressed',String(old));$('now').setAttribute('aria-pressed',String(!old));
+ $('rule').hidden=key!=='harpoon';
+ v.pause();showStill=true;$('play').textContent='▶ Play';
+ $('count').textContent=pad(n+1)+' / 16';$('name').textContent=name;$('move').textContent=move;$('camera').textContent=cam;$('series').textContent=series[n>>2];
+ $('choose').value=n;$('observe').textContent=watch;$('delta').textContent=diff;
+ $('painting').alt=name+' — '+move+' concept';paint($('painting'),n);
+ buttons.forEach((b,k)=>b.setAttribute('aria-current',k===n?'true':'false'));
+ const sheet=sheets[n>>2]+'.png';$('download').href=src(sheet);$('download').download='Turmalin-'+sheet;
+ $('clip').href=src(file+'.mp4');$('clip').download='Turmalin-'+(old?'0.5.6-':'0.5.7-')+key+'.mp4';
+ v.setAttribute('aria-label',name+' '+move+' in game');v.poster=src(file+'.jpg');v.src=$('clip').href;v.load();
+ v.playbackRate=Number($('speed').value);$('time').textContent='0.00 s';$('scrub').value=0;
+ location.hash=key
+}
+function switchBuild(prior){
+ if(prior===old)return;
+ const time=v.currentTime,playing=!v.paused,poster=showStill;
+ old=prior;show(n);
+ if(!poster){
+ showStill=false;v.currentTime=time;
+ if(playing)v.play().catch(()=>{})
+ }
+}
+$('then').onclick=()=>switchBuild(true);$('now').onclick=()=>switchBuild(false);
+$('tether').href=src('tether.mp4');
+function sync(){if(v.duration){$('scrub').value=v.currentTime/v.duration;$('time').textContent=v.currentTime.toFixed(2)+' s'}}
+function play(){
+ if(!v.paused)return v.pause();
+ if(v.ended||showStill)v.currentTime=0;
+ showStill=false;v.playbackRate=Number($('speed').value);v.play()
+}
+$('choose').onchange=e=>show(+e.target.value);
+$('prev').onclick=()=>show(n-1);$('next').onclick=()=>show(n+1);
+$('play').onclick=play;v.onclick=()=>{if(!v.controls)play()};
+$('sound').onclick=()=>{v.muted=!v.muted;$('sound').textContent=v.muted?'Sound off':'Sound on';$('sound').setAttribute('aria-pressed',String(!v.muted))};
+$('speed').onchange=e=>{v.playbackRate=+e.target.value};
+$('scrub').oninput=e=>{if(v.duration){v.pause();showStill=false;v.currentTime=+e.target.value*v.duration}};
+$('big').onclick=()=>{if(v.requestFullscreen){v.controls=true;v.requestFullscreen().catch(()=>{v.controls=false})}else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen()};
+document.addEventListener('fullscreenchange',()=>v.controls=!!document.fullscreenElement);
+$('sheet').onclick=()=>window.open(src(sheets[n>>2]+'.png'),'_blank','noopener');
+$('still').onclick=()=>show(n);
+v.onplay=()=>{$('play').textContent='Ⅱ Pause'};v.onpause=()=>{$('play').textContent=v.ended?'↻ Replay':'▶ Play'};
+v.onended=()=>{$('play').textContent='↻ Replay'};v.ontimeupdate=sync;
+window.addEventListener('keydown',e=>{
+ if(e.target.matches('select,input')||document.fullscreenElement)return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();show(n+(e.key==='ArrowRight'?1:-1))}
+ if(e.code==='Space'&&!e.target.matches('button,a')){e.preventDefault();play()}
+});
+$('prompts').href=src('prompts.md');$('credits').href=src('../../../Turmalin/dist/Sound.txt');$('font').href=src('../../../Turmalin/dist/Font.txt');
+function route(){const i=studies.findIndex(v=>v[0]===location.hash.slice(1));return i===-1?6:i}
+window.addEventListener('hashchange',()=>{if(route()!==n)show(route())});show(route());
+</script></body></html>

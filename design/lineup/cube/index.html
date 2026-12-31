@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Turmalin • Cube study</title>
+<style>
+*{box-sizing:border-box}body{max-width:1700px;margin:auto;padding:3.2vw 4.5vw 6vw;background:#0d0e13;color:#ede9ec;font:16px/1.5 system-ui,sans-serif}
+small,b,label,button{font:600 12px/1.4 monospace;text-transform:uppercase;letter-spacing:1.55px;color:#edb3ff}h1{font-size:clamp(34px,4vw,70px);font-weight:500;line-height:1.05;letter-spacing:-.05em;margin:12px 0 22px}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+button{color:#c6becb;background:#1a1722;border:1px solid #463c53;padding:11px 16px;cursor:pointer}
+button[aria-pressed=true]{color:#111019;background:#dfbaff}button:hover{border-color:#dfbaff}
+#plates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;position:relative;margin:20px auto;background:#0d0e13}
+img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}
+figure{margin:0;position:relative}figcaption{position:absolute;background:#0b0c14ed;font:600 12px/1.4 monospace;letter-spacing:1.2px;text-transform:uppercase;left:15px;top:15px;padding:8px 13px}
+#plates.wipe{display:block;max-width:min(100%,130vh);cursor:ew-resize;touch-action:none}
+.wipe #concept{position:absolute;inset:0;z-index:1;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+.wipe #live figcaption{left:auto;right:15px}.wipe:after{content:'';position:absolute;top:0;bottom:0;left:var(--cut);width:2px;background:#fff;z-index:2;pointer-events:none}
+#plates:not(.wipe) input{display:none}input{position:absolute;bottom:9px;left:4%;width:92%;accent-color:white;z-index:3;cursor:ew-resize}
+nav{justify-content:flex-start;gap:6px}footer{margin-top:24px;border-top:1px solid #35303b;padding-top:18px}p{color:#bbb6c7;max-width:78ch;margin:0}a{color:#efc4ff}
+@media(max-width:750px){#plates{grid-template-columns:1fr}button{font-size:10px;padding:9px}figcaption{left:6px;top:6px;font-size:10px}}
+</style>
+<small>Turmalin &nbsp; / &nbsp; 0.5.2 &nbsp; / &nbsp; 8 m chamber</small>
+<header><h1>Inside the cube</h1><button id="mode" aria-pressed="false">Compare with slider</button></header>
+<nav id="views"><button>Violet vault</button><button>Before / after</button><button>Gallery</button><button>Linked rooms</button><button>Seventh cube</button><button>Original reference</button></nav>
+<div id="plates" style="--cut:50%"><figure id="concept"><img alt="Reference"><figcaption>Concept art</figcaption></figure><figure id="live"><img alt="Game render"><figcaption>Game</figcaption></figure><input type="range" min="0" max="100" value="50" aria-label="Amount of concept art visible"></div>
+<footer><p id="note"></p><a id="open" href="gallery.jpg" target="_blank">Full-size game render ↗</a></footer>
+<script>
+const files={},el=x=>document.getElementById(x),plates=el('plates'),slider=plates.querySelector('input'),mode=el('mode');
+let notes=['The ribbed metalwork and paired lamps frame the viewing ports. A Trapper has sealed the floor hatch, marked in amber. The windows keep their cover below the opening.','Same gallery exit, same camera. Compare the earlier circuit tile with the new lattice, ribbed side panels and bronze floor plates.','The concept uses violet backlighting, deep carved jambs and broad metal floor plates. The playable version uses luminous lattice panels, full-height gallery exits and an open floor hatch over lava.','Two attached rooms show how the tile color changes across a safe crossing. The upper and lower leaves retract to clear a full-height passage.','Every seventh chamber suspends an alien mechanism above its center opening. Its moving rings are decorative and leave the routes clear.','The original white lattice study and the game seen from above. Turmalin assigns the light color by piece. Its center hatch can be sealed by a Trapper.'];
+function set(i){
+ const image=['vault.jpg','gallery.jpg','gallery.jpg','linked.jpg','seventh.jpg','down.jpg'][i],ref=i===5?'reference.png':i===1?'prior.jpg':'concept.jpg';
+ el('live').querySelector('img').src=el('open').href=files[image]||image;el('concept').querySelector('img').src=files[ref]||ref;
+ el('concept').querySelector('figcaption').textContent=i===5?'Original reference':i===1?'Previous game render':'Concept art';
+ el('live').querySelector('figcaption').textContent=i===1?'New game render':'Game';
+ el('concept').querySelector('img').alt=el('concept').querySelector('figcaption').textContent;
+ slider.setAttribute('aria-label','Amount of left image visible');
+ el('note').textContent=notes[i];
+ Array.from(el('views').children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+}
+Array.from(el('views').children).forEach((b,i)=>b.onclick=()=>set(i));
+mode.onclick=()=>{let on=plates.classList.toggle('wipe');mode.textContent=on?'Side by side':'Compare with slider';mode.setAttribute('aria-pressed',on)};
+slider.oninput=()=>plates.style.setProperty('--cut',slider.value+'%');
+function drag(e){if(!plates.classList.contains('wipe')||e.target===slider)return;let r=plates.getBoundingClientRect();slider.value=100*(e.clientX-r.left)/r.width;slider.oninput()}
+plates.onpointerdown=e=>{if(e.target!==slider){plates.setPointerCapture(e.pointerId);drag(e)}};plates.onpointermove=e=>{if(e.buttons)drag(e)};
+set(0);
+</script></html>
