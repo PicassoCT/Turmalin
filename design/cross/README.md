@@ -10,7 +10,7 @@ Save a numbered MAX copy and leave it open with Bridgehead connected. Keep the 8
 
 The shell and cutter were captured from Box001 and Box004. The model uses their world-space shapes with the cutter snapped to the shell's 0.375 m reveal and 8/3 m panel grid. Each of the 24 arms and six center hatches has two sliding leaves. The centers start retracted on their own tracks.
 
-The two world-upright arms open when a wall has solid landings on both sides. Over a drop only the upper arm opens. The sideways pair stays shut. Turn the assembly through a quarter-turn to change which pair is upright. Floor and ceiling arms stay shut. In the FPS a Trapper can aim at the center within 6.5 m and press G to seal the passage. G reopens the center and restores the appropriate arms. Occupied passages refuse to close. Both neighbors share the seal.
+The two world-upright arms open when a wall has solid landings on both sides. Over a drop only the upper arm opens. The sideways pair stays shut. Turn the assembly through a quarter-turn to change which pair is upright. Floor and ceiling arms stay shut. In the FPS a Trapper can aim at the center within 6.5 m and press G to seal the passage. To reopen the center and restore the appropriate arms, keep your footing and hold G on the hatch for 1.5 seconds. Occupied passages refuse to close. Both neighbors share the seal.
 
 The four floating parts appear in every seventh individual chamber, including during descent. These parts are visual and have no collision. The game and GLB viewer animate them independently. The Max copies are editable poses without a running animation controller.
 

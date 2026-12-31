@@ -5,10 +5,12 @@
 function CombatRig(T,Sim){
  const V=T.Vector3,step=1/90,clamp=Sim.clamp;
  function pose(p,t){
- const cs=Math.cos(p.yaw),sn=Math.sin(p.yaw),squid=p.form===2,low=p.crouch;
+ const fang=p.blade&&p.role!==1?Sim.fangMotion(p):null;
+ const heading=fang?Sim.fangYaw(p)-.38*fang.wind:p.yaw;
+ const cs=Math.cos(heading),sn=Math.sin(heading),squid=p.form===2,low=p.crouch;
  const joints=[],speed=Math.min(1,Math.hypot(p.vx,p.vz)/5),phase=p.step*(p.wall?Math.PI/3.2:1.48);
  const dip=low?.63:p.dash?.22:0,breath=.012*Math.sin(3*t+p.id)+.018*Math.cos(phase*2)*speed;
- const lean=low?.19:speed*.078,hover=squid?.043*Math.sin(t*3+p.id):0;
+ const lean=(low?.19:speed*.078)+(fang?.23*fang.drive-.085*fang.wind+.09*fang.sweep:0),hover=squid?.043*Math.sin(t*3+p.id):0;
  const place=(x,y,z)=>new V(p.x+cs*x+sn*z,p.y+y,p.z+sn*x-cs*z);
  // Brace the feet on the wall, lean the shoulders toward open space.
  // The normal stays in world space even when the runner looks sideways.
@@ -16,6 +18,7 @@ function CombatRig(T,Sim){
  const nz=Math.abs(p.wallFace)===2?Math.sign(p.wallFace):0;
  const body=(x,y,z)=>{
  let v=place(x,y-dip+breath+hover,z+lean*(y-.88));
+ if(fang)v.y-=.064*fang.wind+.085*fang.drive+.055*fang.sweep;
  if(p.wall){v.x+=nx*y*.207;v.z+=nz*y*.207}
  return v
  };
@@ -30,10 +33,18 @@ function CombatRig(T,Sim){
  if(p.blade){
  let {a,b}=Sim.bladePose(p),v=new V(a.x,a.y,a.z);
  joints[k+7]=k?v:v.lerp(new V(b.x,b.y,b.z),-.145);
- joints[k+5].lerp(joints[k+7],.28)
+ if(fang){
+ // Bend out from the grip when it is tucked in. Straighten on extension.
+ const arm=joints[k+7].clone().sub(joints[k+3]);
+ const reach=arm.length(),bend=Math.sqrt(Math.max(.001,.364**2-.25*reach*reach));
+ const axis=arm.normalize(),out=new V(cs*s,-1,sn*s);
+ out.addScaledVector(axis,-axis.dot(out)).normalize();
+ joints[k+5]=joints[k+3].clone().addScaledVector(arm,reach*.5).addScaledVector(out,bend)
+ }else joints[k+5].lerp(joints[k+7],.28)
  }
  joints[k+9]=body(s*.12,.873,0);
  let airborne=p.dash||!p.ground,split=airborne?(k?.25:-.23):g*.29;
+ if(fang&&!airborne)split+=s*(.12*fang.wind+.17*fang.drive+.13*fang.brace);
  let ankle=place(s*(low?.237:.178),.095+(airborne?(k?.21:.069):up*.132),split-(low?.16:.024));
  if(p.wall){
  const across=-.084+.25*up,reach=g*.33;
@@ -53,9 +64,57 @@ function CombatRig(T,Sim){
  }}
  return joints
  }
+ // Sever the actual anatomical tree. A second copy of each crossing
+ // point closes the distal segment without a spring back to its parent.
+ // Removing the extra bend/brace constraints matters as much as the bone.
+ function cleave(j,links,impact){
+ const origin=new V(...impact[1]),edge=new V(...impact[3]).sub(origin);
+ const length=edge.length(),travel=new V(...impact[4]);
+ const normal=edge.clone().cross(travel).normalize();
+ if(length<.001||normal.lengthSq()<.5)return null;
+ if(normal.y<0)normal.negate();
+ edge.normalize();
+ const count=j.length,group=[0],cuts={},height=v=>normal.dot(v)-normal.dot(origin);
+ function bone(a,b,rigid=false){
+ group[b]=group[a];
+ if(rigid)return;
+ const u=height(j[a]),v=height(j[b]);
+ if((u>=0)===(v>=0))return;
+ const f=clamp(u/(u-v),.08,.92),at=j[a].clone().lerp(j[b],f);
+ const distance=edge.dot(at)-edge.dot(origin);
+ if(distance<-.38||distance>length+.24)return;
+ const left=j.length,right=left+1;
+ j.push(at,at.clone());
+ group[b]=b;group[left]=group[a];group[right]=b;
+ cuts[b]={left,right,f};
+ const tether=(x,y)=>{const rest=j[x].distanceTo(j[y]);links.push({a:x,b:y,rest,min:rest,k:1})};
+ tether(a,left);tether(b,right);
+ if(b===1){
+ // Retain two rigid torso frames, one around the hips and one around the shoulders.
+ for(let i=0;i<2;i++){tether(9+i,left);tether(3+i,right)}
+ }
+ }
+ bone(0,1);bone(1,2);
+ for(let i=0;i<2;i++){
+ bone(1,3+i,true);bone(3+i,5+i);bone(5+i,7+i);
+ bone(0,9+i,true);bone(9+i,11+i);bone(11+i,13+i)
+ }
+ for(let i=15;i<count;i+=4){
+ bone(1,i,true);
+ for(let a=i;a<i+3;a++)bone(a,a+1)
+ }
+ for(let i=links.length-1;i>=0;i--){
+ const {a,b}=links[i];
+ if(group[a]!==group[b])links.splice(i,1)
+ }
+ return {cuts,group,normal,travel,count}
+ }
  function death(q,event,t){
  let [x,y,z,yaw,pitch,stride,crouch,vx,vy,vz,form,role,push,crushed]=event[4];
- let p={...q,x,y,z,yaw,pitch,step:stride,crouch,vx,vy,vz,form,role,shield:0,guard:0};
+ const slice=event[6]&&event[6][0]===-3?event[6]:null;
+ const launch=slice&&slice[5];
+ if(launch)t=launch.t;
+ let p={...q,...launch,x,y,z,yaw,pitch,step:stride,crouch,vx,vy,vz,form,role,shield:0,guard:0};
  let j=pose(p,t),links=[];
  const link=(a,b,k=1,rest=j[a].distanceTo(j[b]),min=rest)=>links.push({a,b,k,rest,min});
  for(let a of [0,1,3,4,9,10])for(let b of [0,1,3,4,9,10])if(a<b)link(a,b);
@@ -72,6 +131,7 @@ function CombatRig(T,Sim){
  for(let a=i;a<i+3;a++)link(a,a+1);
  link(i,i+2,.28,.8,.29);link(i+1,i+3,.28,.8,.26)
  }
+ const split=slice?cleave(j,links,slice):null;
  const normal=new V(...(push||[0,0,0])),head=event[3],side=q.id%2?-1:1;
  if(normal.length()<.1)normal.set(-Math.sin(yaw)*2,crushed?-7:.3,Math.cos(yaw)*2);
  const prev=j.map((v,i)=>{
@@ -80,9 +140,15 @@ function CombatRig(T,Sim){
  velocity.y+=crushed?0:Math.min(3.6,normal.length()*.34);
  velocity.x+=Math.sin(i*3.4+q.id)*.7+side*(i===2?1.64:0);
  velocity.z+=Math.cos(i*2.7)*.91;
+ if(split){
+ const group=split.group[i];
+ // The leading side carries more of the blade's momentum.
+ velocity.addScaledVector(split.travel,group?2.45:-.65);
+ velocity.addScaledVector(split.normal,group===1||group===2?1.8:group?-.74:-.38)
+ }
  return v.clone().addScaledVector(velocity.clampLength(0,27),-step)
  });
- return {p,j,prev,links,age:0,acc:0,riders:[],crushed,burn:0,phase:q.id*2.39+t*.46}
+ return {p,j,prev,links,split,age:0,acc:0,riders:[],crushed,burn:0,phase:q.id*2.39+t*.46}
  }
  const delta=new V(),v=new V();
  function contact(d,i,b,r){

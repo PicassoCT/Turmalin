@@ -5,6 +5,8 @@ const dt=1/60, H=8, S=8, R=40, clamp=(n,a,b)=>Math.max(a,Math.min(n,b)),dist=(p,
 const names='Vector Ash Slate Cinder Onyx Helix Pike Haze Ion Fuse Lyra Kestrel Echo Talon Moss Rift Dune Axel Storm Clay Jinx Cipher Mica Scar Nova Delta Vale Steel Trace Halo Sage Fox Quartz Ashen Torch Aero Bolt Orion Knox Vesper Ghost Flint River Apex Geo Havoc Sky Wolf Jet Gale'.split(' ');
 const lavaY=-2.8,rimY=-2.4;
 const maxDrops=3,layers=32,shaftTop=layers*H,matchDuration=600;
+// Open lips of the inverted city. The city beyond the archways is scenery.
+const crownY=shaftTop+H+19.65,crownRadius=27.55,vaultLimit=288;
 const galleries=[rimY,...Array.from({length:layers+1},(_,i)=>i*H)];
 const expressStops=[rimY,0,32,64,96,128,160,192,224,256,224,192,160,128,96,64,32,0];
 const serviceStops=[...galleries,...galleries.slice(1,-1).reverse()];
@@ -30,6 +32,8 @@ function rocketPower(ticks){
 }
 const gunType=p=>p.spiral?3:p.role===3?4:p.role===1&&p.launcher===7?7:p.role===0&&p.launcher?p.launcher:p.role;
 const huntTicks=480,chargeTicks=90,maxRange=23.6,tapTicks=10;
+const unsealTicks=90;
+function stopUnseal(p){p.unseal=0;p.unsealKey=null}
 // Convert the powered part of a Huntjump into a single timed run.
 // Signed faces are outward normals (+/-1 for X, +/-2 for Z).
 const wallLimit=p=>Math.round(p.flight*96/84);
@@ -212,31 +216,77 @@ function projectVelocity(p,v){
 }
 // Both the renderer and authoritative hit tests use this hand and tip trajectory.
 const fangTicks=24;
+// Sign is the live guard, magnitude is the six-frame blend into or out of it.
+// Guard is sampled before anyone fires so the first frame works in either slot.
+const braceTicks=6,blockCos=Math.cos(55*Math.PI/180);
+function updateBrace(p,u){
+ const raised=u&&u.blade&&u.block&&p.role!==1&&!p.strike&&!u.draw&&!u.cut;
+ const t=Math.abs(p.brace||0);
+ p.brace=raised?Math.min(t+1,braceTicks):Math.min(0,1-t);
+ if(raised){p.yaw=u.yaw;p.pitch=u.pitch}
+}
+function facingGuard(q,x,y,z){
+ if(!(q.brace>0)||q.role===1)return false;
+ const f=aim(q.yaw,q.pitch);
+ return f.x*x+f.y*y+f.z*z>=blockCos
+}
 const fullSweep=p=>p.cut===2&&p.role!==1;
 const sweepStart=8,sweepEnd=37;
-// Lock only the attack heading. The camera and travel direction remain free.
+const bladeDuration=(cut,role)=>cut===2?(role===1?44:51):34;
+const easeBlade=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+// Use a single clock for the grip, the body step, and first-person weight.
+// A stab leads with its point. The hands, then the player's weight follow.
+function fangMotion(p,age=p.strike){
+ const swing=age&&fullSweep(p),stab=age&&!swing;
+ const load=easeBlade(p.draw/fangTicks);
+ const sweep=swing?easeBlade((age-1)/(sweepStart-1))*easeBlade((bladeDuration(2)-age)/(bladeDuration(2)-sweepEnd)):0;
+ const wind=swing?1-easeBlade((age-1)/(sweepStart-1)):stab?load*(1-easeBlade((age-1)/7)):load;
+ const cock=stab?easeBlade((age-1)/5)*(1-easeBlade((age-6)/5)):0;
+ const point=stab?easeBlade((age-3)/6)*easeBlade((33-age)/10):0;
+ const drive=stab?easeBlade((age-6)/6)*easeBlade((32-age)/13):0;
+ const pull=stab?easeBlade((age-7)/5)*easeBlade((19-age)/7):0;
+ const brace=easeBlade(Math.abs(p.brace||0)/braceTicks);
+ return {wind,cock,point,drive,pull,sweep,brace}
+}
+// The body winds left, drives across the target and decelerates under
+// the weight of the last quarter turn. The camera remains free.
 function fangYaw(p,age=p.strike){
  if(!fullSweep(p)||!age)return p.yaw;
  const u=clamp((age-sweepStart)/(sweepEnd-sweepStart),0,1);
  const yaw=Number.isFinite(p.strikeYaw)?p.strikeYaw:p.yaw;
  const delta=Math.atan2(Math.sin(yaw-p.yaw),Math.cos(yaw-p.yaw));
- const turn=clamp(Math.min((age-1)/(sweepStart-1),(44-age)/(44-sweepEnd)),0,1);
- return p.yaw+turn*(delta-.97)+2*Math.PI*u
+ const phase=u*2*Math.PI;
+ return p.yaw+fangMotion(p,age).sweep*(delta-1.08)+phase-.66*Math.sin(phase)
 }
-const bladeDuration=cut=>cut===2?44:34;
-function bladePose(p,age=p.strike){
- const swing=p.cut===2,duration=bladeDuration(p.cut)-1,t=age>0?clamp((age-1)/duration,0,1):0;
- const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
- if(age&&fullSweep(p)){
+function fangPose(p,age){
+ const {wind,cock,point,drive,sweep,brace}=fangMotion(p,age);
  const a=fangYaw(p,age),sn=Math.sin(a),cs=Math.cos(a);
- const out=smooth((age-1)/(sweepStart-1))*smooth((44-age)/(44-sweepEnd));
  const h=p.y+(p.crouch?.94:1.58),rise=clamp((p.strikePitch||0)*.55,-.52,.46);
- const wrist=.44+.17*out,side=.29*(1-out)+.045*out;
- const hand={x:p.x+sn*wrist+cs*side,y:h-.34+.082*out+.38*rise,z:p.z-cs*wrist+sn*side};
- const right=.78*(1-out),up=(age<sweepStart?.24:.74)*(1-out)+out*rise;
- const forward=.48+.52*out,k=1.67/Math.hypot(right,up,forward);
- return {a:hand,b:{x:hand.x+k*(sn*forward+cs*right),y:hand.y+k*up,z:hand.z+k*(sn*right-cs*forward)},active:age>=sweepStart&&age<=sweepEnd}
- }
+ const pitch=p.pitch*(1-sweep),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const place=(x,y,z)=>({x:p.x+x*cs+(z*cp-y*sp)*sn,y:h+y*cp+z*sp,z:p.z+x*sn-(z*cp-y*sp)*cs});
+ const blend=(v,w,f)=>v+(w-v)*f;
+ // Haul the pommel across the chest before lifting the tip. Maintain
+ // a constant 1.67 m cutting edge, even when recovering from a high aim.
+ const travel=wind*(1-wind)*4;
+ // Bring the wrists onto the centre line before contact so equal thrusts clash.
+ let x=(.25-.54*wind+.095*cock-.245*drive+.055*brace)*(1-.72*point);
+ let y=-.28+.18*wind-.10*travel-.056*cock+.215*drive+.074*brace;
+ let z=.54-.14*wind-.17*cock+.32*drive+.075*brace;
+ let dx=.34-1.18*wind+.27*travel,dy=.77+.13*wind-.4*travel,dz=.96-.65*wind;
+ dx=blend(dx,-.86,brace);dy=blend(dy,.72,brace);dz=blend(dz,.32,brace);
+ dx=blend(dx,0,point);dy=blend(dy,.028,point);dz=blend(dz,1,point);
+ const arc=age?Math.sin(2*Math.PI*clamp((age-sweepStart)/(sweepEnd-sweepStart),0,1)):0;
+ const hand=place(blend(x,.045,sweep),blend(y,-.258+.38*rise,sweep),blend(z,.61,sweep));
+ dx*=1-sweep;dy=blend(dy,rise-.085*arc,sweep);dz=blend(dz,1,sweep);
+ const k=1.67/Math.hypot(dx,dy,dz),v=place(k*dx,k*dy,k*dz);
+ const tip={x:hand.x+v.x-p.x,y:hand.y+v.y-h,z:hand.z+v.z-p.z};
+ const active=fullSweep(p)?age>=sweepStart&&age<=sweepEnd:age>=10&&age<=21;
+ return {a:hand,b:tip,active}
+}
+function bladePose(p,age=p.strike){
+ if(p.role!==1)return fangPose(p,age);
+ const swing=p.cut===2,duration=bladeDuration(p.cut,p.role)-1,t=age>0?clamp((age-1)/duration,0,1):0;
+ const smooth=easeBlade;
  let drive=smooth((t-.15)/.23)*smooth((1-t)/.26);
  let wind=age?(p.draw/24+(1-p.draw/24)*smooth(t/.16))*(1-smooth((t-.16)/.21)):p.draw/24;
  let arc=smooth((t-.30)/.45),theta=(arc-.5)*Math.PI*.84;
@@ -258,7 +308,7 @@ function intersects(a,b){
  }
 }
 function bladeInput(p,u){
- if(p.strike&&++p.strike>bladeDuration(p.cut)){p.strike=0;p.draw=0}
+ if(p.strike&&++p.strike>bladeDuration(p.cut,p.role)){p.strike=0;p.draw=0}
  if(p.recovery)p.recovery--;
  if(!p.strike&&u.blade!==undefined)p.blade=!!u.blade;
  if(!p.strike&&!u.cut)p.draw=p.blade&&u.draw&&!p.recovery?Math.min(fangTicks,p.draw+1):0;
@@ -315,6 +365,27 @@ function sever(w,a,b,weapon){
  }
  }
 }
+// Clip a single swept blade segment to the first facing guard. This is
+// independent of roster order, including targets along the same radius.
+function bladeContacts(p,players,control,a,v,len,contacts){
+ const cleave=fullSweep(p),limit=len;
+ contacts.length=0;
+ for(let q of players){
+ if(q===p||(!cleave&&q.team===p.team)||q.dead||q.id===control||p.hitSet.has(q.id)||dist(q,p)>3.2)continue;
+ let h=q.crouch?1.16:1.85,d=ray(a,v,box(q.x,q.y+h+.05,q.z,.9,h+.1,.9),len);
+ if(d>=len)continue;
+ if(q.brace>0){
+ const toAttacker=unit(q,p);
+ if(facingGuard(q,toAttacker.x,toAttacker.y,toAttacker.z)){len=d;continue}
+ }
+ contacts.push({q,d})
+ }
+ if(len<limit)for(let k=contacts.length-1;k>=0;k--)if(contacts[k].d>=len)contacts.splice(k,1);
+ return len
+}
+function stopBlade(actor){
+ actor.strike=0;actor.draw=0;actor.recovery=34;actor.cd=.42;actor.oldBlade=null
+}
 function blades(w){
  const attacks=[];
  for(let p of w.players)if(!p.dead&&p.id!==w.control&&p.blade&&p.strike){
@@ -325,32 +396,48 @@ function blades(w){
  for(let i=0;i<attacks.length;i++)for(let j=i+1;j<attacks.length;j++){
  let a=attacks[i],b=attacks[j];if(a.p.team===b.p.team||!a.p.strike||!b.p.strike||dist(a.p,b.p)>5)continue;
  let contact=intersects(a.pose,b.pose);
- if(contact){for(let actor of [a.p,b.p]){actor.strike=0;actor.draw=0;actor.recovery=34;actor.cd=.42}w.event('clang',contact.x,contact.y,contact.z)}
+ if(contact){stopBlade(a.p);stopBlade(b.p);w.event('clang',contact.x,contact.y,contact.z)}
  }
  for(let {p,pose,last} of attacks){
  if(!p.strike||p.dead)continue;
  let span=Math.hypot(pose.b.x-last.b.x,pose.b.y-last.b.y,pose.b.z-last.b.z);
  let steps=clamp(Math.ceil(span/.09),1,15);
+ const cleave=fullSweep(p),contacts=[];
  for(let i=1;i<=steps;i++){
  let a=lerpPoint(last.a,pose.a,i/steps),b=lerpPoint(last.b,pose.b,i/steps),
  eye={x:p.x,y:p.y+(p.crouch?.94:1.58),z:p.z};
  // Sweep the blade in substeps as the attacker moves. A blocked wrist cannot reach through a wall.
  let arm=unit(eye,a);if(w.blockRay(eye,arm,arm.l)<arm.l)continue;
- let v=unit(a,b),len=w.blockRay(a,v,v.l);
- if(w.hooks.length&&len>0)sever(w,a,lerpPoint(a,b,len/v.l),'blade');
- if(len<v.l&&!p.hitSet.has('stone')){
- p.hitSet.add('stone');let impact=lerpPoint(a,b,len/v.l);w.event('chip',impact.x,impact.y,impact.z)
+ let v=unit(a,b),len=w.blockRay(a,v,v.l),blocked=false;
+ const stop=bladeContacts(p,w.players,w.control,a,v,len,contacts);
+ blocked=stop<len;len=stop;
+ const end=lerpPoint(a,b,len/v.l);
+ if(w.hooks.length&&len>0)sever(w,a,end,'blade');
+ if(!blocked&&len<v.l&&!p.hitSet.has('stone')){
+ p.hitSet.add('stone');w.event('chip',end.x,end.y,end.z)
  }
- for(let q of w.players){
- if(q.team===p.team||q.dead||q.id===w.control||p.hitSet.has(q.id)||dist(q,p)>3.2)continue;
- let h=q.crouch?1.16:1.85,d=ray(a,v,box(q.x,q.y+h+.05,q.z,.9,h+.1,.9),len);
- if(d<len){p.hitSet.add(q.id);let contact=lerpPoint(a,b,d/v.l);w.event('slash',contact.x,contact.y,contact.z);
- if(!q.shield)p.stats.fang++;w.hurt(p,q,p.cut===2?72:105,false,null,false,[-2,[p.x,p.y+1,p.z],[contact.x,contact.y,contact.z]])}
+ for(const {q,d} of contacts){
+ p.hitSet.add(q.id);
+ const contact=lerpPoint(a,b,d/v.l),at=[contact.x,contact.y,contact.z];
+ if(q.shield)continue;
+ w.event('slash',...at);
+ if(q.team!==p.team)p.stats.fang++;
+ if(cleave){
+ // Send the clipped, sub-frame cutting edge and its travel, not a random
+ // dismemberment choice. Both the live body and killcam use this plane.
+ const dx=pose.b.x-last.b.x,dy=pose.b.y-last.b.y,dz=pose.b.z-last.b.z;
+ const tangent=span>.0001?[dx/span,dy/span,dz/span]:[-v.z,0,v.x];
+ const push=[tangent[0]*5,1.3+tangent[1]*3,tangent[2]*5];
+ const launchPose={t:w.t,blade:q.blade,brace:q.brace,draw:q.draw,strike:q.strike,cut:q.cut,sxCut:q.sxCut,
+ strikeYaw:q.strikeYaw,strikePitch:q.strikePitch,dash:q.dash,ground:q.ground,wall:q.wall,wallFace:q.wallFace};
+ w.hurt(p,q,110,false,push,false,[-3,[a.x,a.y,a.z],at,[end.x,end.y,end.z],tangent,launchPose])
+ }else w.hurt(p,q,p.cut===2?72:105,false,null,false,[-2,[p.x,p.y+1,p.z],at])
  }
  for(let m of w.sentries)if(m.hp>0&&m.team!==p.team&&!p.hitSet.has(m)&&ray(a,v,box(m.x,m.y+1.23,m.z,.86,1.23,.86),len)<len){p.hitSet.add(m);w.damageSentry(m,80)}
  for(let m of w.mines)if(m.life>0&&ray(a,v,mineBounds(m,.76),len)<len){
  m.life=0;w.event('bang',m.x,m.y,m.z,'mine')
  }
+ if(blocked){stopBlade(p);w.event('clang',end.x,end.y,end.z);break}
  }
  }
 }
@@ -430,6 +517,10 @@ class World{
  for(let u of [8,24])this.add(box(s*40.74,shaftTop+2*H,a*u,1.36,shaftTop+2*H-lavaY,u===8?3.2:3.8,'buttress'))
  }
  for(let y of [0,8,16])for(let x of [-4.8,4.8])this.add(box(x,y+6.976,s*42.2,3.54,6.976,1.58,'altar'));
+ }
+ for(const sign of [-1,1]){
+ this.add(box(sign*crownRadius,crownY,0,2.4,.38,5.6,'crown'));
+ this.add(box(0,crownY,sign*crownRadius,5.6,.38,2.4,'crown'))
  }
  const order={base:0,lift:1,express:2};this.lifts.sort((a,b)=>order[a.k]-order[b.k]);
  // The undercroft spans the entire 19 m base shaft and joins the lava rim.
@@ -534,13 +625,14 @@ class World{
  }
  g.lower=walk?1:0;g.goal=safe?1:0;g.cap=g.sealed?1:0;
  }
- hatchTarget(p){
+ hatchTarget(p,only=null){
  if(!Room.cross||p.role!==1||p.dead||p.id===this.control)return null;
  let v=aim(p.yaw,p.pitch),o={x:p.x,y:p.y+(p.crouch?.94:1.58),z:p.z};
  let target=null,reach=6.5;
  const axes=['x','y','z'];
  // The player can aim through the empty centre or at the shutter itself.
- for(let gate of this.gates.values()){
+ for(let gate of only?[this.gates.get(only)]:this.gates.values()){
+ if(!gate)continue;
  let axis=axes[gate.axis],dir=v[axis];
  if(Math.abs(dir)<.001)continue;
  let t=(gate.pt[gate.axis]-o[axis])/dir;
@@ -552,10 +644,26 @@ class World{
  }
  return target
  }
- toggleHatch(p){
- let g=this.hatchTarget(p);
- if(!g||this.t<g.lock)return;
- if(!g.sealed){
+ toggleHatch(p,u={hatch:true},predict=false){
+ // Only a new press can close a hatch. A hold stays bound to its
+ // original face, even when two Trappers work from opposite sides.
+ if(u.hatch)stopUnseal(p);
+ if(!u.hatch&&!p.unseal)return;
+ if(p.unseal&&(!u.unseal||!p.ground))return stopUnseal(p);
+ const g=this.hatchTarget(p,p.unsealKey);
+ if(!g)return stopUnseal(p);
+ if(g.sealed){
+ if(!u.unseal||!p.ground||p.wall)return stopUnseal(p);
+ // Never finish the hold on extrapolated input during packet jitter.
+ if(u.repeated)return;
+ p.unsealKey=g.key;
+ p.unseal=Math.min(unsealTicks,p.unseal+1);
+ // Prediction drives the meter. Only the authority can change passage collision.
+ if(predict||p.unseal<unsealTicks||this.t<g.lock)return;
+ stopUnseal(p)
+ }else{
+ stopUnseal(p);
+ if(predict||!u.hatch||this.t<g.lock)return;
  for(let q of this.players)if(!q.dead&&q.id!==this.control){
  for(let link of g.links)for(let {b} of link.doors){
  if(overlap(q,{...b,off:false},.37)&&q.y<b.y-.001&&q.y+(q.crouch?1.12:1.82)>b.y-b.h+.001){
@@ -662,12 +770,14 @@ class World{
  p.nextRole=-1;
  if(role===p.role)return;
  if(!this.canSwitchClass(p)){p.nextRole=role;return}
+ stopUnseal(p);
  // Keep the ammo pool, reload, cooldowns, health, energy and deployed devices.
- Object.assign(p,{role,blade:false,draw:0,strike:0,cut:0,spin:0,rail:0,heavy:0,launcher:0,spiral:false,releaseReel:false,guard:0,scan:0});
+ Object.assign(p,{role,blade:false,brace:0,draw:0,strike:0,cut:0,spin:0,rail:0,heavy:0,launcher:0,spiral:false,releaseReel:false,guard:0,scan:0});
  for(let h of this.hooks)if(h.owner===p.id)h.reel=false
  }
  spawn(p){
  this.disarm(p.id);
+ p.brace=0;
  if(p.nextRole>=0)p.role=p.nextRole;
  p.nextRole=-1;
  p.releaseReel=false;
@@ -770,6 +880,7 @@ class World{
  }
  enter(p){
  if(p.dead||this.defending(p))return false;
+ stopUnseal(p);
  if(this.control>=0)this.exit(true);
  leaveWall(p);this.reignDrops=0;p.stats.caps++;p.charge=p.spin=p.rail=p.heavy=0;this.control=p.id;this.end=this.t+25;if(!this.cursor)this.next();this.event('in',p.id);return true
  }
@@ -944,6 +1055,8 @@ class World{
  if(this.control>=0&&!this.cursor)this.next()
  }
  rebuild(cells){
+ // A collapse can replace a gate at the very same coordinates.
+ for(const p of this.players)stopUnseal(p);
  let fixed=this.boxes.slice(0,this.fixedCount);
  this.grid={};this.bands={};this.floors={};this.boxes=[];this.cells=[];this.levels.clear();this.gates.clear();this.highest=null;this.layout++;
  for(let b of fixed)this.add(b);
@@ -1314,6 +1427,8 @@ class World{
  }
  }
  move(p,u,predict=false){
+ if(p.strike&&p.role!==1&&!p.dead)p.previousGrip={x:p.x,y:p.y,z:p.z};
+ else p.previousGrip=null;
  let start=(this.cursor||this.drops.length)&&{x:p.x,y:p.y,z:p.z};
  this.ride(p,u);
  let yaw=p.yaw=u.yaw,pitch=p.pitch=u.pitch;
@@ -1333,7 +1448,8 @@ class World{
  p.crouch=!!u.crouch||p.slide>0;
  let speed=(p.crouch?3.3:u.ads?4.1:u.run?9.8:6.7)*(p.boost?1.26:1),a=1-Math.exp(-dt*(p.slide?1.25:p.ground?17:5));
  let ix=(x*c+z*s)/len,iz=(x*s-z*c)/len;
- if(p.blade)speed*=p.strike?.56:p.draw?.66:.84;
+ if(p.blade)speed*=p.role===1?(p.strike?.56:p.draw?.66:.84):
+ p.strike?.36:p.brace>0?.46:p.draw?.84-.42*easeBlade(p.draw/fangTicks):.84;
  if(p.wall){
  const alongX=Math.abs(p.wallFace)===2,n=Math.sign(p.wallFace);
  const tap=u.jump||u.launch&&p.charge<=tapTicks;
@@ -1394,11 +1510,21 @@ class World{
  this.alignJump(p);
  p.vx+=p.kx;p.vz+=p.kz;
  // Apply follow-through before the ordinary swept floor and wall checks.
- let pull=0;
- if(p.strike){
- let progress=(p.strike-1)/(bladeDuration(p.cut)-1);
+ let pull=0,pullHeading=yaw,bladeLift=0;
+ if(p.strike&&!p.dead&&p.role===1){
+ let progress=(p.strike-1)/(bladeDuration(p.cut,p.role)-1);
  let lunge=clamp((progress-.22)/.43,0,1);
  pull=Math.sin(Math.PI*lunge)*(p.cut===2?4.7:3.75+p.draw*.12)
+ }else if(p.strike&&!p.dead&&!p.wall&&!p.dash){
+ // Commit to release direction even when the player turns to track a hit.
+ // This is swept displacement, never extra jet energy or fall immunity.
+ pullHeading=p.strikeYaw;
+ if(fullSweep(p)){
+ pull=6*easeBlade((p.strike-8)/9)*easeBlade((26-p.strike)/9)
+ }else{
+ const force=16*fangMotion(p).pull;
+ pull=force*Math.cos(p.strikePitch);bladeLift=force*Math.sin(p.strikePitch)
+ }
  }
  let list=this.movementBand(p);
  const side=p.z<0?1:0,gate=this.doors[side];
@@ -1408,14 +1534,15 @@ class World{
  }
  const rad=p.compact?.16:.36,ht=p.compact?.88:p.crouch?1.12:1.82;
  for(let axis of ['x','z']){
- let v='v'+axis;p[axis]+=(p[v]+(axis==='x'?s:-c)*pull)*dt;
+ let v='v'+axis,step=(p[v]+(axis==='x'?Math.sin(pullHeading):-Math.cos(pullHeading))*pull)*dt;
+ p[axis]+=step;
  for(let b of list)if(p.y<b.y-.001&&p.y+ht>b.y-b.h+.001&&overlap(p,b,rad-.00001)){
  if(this.galleryStep(p,b,ht,list))continue;
  let d=(axis==='x'?b.w:b.d)/2+rad;
  // Slide along the face already touching the player, even at a shared corner.
  let other=axis==='x'?'z':'x',cross=(axis==='x'?b.d:b.w)/2+rad;
  if(d-Math.abs(p[axis]-b[axis])>cross-Math.abs(p[other]-b[other])+.00001&&
- Math.abs(p[axis]-p[v]*dt-b[axis])<d-.00001)continue;
+ Math.abs(p[axis]-step-b[axis])<d-.00001)continue;
  p[axis]=b[axis]+(p[axis]>=b[axis]?d:-d);p[v]=p["k"+axis]=0
  }}
  p.x=clamp(p.x,-44.58,44.58);p.z=clamp(p.z,-54.6,54.6);
@@ -1433,15 +1560,20 @@ class World{
  else if(p.skim&&p.flight){
  let i=p.flight-p.dash;p.y+=p.skim*(skim((i+1)/p.flight)-skim(i/p.flight))
  }
- let impact=-p.vy;p.y+=p.vy*dt;p.ground=false;p.lift=-1;
+ let vertical=p.vy+bladeLift,impact=-p.vy;p.y+=vertical*dt;p.ground=false;p.lift=-1;
  const land=(b,i)=>{
  if(b.k==='return'&&b.y===this.baseY)return;
  if(!overlap(p,b,b.interior?rad-.00001:.27))return;
- if(p.vy<=0&&prev>=b.y-(i>=0?.16:.001)&&p.y<=b.y+.000001){
+ if(vertical<=0&&prev>=b.y-(i>=0?.16:.001)&&p.y<=b.y+.000001){
  p.y=b.y;p.vy=0;p.ground=true;p.lift=i
- }else if(i<0&&p.vy>0&&prev+ht<=b.y-b.h+.01&&p.y+ht>b.y-b.h){p.y=b.y-b.h-ht;p.vy=0}
+ }else if(i<0&&vertical>0&&prev+ht<=b.y-b.h+.01&&p.y+ht>b.y-b.h){p.y=b.y-b.h-ht;p.vy=Math.min(p.vy,0)}
  };
  for(let b of list)if(b.k!=='field')land(b,-1);
+ // Huntjump shrinks the collision hull for hatches, never for the vault.
+ const fullHeight=p.crouch?1.12:1.82;
+ if(p.y+fullHeight>vaultLimit){
+ p.y=vaultLimit-fullHeight;p.vy=Math.min(0,p.vy);p.dash=0;p.guide=null
+ }
  this.lifts.forEach(land);this.flightContact(p,start,predict);
  if(p.ground){
  if(!predict&&!p.safeFall&&impact>22&&!(p.ground&&Math.abs(p.z)>=45&&Math.abs(p.x)<9.5&&(p.y===rimY||p.lift>this.flagLift))){
@@ -1472,7 +1604,7 @@ class World{
  const interrupted=shot&&actual>0&&p.team!==q.team&&q.heavy>0?q.heavy:0;
  if(interrupted){q.heavy=0;q.mag=Math.max(0,q.mag-warhead.ammo)}
  q.stats.taken+=actual;
- if(p!==q){p.stats.damage+=actual;if(head)p.stats.heads++;if(!q.wounds)q.wounds={};q.wounds[p.id]=this.t}
+ if(p.team!==q.team){p.stats.damage+=actual;if(head)p.stats.heads++;if(!q.wounds)q.wounds={};q.wounds[p.id]=this.t}
  q.hp=Math.max(0,q.hp-d);q.hurt=4;
  if(p!==q)this.event('hit',p.id,q.id,d,head,push);
  if(!q.hp){
@@ -1491,7 +1623,7 @@ class World{
  const reserve=Math.min(q.res,loot);
  q.res-=reserve;q.mag-=loot-reserve;p.res+=loot
  }
- if(p!==q){p.stats.best=Math.max(p.stats.best,++p.stats.streak);p.kills++;p.jet=huntTicks;this.score[p.team]++}
+ if(p.team!==q.team){p.stats.best=Math.max(p.stats.best,++p.stats.streak);p.kills++;p.jet=huntTicks;this.score[p.team]++}
  // Send a single launch pose. Physics and draw cost stay on the client.
  this.event('kill',p.id,q.id,head,[q.x,q.y,q.z,q.yaw,q.pitch,q.step,q.crouch,q.vx,q.vy,q.vz,q.form,q.role,push,crushing],loot,impact)
  }
@@ -1499,6 +1631,21 @@ class World{
  const round={owner:q.id,team:q.team,type:5,heavy:true,chargeTicks:interrupted,x:q.x,y:q.y+(q.crouch?.56:1),z:q.z};
  this.detonate(round,p)
  }
+ }
+ // Only conventional rounds use this test. Rewind locates the target,
+ // but a guard raised now can still catch a round already on its way.
+ deflect(q,v,pt){
+ if(!facingGuard(q,-v.x,-v.y,-v.z)||q.shield)return false;
+ const f=aim(q.yaw,q.pitch),facing=-(v.x*f.x+v.y*f.y+v.z*f.z);
+ // Kick the spent round up and away along the flat. This is a cosmetic
+ // ricochet, clipped to nearby cover, with no second damage ray.
+ const side=v.x*Math.cos(q.yaw)+v.z*Math.sin(q.yaw)>0?1:-1;
+ const x=v.x+2*facing*f.x+.62*side*Math.cos(q.yaw);
+ const z=v.z+2*facing*f.z+.62*side*Math.sin(q.yaw),y=v.y+2*facing*f.y+.76;
+ const len=Math.hypot(x,y,z),dir={x:x/len,y:y/len,z:z/len};
+ const d=this.blockRay({x:pt[0],y:pt[1],z:pt[2]},dir,4.8);
+ this.event('deflect',q.id,pt,[pt[0]+dir.x*d,pt[1]+dir.y*d,pt[2]+dir.z*d]);
+ return true
  }
  bulletHit(p,q,d,head,v,from,at){
  if(q.dead||q.id===this.control||q.shield>0||p.team===q.team)return;
@@ -1600,11 +1747,16 @@ class World{
  if(m.target!==target.id){m.target=target.id;m.next=.42;return true}
  m.next=.32;
  const from=[o.x,o.y,o.z],to=[target.x,o.y+v.y*range,target.z];
+ if(target.brace>0){
+ const at=[to[0]-.43*v.x,to[1]-.43*v.y,to[2]-.43*v.z];
+ if(this.deflect(target,v,at)){this.event('sentryShot',p.id,from,at);return true}
+ }
  this.event('sentryShot',p.id,from,to);
  p.stats.sentryHits++;
  this.hurt(p,target,10,false,null,false,[1,from,to]);return true
  }
  disarm(owner){
+ stopUnseal(this.players[owner]);
  for(let r of this.rounds)if(r.sticky&&r.owner===owner)r.spent=true;
  for(let m of this.mines)if(m.sticky&&m.owner===owner)m.life=0;
  this.rounds=this.rounds.filter(r=>!r.spent);
@@ -1733,7 +1885,7 @@ class World{
  const hit={},at=this.blockRay(r,v,stride+.01,false,hit);
  if(at<stride+.01){this.stick(r,v,at,hit);return}
  r.x+=r.vx*dt;r.y+=r.vy*dt;r.z+=r.vz*dt;r.life-=dt;
- if(r.life<=0||r.y<=lavaY||Math.abs(r.x)>45||Math.abs(r.z)>55||r.y>288)r.spent=true;
+ if(r.life<=0||r.y<=lavaY||Math.abs(r.x)>45||Math.abs(r.z)>55||r.y>vaultLimit)r.spent=true;
  return
  }
  // Sweep the nose and the four sides of the oversized casing so a
@@ -1759,7 +1911,7 @@ class World{
  }
  let solid=at<limit,travel=solid?Math.max(0,at-radius-.01):stride;
  r.x+=travel*v.x;r.y+=travel*v.y;r.z+=travel*v.z;r.life-=dt;
- if(hit||solid&&rocket||r.life<=0||r.y<=lavaY||Math.abs(r.x)>45||Math.abs(r.z)>55||r.y>288){this.detonate(r,null,hit);return}
+ if(hit||solid&&rocket||r.life<=0||r.y<=lavaY||Math.abs(r.x)>45||Math.abs(r.z)>55||r.y>vaultLimit){this.detonate(r,null,hit);return}
  if(solid){
  // Probe the three axes at contact so a glancing bounce keeps its tangent.
  let axis=null,best=Infinity;
@@ -1778,7 +1930,7 @@ class World{
  const o={x:p.x,y:p.y+(p.crouch?.94:1.58),z:p.z},v=aim(p.yaw,p.pitch);
  const at=t=>[o.x+v.x*t,o.y+v.y*t,o.z+v.z*t];
  let range=320;
- for(let [k,min,max] of [['x',-46,46],['y',lavaY,272],['z',-56,56]]){
+ for(let [k,min,max] of [['x',-46,46],['y',lavaY,vaultLimit],['z',-56,56]]){
  if(Math.abs(v[k])>1e-6)range=Math.min(range,((v[k]<0?min:max)-o[k])/v[k])
  }
  range=this.fieldRay(o,v,range);
@@ -1825,6 +1977,11 @@ class World{
  if(d<near){near=d;victim=r}
  }
  let pt=[o.x+v.x*near,o.y+v.y*near,o.z+v.z*near];
+ if(victim&&victim.id!==undefined&&this.deflect(victim,v,pt)){
+ p.stats.shots++;
+ this.event('shot',p.id,...pt,false,u.seq||0,p.spiral?3:p.role,p.spin,o.x,o.y,o.z,false);
+ return
+ }
  p.stats.shots++;if(victim&&victim.id!==undefined&&!victim.shield)p.stats.hits++;
  this.event('shot',p.id,...pt,!!victim,u.seq||0,p.spiral?3:p.role,p.spin,o.x,o.y,o.z,near<179.999);
  if(victim){if(victim.uid!==undefined)this.detonate(victim,p);else if(victim.owner!==undefined&&victim.hp!==undefined)this.damageSentry(victim,p.spiral?stats.damage:[28,43,21][p.role]);else if(victim.owner!==undefined){victim.life=0;this.event('bang',victim.x,victim.y,victim.z,'mine')}
@@ -2403,8 +2560,12 @@ class World{
  }
  u.blade=!!q&&n<2.35&&Math.abs(q.y-p.y)<1.4;
  if(u.blade){u.fire=false;u.ads=false;
- if(!p.recovery&&p.delay<=0&&Math.abs(Math.atan2(Math.sin(Math.atan2(q.x-p.x,p.z-q.z)-u.yaw),Math.cos(Math.atan2(q.x-p.x,p.z-q.z)-u.yaw)))<.5){if(p.id%3===0&&p.role!==1&&p.draw<fangTicks)u.draw=true;
- else{u.cut=p.role===1&&p.id%3===0?2:1;u.sxCut=u.cut===2?1:0;u.syCut=0}}}
+ if(!p.recovery&&p.delay<=0&&Math.abs(Math.atan2(Math.sin(Math.atan2(q.x-p.x,p.z-q.z)-u.yaw),Math.cos(Math.atan2(q.x-p.x,p.z-q.z)-u.yaw)))<.5){
+ const sweeping=p.id%3===0&&p.role!==1;
+ const allyNear=sweeping&&this.players.some(f=>f!==p&&f.team===p.team&&!f.dead&&f.id!==this.control&&Math.abs(f.y-p.y)<1.9&&dist(f,p)<3.15);
+ if(sweeping&&!allyNear&&p.draw<fangTicks)u.draw=true;
+ // Let the charge lapse if an ally has just stepped into a loaded arc.
+ else if(!allyNear||p.draw<fangTicks){u.cut=p.role===1&&p.id%3===0?2:1;u.sxCut=u.cut===2?1:0;u.syCut=0}}}
  u.skill=!p.skillCD&&(p.role===3?marksman&&p.rail>=railTicks*.65:p.role===2?this.players.some(q=>!q.dead&&q.hp<65&&p.team===q.team&&dist(p,q)<10):!!q);
  if(p.role===1){
  let hook=this.hooks.find(h=>h.owner===p.id);
@@ -2472,8 +2633,10 @@ class World{
  }
  }
  predict(p,u){
+ updateBrace(p,u);
  p.jet=Math.min(huntTicks,p.jet+1);
  this.weaponTimers(p);this.move(p,u,true);
+ if(u.hatch||p.unseal)this.toggleHatch(p,u,true);
  let mag=p.mag;
  this.trigger(p,u,true);
  return p.mag<mag
@@ -2490,6 +2653,7 @@ class World{
  this.command(p,this.control<0?{}:p.bot?this.bot(p):inputs[p.id]||{});
  if(this.cursor&&this.cursor.hard)this.dispatch(p)
  }
+ for(let p of this.players)if(!p.dead&&p.id!==this.control)updateBrace(p,p.bot?null:inputs[p.id]);
  for(let p of this.players){
  if(p.dead){
  // Carry the fallen view a short distance through the same wall checks.
@@ -2513,7 +2677,7 @@ class World{
  this.event('skill',p.id,p.role)
  }
  if(u.sentry)this.plantSentry(p);else if(u.trap)this.trap(p);
- if(u.hatch&&p.role===1)this.toggleHatch(p);
+ if(u.hatch||p.unseal)this.toggleHatch(p,u);
  if(p.lift>=0||!p.ground||Math.hypot(p.x-p.sx,p.z-p.sz)>1.15||
  this.sheltered(p)){
  p.still=0;p.sx=p.x;p.sz=p.z
@@ -2584,7 +2748,7 @@ class World{
  }
 }
 World.token=0;
-return {wallLimit,wallSide,warhead,missile,missileLength,rocketPower,maxDrops,fangTicks,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
+return {unsealTicks,crownY,crownRadius,vaultLimit,wallLimit,wallSide,warhead,missile,missileLength,rocketPower,maxDrops,fangTicks,fangMotion,updateBrace,facingGuard,bladeContacts,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
 })();
 if(typeof module!=='undefined')module.exports=Sim;
 

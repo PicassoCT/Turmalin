@@ -89,6 +89,14 @@ console.log('Silent first miss, lethal repeat, roof protection, mines, ammo and 
 w=empty();a=w.players[0];let go={0:{yaw:0,pitch:0,z:1,run:true}};tick(w,54,go);assert(a.z<44&&a.z>40&&a.y===0);
 // Aiming is sampled on release. Check neighboring times, saturation and different pitches.
 const Sim=require('../Turmalin/dist/sim.js');
+function reopen(arena,p,gate){
+ const held={yaw:p.yaw,pitch:p.pitch,unseal:true};
+ arena.step({[p.id]:{...held,hatch:true}});
+ tick(arena,Sim.unsealTicks-2,{[p.id]:held});
+ assert(gate.sealed&&p.unseal===Sim.unsealTicks-1&&p.ground);
+ arena.step({[p.id]:held});
+ assert(!gate.sealed&&!p.unseal&&!p.unsealKey)
+}
 {
  // A defender stays a combatant, even when landing on the pad and pressing E.
  const arena=empty(3),[keeper,rival,ally]=arena.players;
@@ -224,11 +232,45 @@ for(let cut of ['stab','swing','parry']){
  if(cut==='swing'){place(b,1.76,42.6);tick(w,24,{0:{yaw:0,pitch:0,blade:true,draw:true}})}
  w.step({0:{yaw:0,pitch:0,blade:true,cut:cut==='swing'?2:1,sxCut:cut==='swing'?1:0},1:{yaw:Math.PI,pitch:0,blade:true,cut:cut==='parry'?1:0}});
  tick(w,8);assert.equal(b.hp,100);tick(w,42);
- if(cut==='swing'){assert.equal(b.hp,28);assert(a.z<43.2&&a.z>43)}
+ if(cut==='swing'){assert(b.dead);assert(a.z<43.2&&a.z>43)}
  if(cut==='stab')assert(b.dead&&a.jet===480);
  if(cut==='parry')assert(w.events.some(e=>e[0]==='clang')&&a.hp===100&&b.hp===100)
 }
 console.log('Greatsword wind-up, pull, stab, swing, clash and kill recharge passed');
+{
+ const block={yaw:Math.PI,pitch:0,blade:true,block:true},fire={yaw:0,pitch:0,fire:true};
+ for(const shooter of [0,1]){
+ const m=empty(2),s=m.players[shooter],q=m.players[1-shooter];
+ m.add(box(0,20,0,35,1,35));place(s,0,4,20);place(q,0,-4,20);
+ m.step({[s.id]:{...fire,spiral:!!shooter},[q.id]:block});
+ assert.equal(q.hp,100);assert.equal(s.stats.hits,0);assert.equal(s.mag,29);
+ assert(m.events.some(e=>e[0]==='deflect'&&e[1]===q.id));
+ const snapshot=Net.unpack(Net.pack(m,true).buffer);
+ assert.equal(snapshot.players[q.id].brace,1);
+ s.cd=0;
+ m.step({[s.id]:fire,[q.id]:{...block,yaw:0}});
+ assert(q.hp<100,'A shot from behind gets through');
+ }
+ const m=empty(2),[s,q]=m.players;
+ m.add(box(0,20,0,35,1,35));place(s,0,4,20);place(q,0,-4,20);
+ s.role=3;s.rail=Sim.railTicks-1;m.step({0:fire,1:block});assert(q.dead);
+ console.log('First-tick Fang guard, both slot orders, Spiral, snapshots, rear shots and rail penetration passed')
+}
+{
+ const m=empty(4),[s,later,early,blocker]=m.players;
+ m.add(box(0,20,0,35,1,35));place(s,0,0,20);
+ place(early,-1.34,-1.15,20);place(blocker,0,-1.77,20);place(later,1.56,-.92,20);
+ s.jet=0;s.mag=4;s.res=0;blocker.role=0;
+ const blade={yaw:0,pitch:0,blade:true},guard={...blade,yaw:Math.PI,block:true};
+ tick(m,Sim.fangTicks,{0:{...blade,draw:true},3:guard});
+ m.step({0:{...blade,cut:1},3:guard});
+ tick(m,42,{0:blade,3:guard});
+ assert(early.dead&&blocker.hp===100&&later.hp===100&&s.strike===0);
+ assert(m.events.some(e=>e[0]==='clang'));
+ assert.equal(m.score[0],0);assert.equal(s.kills,0);assert.equal(s.res,0);
+ assert(s.jet<100&&s.stats.fang===0&&s.stats.damage===0);
+ console.log('An intervening guard stops the sweep and friendly deaths give no rewards')
+}
 for(let h of [16,256]){
  for(let brake of [false,true]){
  w=empty();w.room(.5,.5,0,0,0,2);w.room(3.5,1.5,0,0,0,2);a=w.players[0];place(a,6.3,4,h+8);a.jet=0;a.ground=false;
@@ -301,7 +343,7 @@ console.log('Crossing rows and 99/100 stay intact. Full layer awards 2,000, drop
  assert(arena.route({x:42,z:4,y:0},{x:38,z:4}),'bot crossing');
  place(p,42,4,0);p.role=1;p.yaw=-Math.PI/2;p.pitch=.88;
  arena.toggleHatch(p);assert(gate.sealed&&!gate.lower&&!gate.goal);
- arena.t++;arena.toggleHatch(p);assert(!gate.sealed&&gate.lower&&gate.goal);
+ reopen(arena,p,gate);assert(gate.lower&&gate.goal);
  console.log('Gallery crossings and guarded lift gaps on every side, bots and Trapper lock passed')
 }
 for(let team of [0,1]){
@@ -428,7 +470,7 @@ console.log('Both sides build upright at home, leave between drops and withstand
  assert(door.sealed&&!open(1)&&!open(4)&&!open(6));
  mirror.syncRooms(Net.unpack(Net.pack(arena,true).buffer).cells);
  assert(mirror.gates.get('4,4,8').sealed&&mirror.cells.every(c=>c[7]));
- arena.t+=1;other.role=1;other.yaw=0;other.pitch=.77;arena.toggleHatch(other);
+ other.role=1;other.yaw=0;other.pitch=.77;reopen(arena,other,door);
  assert(!door.sealed&&open(4)&&open(1));mirror.syncRooms(arena.cells);
  assert(!mirror.gates.get('4,4,8').sealed);
  for(let i=0;i<4;i++)arena.room(i+.5,-1.5,0,0,0,1);
@@ -438,6 +480,63 @@ console.log('Both sides build upright at home, leave between drops and withstand
  assert.equal(arena.cursor.first,10);
  arena.rebuild(arena.cells.slice(1));assert.equal(arena.cells.filter(c=>c[6]%7===0).length,1);
  console.log('Trapper access, obstruction, paired seals, network round trip and stable seventh chamber passed')
+}
+{
+ const arena=empty(),p=arena.players[0];
+ arena.room(.5,.5,0,0,0,1);arena.room(.5,1.5,0,1,1,0);
+ const door=arena.gates.get('4,4,8');
+ const hold={yaw:Math.PI,pitch:.77,unseal:true},press={...hold,hatch:true};
+ p.role=1;place(p,4,6,.375);
+ assert.equal(Sim.unsealTicks*Sim.dt,1.5);
+ const start=()=>arena.step({0:press});
+ start();assert(door.sealed);
+ tick(arena,100,{0:hold});assert(door.sealed&&!p.unseal,'holding seal must not reopen');
+ start();tick(arena,30,{0:hold});assert.equal(p.unseal,31);
+ arena.step({0:{...hold,unseal:false}});assert(!p.unseal&&door.sealed);
+ start();arena.step({0:{...hold,yaw:0}});assert(!p.unseal&&door.sealed);
+ start();arena.step({0:{...hold,jump:true}});
+ assert(!p.ground&&!p.unseal&&door.sealed);
+ assert.strictEqual(arena.hatchTarget(p),door,'airborne and still on target');
+ start();assert(!p.unseal&&door.sealed);
+ tick(arena,100,{0:hold});assert(p.ground&&!p.unseal&&door.sealed);
+ start();assert(p.unseal);arena.rebuild(arena.cells);
+ assert(!p.unseal&&arena.gates.get(door.key).sealed,'replacement hatch resets the timer');
+ reopen(arena,p,arena.gates.get(door.key));
+ tick(arena,42,{0:hold});assert(!arena.gates.get(door.key).sealed,'no automatic reseal');
+ console.log('Trapper must keep footing, aim and a continuous hold to unseal')
+}
+{
+ const host=new Net.Host(2),arena=host.w,mirror=empty();
+ host.join(0,{role:1});host.join(1,{role:1});
+ const [a,b]=arena.players;
+ arena.room(.5,.5,0,0,0,1);arena.room(.5,1.5,0,1,1,0);
+ const door=arena.gates.get('4,4,8');
+ place(a,4,6,.375);place(b,4,10,.375);
+ let snapshot,seq=0;
+ function step(press=false,send=true){
+ if(send)for(let id=0;id<2;id++)host.input(id,[{seq:seq++,yaw:id?0:Math.PI,pitch:.77,hatch:press,unseal:true}]);
+ host.step((id,ack,frame)=>{if(!id){
+ snapshot=Net.unpack(frame.buffer);
+ if(snapshot.cells)mirror.syncRooms(snapshot.cells)
+ }})
+ }
+ a.yaw=Math.PI;a.pitch=.77;arena.toggleHatch(a);
+ for(let i=0;i<36;i++)step(i===0);
+ assert.equal(snapshot.players[0].unseal,36);
+ assert.equal(snapshot.players[0].unsealKey,door.key);
+ const local=mirror.players[0];Object.assign(local,snapshot.players[0]);
+ for(let i=36;i<Sim.unsealTicks;i++)mirror.predict(local,{yaw:Math.PI,pitch:.77,unseal:true});
+ assert.equal(local.unseal,Sim.unsealTicks);
+ assert(mirror.gates.get(door.key).sealed,'prediction cannot open a hatch');
+ for(let i=36;i<Sim.unsealTicks-1;i++)step();
+ for(let i=0;i<3;i++)step(false,false);
+ assert.equal(a.unseal,Sim.unsealTicks-1,'missing input must not finish the hold');
+ assert(door.sealed&&a.unseal===b.unseal);
+ step();
+ assert(!door.sealed&&!a.unseal&&!b.unseal);
+ assert(!mirror.gates.get(door.key).sealed);
+ assert.equal(snapshot.events.filter(e=>e[0]==='hatch'&&!e[2]).length,1);
+ console.log('Trapper progress, network jitter, simultaneous holds and authoritative opening passed')
 }
 {
  const arena=empty(2),[keeper,p]=arena.players;
@@ -503,7 +602,7 @@ console.log('Both sides build upright at home, leave between drops and withstand
  place(p,4,6,8.375);p.pitch=-.78;p.yaw=0;
  arena.toggleHatch(p);assert(gate.sealed);
  assert(arena.blockRay({x:4,y:9,z:4},{x:0,y:-1,z:0},2)<1);
- arena.t++;arena.toggleHatch(p);assert(!gate.sealed);
+ reopen(arena,p,gate);
  arena.room(1.5,.5,0,0,0,1);
  let shared=arena.gates.get('8,4,4');
  assert(shared.lower&&shared.goal);
@@ -707,13 +806,15 @@ for(let launcher of [5,6]){
 }
 console.log('Warrior rockets, grenade bounce and fuse, interceptions, damage credit and cover passed');
 {
- let m=empty(4),[p,left,friend,right]=m.players;
+ let m=empty(5),[p,left,friend,right,finisher]=m.players;
  place(p,0,44);place(left,-1.7,42.6);place(right,1.7,42.6);place(friend,0,42.5);
+ place(finisher,6,44);
+ right.guard=4;
  tick(m,24,{0:{yaw:0,pitch:0,blade:true,draw:true}});m.step({0:{blade:true,cut:1,yaw:0,pitch:0}});tick(m,42);
- assert.equal(p.stats.fang,2);assert.equal(friend.hp,100);
- m.hurt(friend,right,40);assert.equal(p.stats.assists,1);
+ assert.equal(p.stats.fang,2);assert(friend.dead&&left.dead);assert.equal(p.kills,1);assert.equal(right.hp,34);
+ m.hurt(finisher,right,60);assert.equal(p.stats.assists,1);
 }
-console.log('Charged Fang sweeps both sides, spares teammates and records assists')
+console.log('Charged Fang sweeps both sides, cleaves an ally, respects armor and records assists')
 {
  const m=empty(2);
  assert.equal(m.baseY,0);assert.equal(m.lifts[0].y,0);
@@ -955,15 +1056,17 @@ console.log('Both spawn doors open for allies only, remain clear, close, ride an
  }
  assert(Math.abs(angle-2*Math.PI)<1e-6);
  tick(m,50,{0:{blade:true,yaw:-.21,pitch:.1}});
- assert.equal(p.stats.fang,4);assert.equal(friend.hp,100);
- for(let a of [front,left,right,behind])assert.equal(a.hp,28);
+ assert.equal(p.stats.fang,4);assert.equal(p.kills,4);assert.equal(m.score[0],4);
+ for(let a of [front,left,right,behind,friend])assert(a.dead);
+ const deaths=Net.unpack(Net.pack(m,false).buffer).events.filter(e=>e[0]==='kill');
+ assert.equal(deaths.length,5);assert(deaths.every(e=>e[6][0]===-3&&e[6][5].t>0));
  let cable=empty(3),[owner,victim,attacker]=cable.players;
  cable.add(box(0,20,0,35,1,35));place(owner,-4,1,20);place(victim,4,1,20);place(attacker,0,0,20);
  owner.role=1;attacker.role=0;
  cable.hooks=[{owner:0,target:1,length:8}];
  tick(cable,24,{2:{...draw,pitch:-.28}});tick(cable,1,{2:{blade:true,yaw:0,pitch:-.28,cut:1}});
  tick(cable,42);assert(cable.events.some(e=>e[0]==='sever'&&e[3]==='blade'));
- console.log('Fang tap duration, one full revolution, four single hits, friendly immunity and rear cable passed')
+ console.log('Fang tap duration, one full revolution, four enemies, one ally and rear cable passed')
 }
 
 {
@@ -1459,4 +1562,26 @@ console.log('Outward blast throw, airborne direction, cover, edge immunity and b
  assert.equal(!!r.spent,hit);assert.equal(q.stats.intercepts,+hit)
  }}
  console.log('Segmented rocket head, sleeve and fin interceptions, tilted misses, cover and rail passed')
+}
+{
+ // Four exposed sills sit just inside a full Huntjump from the 264 m ring.
+ const m=empty(),p=m.players[0];
+ const sills=m.boxes.filter(b=>b.k==='crown');
+ assert.equal(sills.length,4);
+ for(const lip of sills){
+ const dx=Math.sign(lip.x),dz=Math.sign(lip.z),yaw=Math.atan2(-dx,dz),pitch=1.06;
+ for(const charge of [Sim.chargeTicks-12,Sim.chargeTicks]){
+ m.spawn(p);place(p,40.32*dx,40.32*dz,264);p.charge=charge;
+ m.step({0:{launch:true,pitch,yaw}});
+ tick(m,117,{0:{yaw,pitch}});
+ if(charge<Sim.chargeTicks){assert(p.y<Sim.crownY);continue}
+ assert(p.ground&&p.y===Sim.crownY&&overlap(p,lip,.27));
+ assert(!m.sheltered(p));
+ // Nothing sits behind the player to hide in after a kill refills the jet.
+ p.jet=Sim.huntTicks;p.charge=Sim.chargeTicks;
+ m.step({0:{launch:true,yaw,pitch:1.52}});
+ for(let i=0;i<48;i++){tick(m,1);assert(p.y+1.82<=Sim.vaultLimit+.001)}
+ }
+ }
+ console.log('All four hanging sills require near-full charge, expose the player and prevent roof entry')
 }

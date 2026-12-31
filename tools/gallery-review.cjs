@@ -1,0 +1,94 @@
+'use strict';
+// Run the ordinary browser renderer at fixed viewpoints, without a HUD.
+const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..'),version=require('../Turmalin/package.json').version;
+const ref=path.join(root,'exports/builds/Turmalin-'+version+'.html');
+const shots={
+ Atlach:[43.34,0,4,Math.PI/2,.27,61],
+ Court:[-43.9,0,-4,-Math.PI/2,.255,61],
+ Rift:[44.32,4.68,4,Math.PI/2,.22,45],
+ Drowned:[44.22,8,4,Math.PI/2,.063,48],
+ Inverted:[0,279,26,0,.53,74],
+ Roof:[40.25,264,0,-Math.PI/2,1.05,78],
+ Lookout:[0,283.65,-27.55,Math.PI,.17,31,true],
+ Oculus:[4,255,1,-1.45,1.49,72]
+};
+function gallery(){
+ const captions={
+ Oculus:['The inverted city','Look up from the top of the playing field. Three rings of towers hang around the eye.'],
+ Inverted:['The four gates','Only the narrow stone sills are within reach. The gates have no parapets or rooms to hide in.'],
+ Roof:['From the last gallery','Stand on the inner edge at the middle of a wall. Face inward, aim 61° up and release a fully charged Huntjump.'],
+ Lookout:['Across the shaft','The underside of an occupied ledge lights up in team colours. Sky spears can still reach it.'],
+ Atlach:['The last toast','Look through the east glass at the start of a match. Behind the raised cup the cavern wall has split.'],
+ Rift:['The breach','A gap between the bones reveals a broken aqueduct and an arch of green light.'],
+ Drowned:['The drowned district','Climb one gallery to see the flooded ruins through the cleft. The banquet rises past them as towers grow in the shaft.'],
+ Court:['The host','Across the shaft the tentacled host still holds his cup. Dried tendons and cobwebs keep him company.']
+ };
+ const slides=Object.entries(captions).map(([key,[title,body]],i)=>{
+ const src=fs.readFileSync(path.join(root,'screenshots','Turmalin-'+version+'-'+key+'.jpg'),'base64');
+ return `<figure ${i?'hidden':''}><img src="data:image/jpeg;base64,${src}" alt="${title}">
+ <figcaption><h1>${title}</h1><p>${body}</p></figcaption></figure>`
+ }).join('');
+ const out=path.join(root,'exports/viewers/Turmalin-'+version+'-Gallery.html');
+ fs.mkdirSync(path.dirname(out),{recursive:true});
+ fs.writeFileSync(out,`<!doctype html><html lang="en"><meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1"><title>Turmalin · The inverted city</title>
+ <style>
+ *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#080e11;color:#e3ddcf;font:16px/1.5 system-ui;display:grid;place-items:center}
+ main{width:min(94vw,117vh,1120px);padding:16px 0}header,nav,figcaption{display:flex;align-items:center;gap:14px}
+ header{justify-content:space-between;margin-bottom:12px;color:#c2a77e;font:12px monospace;letter-spacing:.18em}
+ button{cursor:pointer;background:#152329;border:1px solid #335152;color:#a6e2d5;font:22px/1.4 system-ui;width:46px}
+ button:hover,button:focus{border-color:#e4ba83;color:white}figure{margin:0}img{width:100%;display:block}
+ figcaption{padding:18px 0 0;align-items:baseline}h1{font:normal clamp(22px,3vw,34px) Georgia;min-width:34%;margin:0}
+ p{margin:0;color:#a2b9ba;max-width:62ch}span{color:#8eaaa8}
+ @media(max-width:730px){figcaption{display:block}p{margin-top:8px}header{letter-spacing:.08em}nav{gap:7px}}
+ </style><main><header>TURMALIN · ${version}<nav><button aria-label="Previous view">←</button><span></span><button aria-label="Next view">→</button></nav></header>
+ <section aria-live="polite">${slides}</section></main>
+ <script>
+ const slides=document.querySelectorAll('figure'),buttons=document.querySelectorAll('button');let i=0;
+ function show(n){
+ i=(n+slides.length)%slides.length;
+ slides.forEach((s,j)=>s.hidden=i!==j);
+ document.querySelector('span').textContent=(i+1)+' / '+slides.length
+ }
+ buttons[0].onclick=()=>show(i-1);buttons[1].onclick=()=>show(i+1);
+ document.onkeydown=e=>{if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1)};
+ show(0)
+ </script></html>`);
+ console.log(out)
+}
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/google-chrome',headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
+ let errors=0;
+ try{
+ const w=Number(process.env.WIDTH)||1088;
+ const page=await browser.newPage({viewport:{width:w,height:Math.round(w*9/16)}});
+ page.on('pageerror',e=>{errors++;console.error(e.message.slice(0,800))});
+ page.on('console',e=>{if(e.type()==='error'){errors++;console.error(e.text().slice(0,1400))}});
+ await page.goto(pathToFileURL(ref).href);
+ await page.evaluate(async()=>{
+ const canvas=document.createElement('canvas'),world=new Sim.World(2);
+ const settings={fov:66,quality:1,hideWeapon:true,pbr:true,normals:true,motion:false,adaptive:false};
+ const ready=new Promise(r=>THREE.DefaultLoadingManager.onLoad=r);
+ const view=Arena(canvas,world,settings);
+ await ready;
+ window.captureBay=([x,y,z,yaw,pitch,fov,occupied])=>{
+ const p=world.players[0];
+ Object.assign(world.players[1],{dead:occupied?0:10,x:0,y:Sim.crownY,z:Sim.crownRadius,team:1,ground:true,yaw:0,pitch:0,shield:0,lift:-1});
+ Object.assign(p,{x,y,z,yaw,pitch,shield:0,lift:-1,blade:false,role:0});
+ settings.fov=fov;world.t=2.37;
+ view.frame(p,.016,{x:0,ads:false});
+ return canvas.toDataURL('image/jpeg',.94).split(',')[1]
+ }
+ });
+ for(const key of (process.argv.length>2?process.argv.slice(2):Object.keys(shots))){
+ const img=await page.evaluate(a=>window.captureBay(a),shots[key]);
+ const file=path.join(root,'screenshots','Turmalin-'+version+'-'+key+'.jpg');
+ fs.writeFileSync(file,Buffer.from(img,'base64'));console.log(file);
+ if(errors)break
+ }
+ if(errors)process.exitCode=1;
+ else if(process.argv.length===2)gallery()
+ }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1})

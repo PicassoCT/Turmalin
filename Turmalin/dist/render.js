@@ -199,6 +199,7 @@ fragmentShader:`varying vec2 v; uniform float time,overview,detailRange; uniform
 void main(){
  float edge=40.-max(abs(v.x),abs(v.y));
  if(overview>.5&&edge<0.)discard;
+ if(v.x>55.9&&v.y>-52.&&v.y<52.)discard;
  float t=time;
  vec2 p=v+vec2(.17,.072)*t;
  vec2 eddy=texture2D(flow,v*.011+vec2(-.005,.002)*t).rg-.5;
@@ -429,6 +430,8 @@ for(let side=0;side<4;side++){
  for(let i=0;i<=52;i++){
  let x=i*3.2-83.2,y=j*12-19+rand()*1.7,z=-(side%2?69:70)-rand()*6-Math.sin(i*.62)*2;
  row.push([x,y,z]);for(let a=0;a<side;a++)row[i]=[row[i][2],y,-row[i][0]];
+ // Recess the east rock shell behind the drowned cavern.
+ if(side===3&&typeof Ruins!=='undefined')row[i][0]+=142*Math.min(1,Math.max(0,(128-y)/31));
  if(i&&j)for(let v of [last[i-1],last[i],row[i],row[i],row[i-1],last[i-1]]){
  verts.push(...v);let f=.17+rand()*.1,r=Math.max(0,1-(y+10)/30);colors.push(f*.62+r*.4,f*.72,f*.83)}
  }last=row
@@ -454,6 +457,8 @@ function relief(name,normals,scale){
  return physical({map,normalMap,normalScale:new T.Vector2(scale,scale),roughness:.68,metalness:.18,emissiveMap:map,emissive:0x71706e})
 }
 const shrine=relief('idol.jpg','idol-normal.jpg',1.18),paving=relief('basalt.jpg','basalt-normal.jpg',1.04);
+const cities=typeof Ruins==='undefined'?[]:[false,true].map(roof=>Ruins.district(T,roof,field,paving.map,clockHeat));
+for(const city of cities)scene.add(city);
 planarUV(cliff,12);
 scene.add(new T.Mesh(cliff,physical({vertexColors:true,side:T.DoubleSide,normalMap:paving.normalMap,roughness:.87})));
 for(let m of [shrine,paving,panel,mat])warmStone(m);
@@ -587,7 +592,7 @@ shiftMosaic(0);
 function seal(x,y,z,size,rx=0,ry=0){
  part(x,y,z,size,size,1,0xffffff,mosaicMat,plane,rx,ry)
 }
-seal(0,314,0,79,Math.PI/2);
+seal(0,330,0,20,Math.PI/2);
 for(let s of [-1,1]){
  for(let y of [0,8,16]){
  seal(0,y+6.384,s*43.55,.97,0,s===1?0:Math.PI);
@@ -709,12 +714,13 @@ for(let s of [-1,1]){
  for(let i=-3;i<=3;i++){
  let z=i*16;
  for(let h=-1;h<=270;h+=16){
+ if(cities.length&&s===1&&(i===0||i===1)&&h<=31)continue;
  part(s*56.7,h,z,1.6,15.95,15.98,0xe4ddce,(i+3)%2?shrine:paving);
  for(let f of [-1,1])part(s*55.32,h,z+f*7.37,.81,16,.81,brassDark,mat,cyl)
  }
  for(let j=0;j<3;j++){
  let d=s*(45.32-.12*j);
- for(let a of [-1,1])conduit([[d,-10,z+a*6],[d,0,z+a*5.7],[d,9,z+a*(3+j*.56)],[d,14,z+a*(1+j*.48)],[d,20,z+a*.44]],.22,j%2?obsidian:pewter)
+ for(let a of [-1,1])conduit([[d,-10,z+a*7.8],[d,0,z+a*7.82],[d,9,z+a*(7.62-j*.16)],[d,14,z+a*(7.26-j*.35)],[d,20,z+a*7.82]],.17,j%2?obsidian:pewter)
  }
  }
  for(let h=-10;h<=267;h+=8)part(0,h+4,s*55.03,16,7.99,.29,0xf6e9db,shrine);
@@ -766,8 +772,36 @@ for(let s of [1,-1]){
 bake(scene,true);
 let racks=[];
 const gold=0xcb9650,oldGold=0x886036,marrow=0xd2ba92,shadowBone=0x806752;
+const fossilMap=fossilTile(T);
+const fossil=options=>fossilFinish(physical({roughness:.82,metalness:.025,...options}),fossilMap,settings.normals!==false);
+const marrowSkin=fossil(),joint=0xa08263;
 const velvet=physical({roughness:.93,metalness:0});
-const relicMetal=physical({roughness:.34,metalness:.63});
+const relicMetal=physical({roughness:.41,metalness:.61});
+const brocadeSeat=physical({roughness:.91,metalness:.015});
+for(const surface of [brocadeSeat,relicMetal]){
+ const cloth=surface===brocadeSeat;
+ surface.customProgramCacheKey=()=>cloth?'banquet-cloth':'banquet-bronze';
+ surface.onBeforeCompile=shader=>{
+ shader.uniforms.decayMap={value:paving.map};
+ shader.vertexShader='varying vec2 oldUv;\n'+shader.vertexShader.replace('#include <project_vertex>','oldUv=uv;\n#include <project_vertex>');
+ shader.fragmentShader='varying vec2 oldUv; uniform sampler2D decayMap;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+ #include <color_fragment>
+ float aging=texture2D(decayMap,fract(oldUv*vec2(4.,2.))).g;
+ ${cloth?`
+ vec2 quilting=oldUv*vec2(21.,8.);
+ vec2 seam=abs(fract(vec2(quilting.x+quilting.y,quilting.x-quilting.y))-.5);
+ float edgeThread=min(seam.x,seam.y);
+ float tuft=smoothstep(.0,.32,edgeThread);
+ diffuseColor.rgb*=vec3(.39+.38*tuft+1.6*aging);
+ diffuseColor.rgb+=vec3(.082,.042,.012)*(1.-smoothstep(.0,.034,edgeThread));
+ `:`
+ diffuseColor.rgb*=.49+2.6*aging;
+ float flute=sin(100.53*oldUv.x);
+ diffuseColor.rgb*=.77+.23*flute*flute;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.046,.126,.112),smoothstep(.105,.18,aging)*.71);
+ `}`)
+ }
+}
 const vessel=new T.LatheGeometry([[0,0],[.32,.01],[.32,.06],[.12,.11],[.065,.19],[.075,.57],[.31,.67],[.42,.84],[.45,1.08],[.48,1.11],[.43,1.14],[.37,.9],[.29,.79],[0,.72]].map(a=>new T.Vector2(...a)),24);
 const trim=new T.TorusGeometry(.5,.041,6,24);
 const cushion=new T.SphereGeometry(.5,24,16);
@@ -810,14 +844,15 @@ function feast(variant,guest,bay){
 
  const wine=[0x69182b,0x302444,0x144041][variant],fabric=[0x97263e,0x533150,0x206364][variant];
  const gilt=(x,y,z,w,h,d)=>part(x,y,z,w,h,d,gold,relicMetal);
- const pad=(x,y,z,w,h,d,c,angle=0)=>part(x,y,z,w,h,d,c,velvet,cushion,0,0,angle);
+ const pad=(x,y,z,w,h,d,c,angle=0)=>part(x,y,z,w,h,d,c,brocadeSeat,cushion,0,0,angle);
  const band=(x,y,z,d,c=gold)=>part(x,y,z,d,d,d,c,relicMetal,trim,Math.PI/2);
  const boneLine=(a,b,d,c=marrow)=>{
- rod(a,b,d,c);for(let pt of [a,b])orb(...pt,d*1.52,d*1.32,d*1.56,c)
+ rod(a,b,d,c,marrowSkin);
+ for(let pt of [a,b])orb(...pt,d*1.52,d*1.32,d*1.56,c===marrow?joint:c,marrowSkin)
  };
- function strand(points,diam,c,taper=0,count=9){
+ function strand(points,diam,c,taper=0,count=9,surface=marrowSkin){
  const path=new T.CatmullRomCurve3(points.map(a=>new V(...a))).getPoints(count);
- for(let i=1;i<=count;i++)rod(path[i-1].toArray(),path[i].toArray(),diam*(1-taper*(i-1)/count),c)
+ for(let i=1;i<=count;i++)rod(path[i-1].toArray(),path[i].toArray(),diam*(1-taper*(i-1)/count),c,surface)
  }
  // A deep padded daybed with a rolled headrest and gilded inlay.
  part(0,.71,0,12.5,.46,3.8,0x311a1c,panel);gilt(0,.88,0,12.6,.072,3.86);
@@ -834,7 +869,7 @@ function feast(variant,guest,bay){
  rod([x,.66,1.93],[x+.23,.87,1.93],.033,gold)
  }
  for(let z of [-1.65,1.65]){
- strand([[-3.4,.91,z],[-4.72,1.89,z],[-5.72,4.6,z],[-6.36,4.88,z],[-6.47,4.36,z],[-6.18,4.38,z]],.174,gold,.4,20);
+ strand([[-3.4,.91,z],[-4.72,1.89,z],[-5.72,4.6,z],[-6.36,4.88,z],[-6.47,4.36,z],[-6.18,4.38,z]],.174,gold,.4,20,relicMetal);
  orb(-6.19,4.36,z,.29,.29,.29,gold)
  }
  function cup(x,y,z,scale=1){
@@ -844,6 +879,7 @@ function feast(variant,guest,bay){
  band(x,y+.37*s,z,.7*s,oldGold);
  orb(x,y+.7*s,z,.84*s,.045*s,.84*s,0x310c1b)
  }
+ let toast=[-2.65,5.63,2.11];
  if(guest==='spider'){
  // Atlach rests against the bolster. The same transform places the stem
  // between the sculpted fingers on all three levels of detail.
@@ -864,25 +900,25 @@ function feast(variant,guest,bay){
  geo.computeVertexNormals();
  return geo
  });
- effigy=new T.Mesh(effigyLevels[1],physical({color:0xfff1de,vertexColors:!!collection.idol[0].tint,roughness:.88,metalness:.055}));
+ effigy=new T.Mesh(effigyLevels[1],fossil({color:0xfff1de,vertexColors:!!collection.idol[0].tint}));
  effigy.position.set(-.37,3.72,-.12);
  effigy.rotation.set(.13,-1.09,.24,'ZXY');
  effigy.scale.setScalar(1.25);
  bay.add(effigy);
  effigy.updateMatrix();
  const socket=(x,y,z)=>new V(x,y,z).applyMatrix4(effigy.matrix).toArray();
- cup(...socket(.605,1.4,2.405),1.12);
+ const hand=socket(.605,1.4,2.405);cup(...hand,1.12);toast=[hand[0],hand[1]+.84,hand[2]];
  }else{
  // Original arachnid skeleton for installations without the sculpture.
  for(let j=0;j<11;j++){
  let t=j/10,r=.76+1.92*Math.sin(t*3.14);
- part(.26+3.48*t,3.06-.22*t,-.5,r,r,r,marrow,mat,trim,0,1.57,.14)
+ part(.26+3.48*t,3.06-.22*t,-.5,r,r,r,marrow,marrowSkin,trim,0,1.57,.14)
  }
- orb(-.56,3.39,0,2.17,1.62,2.11,marrow);
+ orb(-.56,3.39,0,2.17,1.62,2.11,marrow,marrowSkin);
  for(let i=0;i<6;i++)orb(-1.32+i*.29,3.65+.14*Math.sin(i*.62),.88,.27,.39,.31,0x170d0a);
  for(let s of [-1,1])for(let i=0;i<4;i++){
  let q=[-.6+i*.36,3.12,.15],k=[s*(1.9+i*.95),6.87-i*.73,-1+i*.78],a=[s*(.65+i*.83),7-i*.73,1+i*.53];
- boneLine(q,k,.21);boneLine(k,a,.145);rod(a,[a[0]-s*.46,a[1]-.66,a[2]+.16],.21,marrow,mat,spike)
+ boneLine(q,k,.21);boneLine(k,a,.145);rod(a,[a[0]-s*.46,a[1]-.66,a[2]+.16],.21,marrow,marrowSkin,spike)
  }
  boneLine([-.84,3.01,.36],[-1.69,3.68,1.78],.15);
  boneLine([-1.69,3.68,1.78],[-2.65,4.75,2.11],.12);cup(-2.65,4.75,2.11,1.2)
@@ -893,8 +929,8 @@ function feast(variant,guest,bay){
  const spine=t=>[.42-3.85*t,2.11+(2.18+lift)*t-.32*Math.sin(t*Math.PI),-.37-.35*t];
  for(let i=0;i<=19;i++){
  let p=spine(i/19);
- orb(...p,.31,.32,.38,i%2?marrow:0xba9970);
- rod(p,[p[0]-.23,p[1]+.14,p[2]-.29],.17,shadowBone,mat,spike)
+ orb(...p,.31,.32,.38,i%2?marrow:0xba9970,marrowSkin);
+ rod(p,[p[0]-.23,p[1]+.14,p[2]-.29],.17,shadowBone,marrowSkin,spike)
  }
  for(let i=0;i<10;i++){
  let t=.32+i*.06,[x,y,z]=spine(t),r=.56+.47*Math.sin((i+1)*Math.PI/11);
@@ -909,13 +945,13 @@ function feast(variant,guest,bay){
  let last=[.36,2.38,0];
  for(let i=1;i<=29;i++){
  let t=i/29,p=[.36+6.6*t-.7*t*t,2.38+.96*Math.sin(t*5.8)-1.12*t*t+1.23*t,2.52*t*t],r=.62*(1-.83*t);
- rod(last,p,r*1.21,shadowBone);orb(...p,r,r*1.36,r*1.3,marrow);
- rod(p,[p[0]-.12,p[1]+r*2,p[2]],r*.5,marrow,mat,spike);
+ rod(last,p,r*1.21,shadowBone,marrowSkin);orb(...p,r,r*1.36,r*1.3,marrow,marrowSkin);
+ rod(p,[p[0]-.12,p[1]+r*2,p[2]],r*.5,marrow,marrowSkin,spike);
  if(i%5===1)part(...p,r*1.53,r*1.53,r*1.53,gold,relicMetal,trim,0,Math.PI/2);
  last=p
  }
  }else for(let s of [-1,1]){
- orb(.37,2.32,s*.42,.97,1.04,.46,0xaa906c);
+ orb(.37,2.32,s*.42,.97,1.04,.46,0xaa906c,marrowSkin);
  let knee=[2.6,2.2+(s>0?.11:.97+variant*.2),s*.64],ankle=[4.97,2.1,s*.84];
  boneLine([.55,2.26,s*.47],knee,.27);boneLine(knee,ankle,.205);
  boneLine([2.62,knee[1]-.12,knee[2]+.16],[4.88,2,ankle[2]+.13],.091);
@@ -927,8 +963,8 @@ function feast(variant,guest,bay){
  // A bleached mantle, six empty sockets and a beard of jointed feelers.
  const king=guest==='host',cx=-2.95,cy=h+.12;
  boneLine(spine(1),[cx,cy,.25],.4);
- part(cx-.28,cy+.52,-.1,2.52,king?2.89:2.08,2.25,marrow,mat,sphere,-.28,0,.39);
- orb(cx,cy,.64,2.15,1.56,1.46,0xb79877);
+ part(cx-.28,cy+.52,-.1,2.52,king?2.89:2.08,2.25,marrow,marrowSkin,sphere,-.28,0,.39);
+ orb(cx,cy,.64,2.15,1.56,1.46,0xb79877,marrowSkin);
  for(let s of [-1,1]){
  for(let i=0;i<3;i++){
  let x=cx+s*(.41+.28*i),y=cy+.12+i*.25,z=1.29-i*.16,d=.55-i*.085;
@@ -949,7 +985,7 @@ function feast(variant,guest,bay){
  const curl=new T.CatmullRomCurve3(knots.map(p=>new V(...p))).getPoints(15);
  for(let k=1;k<14;k++){
  const r=.155*(1-k/21),pt=curl[k];
- orb(pt.x,pt.y,pt.z+r*.65,r,r*.79,r*.55,k%5?ivory:gold)
+ orb(pt.x,pt.y,pt.z+r*.65,r,r*.79,r*.55,k%5?ivory:gold,k%5?marrowSkin:relicMetal)
  }
  }
  if(king){
@@ -964,16 +1000,16 @@ function feast(variant,guest,bay){
  const neck=new T.CatmullRomCurve3([spine(1),[-3.72,h+.16,0],[-3.22,h+1.36,-.18],[-2,h+1.23,.14]].map(p=>new V(...p))).getPoints(16);
  for(let i=0;i<neck.length;i++){
  let p=neck[i];
- orb(p.x,p.y,p.z,.33,.36,.41,i%4?marrow:gold);
- rod(p.toArray(),[p.x-.42,p.y+.13,p.z-.14],.17,shadowBone,mat,spike)
+ orb(p.x,p.y,p.z,.33,.36,.41,i%4?marrow:gold,i%4?marrowSkin:relicMetal);
+ rod(p.toArray(),[p.x-.42,p.y+.13,p.z-.14],.17,shadowBone,marrowSkin,spike)
  }
- part(-1.97,h+1.24,.15,1.96,1.18,1.41,marrow,mat,sphere,.13,-.25,-.28);
+ part(-1.97,h+1.24,.15,1.96,1.18,1.41,marrow,marrowSkin,sphere,.13,-.25,-.28);
  orb(-1.77,h+1.25,.78,.85,.69,.32,0x1d1012);
  part(-1.77,h+1.26,.9,.81,.76,.8,oldGold,relicMetal,trim);
  for(let s of [-1,1])strand([[-1.46,h+1.09,.29],[-.55,h+.78+s*.16,.82],[.29,h+.09+s*.18,1.54],[.73,h-.59+s*.19,1.75]],s>0?.36:.2,s>0?marrow:shadowBone,.93,16);
  for(let i=0;i<9;i++){
  let t=i/8;
- rod([-2.27,h+1.58,.08],[-4.8+2.17*t,h+1.51+1.29*t,-1],.21,i%2?gold:marrow,mat,spike)
+ rod([-2.27,h+1.58,.08],[-4.8+2.17*t,h+1.51+1.29*t,-1],.21,i%2?gold:marrow,i%2?relicMetal:marrowSkin,spike)
  }
  }else if(guest==='conch'){
  // A spiral shell, ring of teeth and two additional pairs of drinking arms.
@@ -982,14 +1018,14 @@ function feast(variant,guest,bay){
  for(let j=0;j<72;j++){
  let a=j*.207,r=.13+.101*a,x=-3.37+r*Math.cos(a),y=h+.43+r*Math.sin(a);
  let p=[x,y,.54-.05*a];
- if(prev)rod(prev,p,.31+.026*a,marrow);
- rod(p,[x+.45*Math.cos(a),y+.45*Math.sin(a),.84],.16,j%5?shadowBone:gold,mat,spike);
+ if(prev)rod(prev,p,.31+.026*a,marrow,marrowSkin);
+ rod(p,[x+.45*Math.cos(a),y+.45*Math.sin(a),.84],.16,j%5?shadowBone:gold,j%5?marrowSkin:relicMetal,spike);
  prev=p
  }
  orb(-3.02,h,.91,1.52,1.51,.44,0x1e1218);
  for(let j=0;j<22;j++){
  let a=j*Math.PI/11;
- rod([-3.02+.72*Math.cos(a),h+.72*Math.sin(a),1.01],[-3.02+.42*Math.cos(a),h+.42*Math.sin(a),1.26],.15,marrow,mat,spike)
+ rod([-3.02+.72*Math.cos(a),h+.72*Math.sin(a),1.01],[-3.02+.42*Math.cos(a),h+.42*Math.sin(a),1.26],.15,marrow,marrowSkin,spike)
  }
  for(let i=0;i<4;i++){
  const x=-1.52+1.53*i,y=h+.64+.51*Math.sin(1.7*i),z=.3+.3*i;
@@ -999,9 +1035,9 @@ function feast(variant,guest,bay){
  }
  }else{
  boneLine(spine(1),head,.28);
- part(-3.65,h+.24,-.33,1.88,1.61,2.22,marrow,mat,sphere,-.28,0,.27);
- orb(-3.24,h,.53,1.43,1.16,1.05,0xb19772);
- orb(-3.05,h-.45,.79,1.12,.57,.79,marrow);
+ part(-3.65,h+.24,-.33,1.88,1.61,2.22,marrow,marrowSkin,sphere,-.28,0,.27);
+ orb(-3.24,h,.53,1.43,1.16,1.05,0xb19772,marrowSkin);
+ orb(-3.05,h-.45,.79,1.12,.57,.79,marrow,marrowSkin);
  orb(-2.95,h-.84,.79,.92,.35,.55,0x231613);
  for(let s of [-1,1]){
  let x=-3.27+s*.385;
@@ -1012,8 +1048,8 @@ function feast(variant,guest,bay){
  strand([[-3.7+s*.72,h+.33,.09],[-4.1+s*1.24,h+.92,-.1],[-4.7+s*1.66,h+1.04,-.43],[-4.93+s*1.74,h+1.64,-.91]],.32,0xc0a37a,1,16);
  for(let k=0;k<6;k++){
  let x=-3.05+s*k*.085,z=1.19-k*.037;
- rod([x,h-.56,z],[x+.08,h-.84-(k===4?.23:0),z+.04],.1,ivory,mat,spike);
- rod([x+.15,h-1,z],[x+.17,h-.84,z],.085,marrow,mat,spike)
+ rod([x,h-.56,z],[x+.08,h-.84-(k===4?.23:0),z+.04],.1,ivory,marrowSkin,spike);
+ rod([x+.15,h-1,z],[x+.17,h-.84,z],.085,marrow,marrowSkin,spike)
  }
  }
  orb(-3.09,h-.29,1.145,.27,.32,.18,0x271917);
@@ -1042,6 +1078,7 @@ function feast(variant,guest,bay){
  boneLine([x,1.21,2.4],[x+.05,.78+Math.abs(2-j)*.104,2.43],.077)
  }
  }
+ if(typeof Ruins!=='undefined')Ruins.threads(T,bay,guest,variant,effigy,toast);
  // Low offering table, repoussé dishes, pomegranates, grapes and amphora.
  part(2,.65,2.96,6.35,.2,1.91,0x3e2420);gilt(2,.75,2.96,6.45,.09,1.95);
  for(let x of [-.85,4.81])part(x,.35,2.96,.21,.65,.82,oldGold);
@@ -1052,7 +1089,7 @@ function feast(variant,guest,bay){
  if(x<1){
  for(let j=0;j<4;j++){
  let z=2.49+.26*j;
- strand([[x-.72,1.06,z],[x-.14,1.36,z-.05],[x+.56,1.14,z+.08],[x+.83,1.51,z+.06]],.042,0x84613e,.7,7);
+ strand([[x-.72,1.06,z],[x-.14,1.36,z-.05],[x+.56,1.14,z+.08],[x+.83,1.51,z+.06]],.042,0x84613e,.7,7,mat);
  for(let i=0;i<6;i++){
  let t=i*.21,point=[x-.59+t,1.11+.17*Math.sin(3*t)+.06*(i%2),z+.04*Math.cos(4*i+j)];
  rod(point,[point[0]-.095,point[1]+.14,point[2]+.08],.021,0x735334);
@@ -1074,7 +1111,7 @@ function feast(variant,guest,bay){
  orb(4,1.48,2.97,1.05,1.52,1.06,0x763529);
  part(4,2.23,2.97,.45,.87,.45,oldGold,relicMetal,cyl);
  for(let y of [2.28,2.56,2.69])band(4,y,2.97,.59);
- for(let s of [-1,1])strand([[4+s*.15,2.39,2.97],[4+s*.71,2.21,2.97],[4+s*.42,1.61,2.97]],.091,gold);
+ for(let s of [-1,1])strand([[4+s*.15,2.39,2.97],[4+s*.71,2.21,2.97],[4+s*.42,1.61,2.97]],.091,gold,0,9,relicMetal);
  part(-.99,.84,3.41,.63,.66,.63,gold,relicMetal,vessel);
 }
 for(let s of [-1,1]){
@@ -1095,14 +1132,8 @@ if(collection&&collection.lance){
  tex.colorSpace=fire.colorSpace=T.SRGBColorSpace;
  lance={geo:restored(d,8),material:physical({map:tex,normalMap:settings.normals===false?null:loader.load(d.Normal),roughness:.44,metalness:.35,emissive:0xef9047,emissiveMap:fire,emissiveIntensity:1.75})}
 }
-// Far above the shaft, a lidless eye and long curled tendrils.
+// The lidless eye watches from between the city's copper avenues.
 orb(0,337,0,26,13,26,black);orb(0,331,0,11,3,11,red,flat);orb(0,329.8,0,2,1,9,black);
-for(let k=0;k<19;k++){
- let a=k*2.4,pt=[0,337,0];
- for(let i=1;i<=29;i++){
- let b=a+.8*Math.sin(i*.15),r=i*1.33,to=[Math.sin(b)*r,337-i*.54+Math.sin(k+i*.27)*6,Math.cos(b)*r];
- rod(pt,to,3.8-i*.115,0x30222b);pt=to
- }}
 bake(scene,true);
 // The artist slot renders the same local mesh in flight and on the ground.
 // Atlas quadrants: fretted light, arched relief, bronze deck, ribbed side light.
@@ -1471,6 +1502,7 @@ function showRooms(dt,p,god){
 }
 
 let count=0,layout=world.layout,terrainRoot=group(scene);
+const sills=world.boxes.filter(b=>b.k==='crown');
 const apron=[0,3,6.7,10,14,18,22,26,30,34,38,42,45];
 function terrain(){
  if(layout!==world.layout){
@@ -1481,7 +1513,23 @@ function terrain(){
  for(;count<world.boxes.length;count++){
  let b=world.boxes[count],{x,y,z,w,h,d,k}=b,c=Sim.palette[b.shape]||team(b.team);if(k==='altar'||k==='buttress')continue;
  if(b.interior)continue;
- if(k==='refuge'){
+ if(k==='crown'){
+ // The illuminated underside can be read from the top gallery. Above
+ // the landing there are no parapets or other pieces of cover.
+ part(x,y-h/2,z,w,h,d,0x645e55,paving);
+ part(x,y-h+.11,z,w+.046,.086,d+.046,0xb99864,flat);
+ const side=!!x;
+ for(let a of [-1,1]){
+ const u=side?x:x+a*2.52,v=side?z+a*2.52:z;
+ rod([u,y-h-.012,v],[u,y-h-.56,v],.27,brassDark,mat,spike);
+ orb(u,y-.49,v,.14,.13,.14,0xb4e4cd,flat)
+ }
+ for(let n=0;n<3;n++)for(const a of [-1,1]){
+ const t=(n-1)*.52;
+ const pt=(i,j)=>side?[x+i*Math.sign(x),y-h-.016,z+j]:[x+j,y-h-.016,z+i*Math.sign(z)];
+ rod(pt(t-.18,0),pt(t+.18,.51*a),.066,0x80b699,flat)
+ }
+ }else if(k==='refuge'){
  part(x,y-h/2,z,w,h,d,0xd3c5a6,paving);
  for(let a of [-1,1]){
  glow(a*3.23,y+.02,z,.12,.028,5.3,c);
@@ -1776,11 +1824,12 @@ function bladeLight(p,pt,active){
  return [a.x+f*(b.x-a.x),a.y+f*(b.y-a.y),a.z+f*(b.z-a.z)]
  };
  for(let i=start;i<last;i++){
- let k=1-(p.strike-i-1)/10,a=edge(i,1),b=edge(i+1,1);
+ const next=Math.min(i+1,last);
+ let k=1-(p.strike-next)/10,a=edge(i,1),b=edge(next,1);
  rod(a,b,.024*k,k>.8?0xffebad:k>.45?0xffaf3e:0xff6317,flat);
  rod(a,b,.085*k,hot,plume);glint(b,hot,.31*k);
- rod(edge(i,.965),edge(i+1,.965),.052*k,0xff9f38,plume);
- if(k>.43)rod(edge(i,.877),edge(i+1,.877),.014*k,0xffdd8f,plume)
+ rod(edge(i,.965),edge(next,.965),.052*k,0xff9f38,plume);
+ if(k>.43)rod(edge(i,.877),edge(next,.877),.014*k,0xffdd8f,plume)
  }
 }
 function fang(p,local){
@@ -1792,7 +1841,7 @@ function fang(p,local){
  let normal=new V().crossVectors(v,edge).normalize();
  let pt=(t,w=0,z=0)=>h.clone().addScaledVector(v,t).addScaledVector(edge,w).addScaledVector(normal,z).toArray();
  bladeLight(p,pt,active);
- let steel=0x9ca6a8,c=local?0xff9f50:team(p.team);
+ let steel=0x9ca6a8,c=p.brace>0?0xb7ecff:local?0xff9f50:team(p.team);
  let start=[p.x+right.x*.32,p.y+(p.crouch?.43:1.04),p.z+right.z*.32];
  if(local){rod(start,pt(0),.162,iron);orb(...pt(-.035),.163,.165,.19,p.form===2?0xa9bbc0:black)}
  // A narrow fork and a weighted tail mark the Trapper's polearm. Its
@@ -1824,6 +1873,10 @@ function fang(p,local){
  for(let j=0;j<4;j++)rod(pt(.022*j-.096),pt(.022*j-.079),.106,metal);
  let m=new T.Matrix4().makeBasis(edge,v,normal.clone().negate());m.setPosition(h);
  stash.push({geo:bladeGeo,material:bladeMat,color:0x9caec9,m});
+ if(p.brace>0){
+ rod(pt(.14,-.2),pt(.14,.2),.034,c,plume);
+ rod(pt(.23,.05),pt(1.55,.05),.022,c,plume)
+ }
  for(let i=1;i<spine.length;i++){
  let [t,l,r]=spine[i],[t0,l0,r0]=spine[i-1];
  rod(pt(t0,l0),pt(t,l),.014,active?ivory:c,flat);
@@ -1938,13 +1991,21 @@ function distantFighter(p){
  orb(...tip.toArray(),.088,.088,.088,glowColors[type],flat)
 }
 function fighter(p,doll=null,unarmed=false,exportRig=null){
- if(!doll&&p.strike&&Sim.fullSweep(p))p={...p,yaw:Sim.fangYaw(p)};
  const j=doll?doll.j:rig.pose(p,world.t),dead=!!doll,android=p.form===1,sea=p.form===2;
  const role=p.role,c=dead?0x423629:team(p.team),shell=role===2?0xeeddb9:android?0xd5c8ae:0x41404a;
  const detail=Sim.dist(camera.position,p)<32||unarmed,accent=android?0x7f5730:brassEdge;
- const side=new V().subVectors(j[4],j[3]).normalize(),up=new V().subVectors(j[1],j[0]).normalize();
+ const split=doll&&doll.split,cuts=split&&split.cuts,waist=cuts&&cuts[1];
+ const side=new V().subVectors(j[4],j[3]).normalize(),up=new V().subVectors(j[1],j[waist?waist.right:0]).normalize();
  const aft=new V().crossVectors(side,up).normalize();side.crossVectors(up,aft).normalize();
  const frame=new T.Matrix4().makeBasis(side,up,aft).setPosition(j[1]);
+ let hips=frame,cutHeight=-Infinity;
+ if(waist){
+ const lift=j[waist.left].clone().sub(j[0]).normalize();
+ const back=j[10].clone().sub(j[9]).cross(lift).normalize();
+ const across=new V().crossVectors(lift,back);
+ hips=new T.Matrix4().makeBasis(across,lift,back).setPosition(j[0].clone().addScaledVector(lift,.549));
+ cutHeight=-.549*(1-waist.f)
+ }
  const start=stash.length;
  // Socket the palms first, then bend each forearm toward its contact.
  const kitType=Sim.gunType(p);
@@ -1969,7 +2030,10 @@ function fighter(p,doll=null,unarmed=false,exportRig=null){
  }
  function band(x,y,z,w,h,d,col){part(x,y,z,w,h,d,col,flat)}
  if(!sea){
- plate(0,-.343,0,.323,.5,.272,night);
+ if(waist&&cutHeight>-.59&&cutHeight<-.095){
+ plate(0,(cutHeight-.593)/2,0,.323,cutHeight+.593,.272,night);
+ plate(0,(cutHeight-.093)/2,0,.323,-.093-cutHeight,.272,night)
+ }else plate(0,-.343,0,.323,.5,.272,night);
  plate(0,-.541,0,.393,.205,.26,black);
  plate(0,.039,0,.186,.23,.166,black);
  if(!android)trim(0,-.117,0,.484,.322,.32,shell);
@@ -2060,7 +2124,10 @@ function fighter(p,doll=null,unarmed=false,exportRig=null){
  }
  if(sea&&role===1)for(let i=-1;i<=1;i++)orb(i*.107,-.038,-.452,.081,.081,.046,red,flat);
  if(sea&&role===3)rod([0,.29,0],[0,.58,.17],.104,brassEdge,mat,spike);
- for(let i=start;i<stash.length;i++){stash[i].m.premultiply(frame);stash[i].joint=1}
+ for(let i=start;i<stash.length;i++){
+ const lower=waist&&!sea&&stash[i].m.elements[13]<cutHeight;
+ stash[i].m.premultiply(lower?hips:frame);stash[i].joint=lower?0:1
+ }
  if(!sea){
  let first=stash.length;
  // Individual helmet, visor and occipital crest, pitched about the neck.
@@ -2091,11 +2158,17 @@ function fighter(p,doll=null,unarmed=false,exportRig=null){
  orb(-.135,.014,-.2,.059,.059,.018,c,flat)
  }
  let skull=frame.clone().setPosition(j[2]);
+ if(cuts&&cuts[2])skull.multiply(new T.Matrix4().makeRotationZ(doll.age*5.2));
  if(!dead)skull.multiply(new T.Matrix4().makeRotationX(p.pitch*.66));
  for(let i=first;i<stash.length;i++){stash[i].m.premultiply(skull);stash[i].joint=2}
  }
  function link(a,b,d,col,geo=cyl,matl=armor){rod(j[a].toArray(),j[b].toArray(),d,col,matl,geo)}
  function armorLimb(a,b,d,slim=false){
+ const cut=cuts&&cuts[b];
+ if(cut&&a<split.count){
+ armorLimb(a,cut.left,d,slim);armorLimb(cut.right,b,d,slim);
+ return
+ }
  const h=j[a].distanceTo(j[b]),axis=new V().subVectors(j[a],j[b]).normalize();
  const back=new V().crossVectors(side,axis).normalize(),right=new V().crossVectors(axis,back);
  const base=new T.Matrix4().makeBasis(right,axis,back).setPosition(j[a].clone().lerp(j[b],.5));
@@ -2112,14 +2185,14 @@ function fighter(p,doll=null,unarmed=false,exportRig=null){
  let padStart=stash.length;let knee=j[11+k].clone().addScaledVector(aft,-.057);
  orb(...knee.toArray(),.146,.146,.119,night,armor);
  let pad=stash.length;trim(0,0,-.05,.148,.166,.096,shell);
- let kneeBase=frame.clone().setPosition(knee);
+ let kneeBase=hips.clone().setPosition(knee);
  for(let i=pad;i<stash.length;i++)stash[i].m.premultiply(kneeBase);
  orb(...j[9+k].toArray(),.164,.144,.158,black);
  for(let i=padStart;i<stash.length;i++)stash[i].joint=11+k;stash[stash.length-1].joint=9+k;
  let foot=j[13+k].clone().addScaledVector(aft,-.054);
  let l=stash.length;plate(0,-.023,0,.167,.155,.296,shell);
  part(0,-.069,0,.166,.046,.273,night,armor);
- let base=frame.clone().setPosition(foot);
+ let base=hips.clone().setPosition(foot);
  for(let i=l;i<stash.length;i++){stash[i].m.premultiply(base);stash[i].joint=13+k}
  }
  if(unarmed){j[k+5].copy(j[k+3]).addScaledVector(up,-.313).addScaledVector(side,k?.084:-.084);j[k+7].copy(j[k+5]).addScaledVector(up,-.31).addScaledVector(aft,-.082)}
@@ -2153,14 +2226,27 @@ function fighter(p,doll=null,unarmed=false,exportRig=null){
  for(let e=l;e<stash.length;e++)stash[e].bracer=true
  }
  }
- if(sea)for(let i=15;i<j.length;i+=4)for(let h=0;h<3;h++){
+ if(sea)for(let i=15;i<(split?split.count:j.length);i+=4)for(let h=0;h<3;h++){
  let first=stash.length,a=j[i+h],b=j[i+h+1];
+ const cut=cuts&&cuts[i+h+1];
+ if(cut){
+ rod(a.toArray(),j[cut.left].toArray(),.072-h*.015,0x497986,ceramic);
+ rod(j[cut.right].toArray(),b.toArray(),.07-h*.015,0x527c84,ceramic);
+ continue
+ }
  let mid=a.clone().lerp(b,.49);
  mid.x+=.052*Math.cos(i+h);mid.z+=.05*Math.sin(i+h);
  rod(a.toArray(),mid.toArray(),.072-h*.015,0x497986,ceramic);
  rod(mid.toArray(),b.toArray(),.07-h*.015,0x527c84,ceramic,h===2?spike:cyl);
  rod(mid.toArray(),mid.clone().lerp(b,.123).toArray(),.078-h*.014,accent,armor);
  orb(...j[i+h].toArray(),.083,.087,.085,accent,ceramic);for(let n=first;n<stash.length;n++)stash[n].joint=i+h
+ }
+ if(split)for(const [partId,cut] of Object.entries(cuts)){
+ const r=partId==1?.255:partId==2?.115:partId>=15?.064:.098;
+ for(const end of [cut.left,cut.right]){
+ orb(...j[end].toArray(),r,r*.49,r,sea?0x2da4a0:android?0x9b5932:0x591e23,armor);
+ if(doll.age<.14)orb(...j[end].toArray(),r*.75,r*.46,r*.75,sea?blue:hot,plume)
+ }
  }
  if(dead&&doll.burn){
  const age=doll.burn;
@@ -3654,6 +3740,12 @@ function event(e,me){
  if(e[0]==='dissolve')for(let [x,z,h] of e[2]){
  for(let a of [-1,1])for(let b of [-1,1])burst([x*8+a*3.4,h*8+5,z*8+b*3.4],team(e[1]),7)
  }
+ if(e[0]==='deflect'){
+ const at=e[2];
+ contact(at,'clang');burst(at,0xd4faff,6);
+ effects.push({from:at,to:e[3],life:.065,c:0xabedff});
+ if(e[1]===me)kick=Math.max(kick,.63)
+ }
  if(['clang','slash','chip'].includes(e[0])){
  const at=e.slice(1,4);
  contact(at,e[0]);burst(at,e[0]==='slash'?red:ivory,e[0]==='clang'?7:5)
@@ -3762,6 +3854,20 @@ function fatalView(dead,dt){
  fighter(body.p,body);
  camera.position.copy(d.at).addScaledVector(d.offset,1-.23*zoom);
  camera.lookAt(focus);camera.fov=65-38*zoom;
+ if(info&&info[0]===-3&&progress<.9){
+ // Bring the edge through the transmitted contact plane at the instant
+ // the two ragdoll halves start to move. Respect the recorded wall clip.
+ const axis=new V(...info[3]).sub(d.from),span=axis.length();
+ const travel=new V(...info[4]),side=travel.clone().cross(axis).normalize();
+ if(span>.01&&side.lengthSq()>.5){
+ axis.normalize();
+ const width=axis.clone().cross(side);
+ const here=d.from.clone().addScaledVector(travel,(progress-.6)*2.65);
+ const m=new T.Matrix4().makeBasis(width,axis,side).scale(new V(1,span/1.67,1)).setPosition(here);
+ stash.push({geo:bladeGeo,material:bladeMat,color:0x9caec9,m});
+ rod(here.toArray(),here.clone().addScaledVector(axis,span).toArray(),.025,ivory,plume)
+ }
+ }
  if(info&&info[0]>=0){
  const dir=d.from.clone().sub(d.at),span=Math.min(6,dir.length());
  dir.normalize();
@@ -3806,9 +3912,33 @@ function frame(p,dt,u){
  let phi=lamp.position.x*3.1;
  lamp.intensity=8.1+Math.sin(t*12+phi)*1.12+Math.sin(t*20.8-phi)*.57
  }
+ for(const city of cities)city.visible=!god;
+ // A crouched occupant still lights the lip facing the shaft. If both
+ // teams contest it, each gets half of the same inlaid strip.
+ if(!god&&p.y>180)for(const b of sills){
+ let sides=0;
+ for(const q of w.players)if(!q.dead&&q.id!==w.control&&q.ground&&
+ Math.abs(q.y-b.y)<.06&&Sim.overlap(q,b))sides|=1<<q.team;
+ if(!sides)continue;
+ for(let i=0;i<2;i++)if(sides&(1<<i)){
+ let span=sides===3?2.36:4.72,offset=sides===3?(i?1:-1)*1.18:0;
+ for(const edge of [-1,1]){
+ const inset=edge*1.16;
+ glow(b.x?b.x+inset:offset,b.y-b.h,b.z?b.z+inset:offset,
+ b.x?.23:span,.14,b.z?.23:span,team(i))
+ }
+ }
+ }
  for(let rack of racks){
  rack.position.y=w.baseY-.6+.32*Math.sin(t*.4);
- for(let o of rack.children)if(o.isGroup)o.visible=!god&&(rack.position.x-p.x)**2+(rack.position.y-p.y)**2+(p.z+Math.sign(rack.position.x)*-o.position.x)**2<(qualityFactor<.8?22:47)**2
+ for(let o of rack.children)if(o.isGroup){
+ const r2=(rack.position.x-p.x)**2+(rack.position.y-p.y)**2+(p.z-Math.sign(rack.position.x)*o.position.x)**2;
+ o.visible=!god&&r2<(qualityFactor<.8?22:47)**2;
+ if(o.userData.silk){
+ o.userData.silk.visible=r2<(qualityFactor<.8?15:29)**2;
+ o.userData.sinews.visible=r2<(qualityFactor<.8?17:32)**2
+ }
+ }
  }
  if(effigy&&effigy.parent.visible){
  const d=Math.hypot(p.x-51,p.y-w.baseY-3.5,p.z-4);
@@ -3948,9 +4078,18 @@ function frame(p,dt,u){
  previousFloor=p.ground&&!p.dead?p.y:null;
  stepOffset*=Math.exp(-dt*20);
  camera.position.set(p.x,p.y+(p.dead?.38:1.58-sway)+motion*(Math.sin(bob*2)*.027*zoom-fall-stepOffset),p.z);
- let effort=p.blade&&p.strike?Math.sin(2*Math.PI*p.strike/Sim.bladeDuration(p.cut)):0;
- camera.rotation.set(viewPitch+motion*(kick*.009+.019*effort+hitPitch*hit),-viewYaw,p.dead?-.39:motion*(bank*.127*(1-.72*ads)+hit*hitRoll-.024*u.x*zoom+.004*Math.sin(bob)*zoom+effort*p.sxCut*.029),'YXZ');
- camera.fov=settings.fov-ads*(Sim.gunType(p)===4&&!p.blade?settings.fov*.65:24)+motion*(zoom*4+Math.abs(bank)*2)
+ let effort=p.blade&&p.strike?Math.sin(2*Math.PI*p.strike/Sim.bladeDuration(p.cut,p.role)):0;
+ let nod=.019*effort,roll=effort*p.sxCut*.029,rush=0;
+ if(p.blade&&p.role!==1&&!p.dead){
+ const {wind,cock,drive,pull,sweep,brace}=Sim.fangMotion(p);
+ // Let the shoulder settle behind the grip, then follow the blade through.
+ roll=-.045*wind+.054*sweep*Math.sin((p.strike-9)*.157)-.017*brace+.019*drive;
+ nod=.011*wind+.018*cock-.013*drive-.017*sweep*Math.sin((p.strike-8)*.21);
+ rush=4.2*pull+1.3*sweep-1.6*wind;
+ camera.position.y-=motion*(.048*wind+.046*drive+.027*sweep)
+ }
+ camera.rotation.set(viewPitch+motion*(kick*.009+nod+hitPitch*hit),-viewYaw,p.dead?-.39:motion*(bank*.127*(1-.72*ads)+hit*hitRoll-.024*u.x*zoom+.004*Math.sin(bob)*zoom+roll),'YXZ');
+ camera.fov=settings.fov-ads*(Sim.gunType(p)===4&&!p.blade?settings.fov*.65:24)+motion*(zoom*4+Math.abs(bank)*2+rush)
  }
  if(!p.dead)lastDeath=null;
  else if(p.dead<=1.15&&lastDeath)fatalView(p.dead,dt);
@@ -3963,7 +4102,7 @@ function frame(p,dt,u){
  renderer.render(scene,god?topView:camera);
  if(!god)refract();
  if(god){renderer.clippingPlanes=[];scene.fog.density=.0108;scene.background.set(sky)}
- if(!god&&!p.dead&&!p.blade){
+ if(!god&&!p.dead&&!p.blade&&!settings.hideWeapon){
  let type=Sim.gunType(p);
  if(model!==p.form+':'+type){model=p.form+':'+type;weapon(p.form,type)}
  if(type===7&&w.hooks.some(h=>h.owner===p.id&&h.reel))rotor.rotation.z+=dt*8;
@@ -4015,6 +4154,7 @@ function project(x,y,z){origin.set(x,y,z).project(wasKeeper?topView:camera);retu
 function dispose(){
  if(lance){lance.geo.dispose();for(let key of ['map','normalMap','emissiveMap'])if(lance.material[key])lance.material[key].dispose();lance.material.dispose()}
  for(let g of effigyLevels)g.dispose();
+ fossilMap.dispose();
  for(let tex of [relicColor,relicNormal,relicMR])if(tex)tex.dispose();
  for(let g of garments.values())g.dispose();
  relicShell.dispose();biolight.dispose();bladeMat.dispose();dome.dispose();
@@ -4022,3 +4162,108 @@ function dispose(){
 return {adapt,fatal:()=>lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard}
 }
 
+
+// One seamless, mipmapped material tile shared by the banquet guests.
+// RG stores slopes, B stores the ochre-to-ivory weathering field and
+// A distinguishes mineral crust, bare bone and remnants of gold leaf.
+function fossilTile(T){
+ const N=256,size=N*N,mask=N-1;
+ const at=(x,y)=>(x&mask)+N*(y&mask);
+ const h=new Float32Array(size),wear=new Float32Array(size),vein=new Float32Array(size);
+ let seed=0x5bad27;
+ function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ // Tile the lattice itself. Fine directional grain runs along old growth bands.
+ function octave(field,w,d,amplitude){
+ const grid=Float32Array.from({length:w*d},()=>2*random()-1);
+ for(let y=0;y<N;y++){
+ let t=y*d/N,j=Math.floor(t);t-=j;t=t*t*(3-2*t);
+ const row=j*w,next=(j+1)%d*w;
+ for(let x=0;x<N;x++){
+ let u=x*w/N,i=Math.floor(u);u-=i;u=u*u*(3-2*u);
+ const k=(i+1)%w;
+ field[x+y*N]+=amplitude*((1-t)*((1-u)*grid[row+i]+u*grid[row+k])+t*((1-u)*grid[next+i]+u*grid[next+k]))
+ }
+ }
+ }
+ for(const [w,d,value] of [[4,3,.28],[8,7,.21],[19,12,.13],[42,26,.074],[116,28,.062],[128,128,.04]])octave(wear,w,d,value);
+ octave(vein,4,6,.45);octave(vein,16,14,.18);octave(vein,64,52,.065);
+ for(let i=0;i<size;i++){
+ const crust=Math.max(0,vein[i]-.16);
+ h[i]=.74*wear[i]+crust*1.1+(random()-.5)*(.092+.78*crust);
+ wear[i]+=.77+(random()-.5)*.11;
+ vein[i]=.47-.95*crust
+ }
+ // Cavities have dark floors and a narrow raised rim. Larger pores cluster
+ // beside the mineral deposits. Wrap every stamp across both seams.
+ function pit(x,y,r,depth,gilt){
+ for(let j=Math.floor(y-r);j<=y+r;j++)for(let i=Math.floor(x-r);i<=x+r;i++){
+ const q=((x-i)**2+(y-j)**2)/(r*r);
+ if(q>=1)continue;
+ const b=at(i,j),v=depth*(1-q);
+ h[b]-=v*(1-2*q);wear[b]-=v*.84;
+ if(gilt&&q>.12&&q<.74&&wear[b]>.33)vein[b]=.99
+ }
+ }
+ for(let i=0;i<3200;i++){
+ const x=random()*N,y=random()*N;
+ pit(x,y,.76+random()**4*(vein[at(x,y)]<.41?2.36:1.55),.32+random()*.73,false)
+ }
+ // Branching shrinkage fractures. A few have been patched with beaten gold.
+ function crack(x,y,a,n,r,gilt){
+ for(let j=0;j<n;j++){
+ pit(x,y,r*(1.16-.46*j/n),.53,gilt);
+ if(n>24&&random()<.038)crack(x,y,a+(random()<.5?1:-1)*.86,14,.92,false);
+ a+=(random()-.5)*.48;x+=Math.cos(a);y+=Math.sin(a)
+ }
+ }
+ for(let i=0;i<13;i++)crack(random()*N,random()*N,random()*Math.PI*2,42+random()*62,1.05+random()*.88,i%4===0);
+ const bytes=new Uint8ClampedArray(size*4);
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+ const i=at(x,y);
+ bytes[i*4]=128+106*(h[at(x-1,y)]-h[at(x+1,y)]);
+ bytes[i*4+1]=128+106*(h[at(x,y-1)]-h[at(x,y+1)]);
+ bytes[i*4+2]=255*wear[i];bytes[i*4+3]=255*vein[i]
+ }
+ const tile=new T.DataTexture(new Uint8Array(bytes.buffer),N,N);
+ tile.wrapS=tile.wrapT=T.RepeatWrapping;tile.generateMipmaps=true;
+ tile.minFilter=T.LinearMipmapLinearFilter;tile.magFilter=T.LinearFilter;tile.needsUpdate=true;
+ return tile
+}
+// Project in the moving rack's frame. The pattern continues across rib
+// segments without requiring UVs on the three decimated Atlach meshes.
+function fossilFinish(material,tile,normals){
+ material.customProgramCacheKey=()=>normals?'fossil-relief':'fossil-flat';
+ material.onBeforeCompile=shader=>{
+ shader.uniforms.fossilTile={value:tile};
+ shader.vertexShader='varying vec3 vFossil;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+ vec3 fossilPos=transformed;
+ #ifdef USE_INSTANCING
+ fossilPos=(instanceMatrix*vec4(fossilPos,1.)).xyz;
+ #endif
+ vFossil=(mat3(modelMatrix)*fossilPos+vec3(modelMatrix[3].x,0.,modelMatrix[3].z))*.48;
+ #include <project_vertex>`);
+ shader.fragmentShader='varying vec3 vFossil; uniform sampler2D fossilTile;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+ #include <normal_fragment_maps>
+ vec3 boneN=normal*mat3(viewMatrix);
+ vec3 bw=boneN*boneN;bw*=bw;bw/=max(.001,bw.x+bw.y+bw.z);
+ vec4 fxBone=texture2D(fossilTile,vFossil.yz);
+ vec4 fyBone=texture2D(fossilTile,vFossil.zx);
+ vec4 fzBone=texture2D(fossilTile,vFossil.xy);
+ vec4 boneTex=fxBone*bw.x+fyBone*bw.y+fzBone*bw.z;
+ float gild=smoothstep(.555,.89,boneTex.a);
+ float salt=1.-smoothstep(.19,.46,boneTex.a);
+ float chalk=smoothstep(.05,.97,boneTex.b);
+ vec3 boneTone=mix(vec3(.12,.054,.027),vec3(1.33,1.32,1.25),chalk);
+ boneTone=mix(boneTone,vec3(.39,.66,.57)*(.58+.48*chalk),salt*.74);
+ diffuseColor.rgb*=mix(boneTone,vec3(1.63,.88,.29),gild);
+ ${material.isMeshStandardMaterial?`
+ roughnessFactor=mix(.94-.28*chalk+.04*salt,.33,gild);
+ metalnessFactor=mix(.018,.83,gild);`:''}
+ ${normals?`
+ vec2 sxBone=fxBone.rg*2.-1.00392,syBone=fyBone.rg*2.-1.00392,szBone=fzBone.rg*2.-1.00392;
+ vec3 slope=vec3(0.,sxBone)*bw.x+vec3(syBone.y,0.,syBone.x)*bw.y+vec3(szBone,0.)*bw.z;
+ normal=normalize(normal+mat3(viewMatrix)*(slope-boneN*dot(slope,boneN))*.76);`:''}`);
+ };
+ return material
+}
+if(typeof module!=='undefined')module.exports={fossilFinish};
