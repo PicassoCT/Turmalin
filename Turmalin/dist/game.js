@@ -291,7 +291,22 @@ function stoneImpact(p,pts,y,mine){
  sample('skip',v*.34/(i+1),.47+.23*i,-side,.105+i*.18,3300)
  }
 }
+let heardLock=0;
 function railHum(p){
+ // Play each breech latch once, including when a frame spans several ticks.
+ const ticks=Math.max(0,p.heavy||0);
+ if(ticks===0)heardLock=0;
+ if(ticks>0&&!p.dead&&!paused&&ac&&mix&&opts.sound){
+ const latches=Sim.missile.locks;
+ for(let i=0;i<latches.length;i++){
+ const t=latches[i];
+ if(heardLock<t&&ticks>=t){
+ sample('bolt',.42,.84+i*.085,.23,0,5100);
+ sample('return',.25,.68+i*.061,.16,.044,3600);
+ railTone(142+i*24,61+i*8,.18,.16,.19)
+ }}
+ heardLock=Math.max(heardLock,ticks)
+ }
  if(!ac||!mix||!opts.sound||ac.currentTime<nextHum)return;
  nextHum=ac.currentTime+.09;
  // A low pulsing bore and a rising whine track the actual warhead.
@@ -425,7 +440,7 @@ function manual(exit){
  <p>Choose Sniper in Class for the Railgun. Hold fire for ${Sim.railSeconds} seconds. It fires automatically through cover and every enemy in line. Release early to cancel. Right click for magnification. Press F for a two-second Echo scan out to 80 m. Particle trails draw attention from 16 m around the muzzle. Keep moving to avoid the spear.</p>
  <p>Trapper 4 fires a four-round harpoon. Hold fire to reel. Move or drop to drag your catch. The line stays attached until either fighter dies, a blade (2) cuts the cable or a Railgun hits it. Cover and shields pause the pull. A hooked fighter can still shoot. Press 5 on firm ground to build a sentry for 45 rounds. One per Trapper, 42 seconds, 22 m range. Shots can destroy it.</p>
  <p>Trappers can aim at the center opening of any settled face within 6.5 m and press G to seal it. Press G again to reopen. Both sides lock together. A seal requires a clear doorway. Every seventh cube carries a floating mechanism. The central floor opening goes straight through.</p>
- <p>Warriors select rockets with 4 or bouncing grenades with 5. Hold right-click on 4 for ten seconds to launch one heavy rocket for 30 rounds. A direct hit while charging detonates it on you. The first second carries a normal payload. Damage and blast width then increase until launch. Release early to cancel. Watch for a red nose flare. Shoot down incoming heavy rockets before the 24 m wide blast reaches you. The shockwave can fling survivors off a ledge. Right-click on 5 fires a sticky charge (15 rounds). It arms after 0.75 seconds, triggers on nearby enemies and expires when you die. Shoot incoming projectiles to detonate them. Cover blocks the blast. Kills recover enemy ammo into reserve up to 90 rounds total. Walk toward your team's gate to open it. Its field blocks shots both ways. Ride your base for ammo. Mines cost 60 rounds, or 50 for trappers. Shoot enemy mines to disarm them. Green drops heal, blue protects, gold boosts speed. Check inside rooms for buried drops.</p>
+ <p>Warriors select rockets with 4 or bouncing grenades with 5. Hold right-click on 4 for ten seconds to launch one heavy rocket for 30 rounds. A direct hit while charging detonates it on you. The first second carries a normal payload. Damage and blast width then increase until launch. The primary rocket leads the stack. Four sections lock in behind it as you charge. Release early to cancel. Watch for a red nose flare. Shoot down incoming heavy rockets before the 24 m wide blast reaches you. The shockwave can fling survivors off a ledge. Right-click on 5 fires a sticky charge (15 rounds). It arms after 0.75 seconds, triggers on nearby enemies and expires when you die. Shoot incoming projectiles to detonate them. Cover blocks the blast. Kills recover enemy ammo into reserve up to 90 rounds total. Walk toward your team's gate to open it. Its field blocks shots both ways. Ride your base for ammo. Mines cost 60 rounds, or 50 for trappers. Shoot enemy mines to disarm them. Green drops heal, blue protects, gold boosts speed. Check inside rooms for buried drops.</p>
  <p>The shaft starts empty. Race to the orange DropIn platform to start building. DropIn moves to the highest settled roof. Both bases follow one storey below that roof, starting at the lowest gallery. Use a Huntjump through an open ceiling hatch to reach the flag. Cyan express lifts stop every fourth level. Orange locals stop on every gallery. Build beneath the blue OUT marker to raise DropOut above the lava. Without a floor, hold W during the return launch to reach the east gallery. A teammate can defend DropIn without replacing you. An enemy capture sends you to the blue DropOut flag. Each reign lasts up to 25 seconds.</p>
  <dl><dt>Arrow keys</dt><dd>Orbit and tilt the view</dd><dt>Wheel</dt><dd>Zoom toward the stone</dd><dt>W A S D</dt><dd>Position rooms</dd><dt>Q E / R Z</dt><dd>Turn / tip on two axes</dd><dt>Space / X</dt><dd>Fast Fall / relinquish</dd></dl>
  <p>Each enemy crushed beneath your falling stone earns you one spear. While controlling DropIn, aim with the mouse and left-click to throw. Lead moving targets. Roofs, hatches and falling stones can intercept the spear. Unspent spears stay yours for the match.</p>

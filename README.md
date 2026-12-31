@@ -1,25 +1,29 @@
-# Turmalin 0.5.11
+# Turmalin 0.5.12
 
 A desktop-browser prototype of a vertical team blood sport. Three.js r159, WebGL, fixed 60 Hz simulation, and a Node WebSocket host. All artwork, geometry and effects are included locally.
 
+## Start playing
+
+From the repository root, run `node tools/bundle.js --public` with Node.js 20 or later. Open `exports/builds/Turmalin-public.html` in a desktop browser to play against bots. For multiplayer, follow [Host a match](#host-a-match). Keep the host and players on the same build.
+
 ## Workspace
 
-Use `TurmalinDev/` as the working directory for the commands in this guide.
+Use the repository root for the commands in this guide. The local development folder is called `TurmalinDev/`. Purchased models, screenshots and generated exports are kept outside Git. References to those folders describe local files.
 
 | Folder | Contents |
 | --- | --- |
 | [Turmalin/](Turmalin/) | Game runtime. The browser loads `dist/`. The multiplayer host uses `server.js` and `package.json`. |
 | [design/](design/) | Editable models, textures, concept art, audio and asset tools |
-| [boughtModels/](boughtModels/) | Purchased packs and their local derivatives |
-| [screenshots/](screenshots/) | Captures from play sessions |
+| `boughtModels/` | Purchased packs and their local derivatives |
+| `screenshots/` | Captures from play sessions |
 | [tools/](tools/) and [tests/](tests/) | Build scripts and automated checks |
-| [exports/](exports/) | Standalone builds, review viewers, packages, video, audio and images |
+| `exports/` | Standalone builds, review viewers, packages, video, audio and images |
 
-Keep new exports in the matching subfolder of `exports/`. Run `node tools/bundle.js` for the personal build or `node tools/bundle.js --public` for a separate public build. Run `python3 design/bundle-armory.py` to refresh the [offline armory](exports/viewers/Turmalin-Armory.html). Run `npm --prefix Turmalin test` from the full workspace to run the simulation and transport checks.
+Keep new exports in the matching subfolder of `exports/`. Run `node tools/bundle.js` for the personal build or `node tools/bundle.js --public` for a separate public build. Run `python3 design/bundle-armory.py` to refresh the offline armory in `exports/viewers/Turmalin-Armory.html`. Run `npm --prefix Turmalin test` from the full workspace to run the simulation and transport checks.
 
 ## Play
 
-Open [Turmalin.html](exports/builds/Turmalin.html) in a desktop browser with WebGL enabled. Choose Tutorial for eleven hands-on steps. B repeats the current lesson and N skips ahead. Choose Quick play, a body, a class and the match size. Click Enter the shaft. If pointer capture is unavailable, drag to aim or use the arrow keys. Esc releases the mouse without an overlay. Press Esc again or click to resume. P opens the menu. Press L during a match or choose Change class in the menu. On your own deck the new class is active immediately. Health, ammunition, reload and cooldowns carry over. Elsewhere, including the killcam and DropIn, the choice takes effect at respawn. Select your current class to cancel a queued change. Online play continues while you choose. Press F8 during play or while paused to download a PNG with the HUD and no menu. Solo games pause, network games continue.
+Open the standalone build in a desktop browser with WebGL enabled. Choose Tutorial for eleven hands-on steps. B repeats the current lesson and N skips ahead. Choose Quick play, a body, a class and the match size. Click Enter the shaft. If pointer capture is unavailable, drag to aim or use the arrow keys. Esc releases the mouse without an overlay. Press Esc again or click to resume. P opens the menu. Press L during a match or choose Change class in the menu. On your own deck the new class is active immediately. Health, ammunition, reload and cooldowns carry over. Elsewhere, including the killcam and DropIn, the choice takes effect at respawn. Select your current class to cancel a queued change. Online play continues while you choose. Press F8 during play or while paused to download a PNG with the HUD and no menu. Solo games pause, network games continue.
 
 Every match starts with an empty shaft. Bot builders rotate pieces upright to establish towers beside their own base and build lower flanking roofs to defend the flag, then work toward the lowest layer still reachable from above. A possible layer clear takes priority. Snipers use crossfire from the side galleries and Echo to challenge the guards. They share jump routes between galleries and roofs, with new routes after each build. The first competitor to land on DropIn takes the overhead view and controls the first falling stone. Both bot teams send runners at kickoff and contest the flag when it moves. The first team to the score limit wins. The limit is seven times the player count with a minimum of 100. The higher score wins at ten minutes. Blocking the next central spawn loses the match immediately, regardless of score. Killing an opponent scores one. Crushing an enemy with a falling stone and killing an enemy with a thrown spear each score one. The Watcher’s spears and ordinary lava deaths count as environmental deaths. A fatal fall or lava entry within 1.6 seconds of a tether pull credits the Trapper. Tide is blue, Ember is orange. Bodies share hitboxes. The Galerta is a floating, tentacled alien.
 
@@ -42,15 +46,15 @@ Every match starts with an empty shaft. Bot builders rotate pieces upright to es
 | Tab | Scoreboard |
 | In the overhead view | WASD moves the placement, Q and E turn, R and Z tip on two axes, Space commits Fast Fall, left click throws a spear, X returns |
 
-Tap Space for an ordinary jump without spending energy. Hold it past the first 0.17 seconds to bring up the Huntjump bar at the bottom center of the screen. Aim and release to launch. With full energy, one second from the initial press gives about 14.8 m. A 1.5-second hold reaches the maximum of 23.6 m. The powered portion follows your aim and eases off in the last fifth. Level launches skim slightly above the ground. Aim near a window or open roof hatch for assistance. Movement collision contracts to a 16 cm radius and 88 cm height until landing. Enemy fire still uses the normal hitbox. The charge builds to a single latch sound at full power. You hear a quiet turbine while holding the charge. The turbine surges on launch, mixed with a jaguar growl during powered flight. It spins down as thrust ends or you land. [Listen to the flight mix](exports/audio/Turmalin-Huntjump-Jaguar.wav). The exhaust trail shows your team color. Elevation changes, steering and obstacles affect the landing point.
+Tap Space for an ordinary jump without spending energy. Hold it past the first 0.17 seconds to bring up the Huntjump bar at the bottom center of the screen. Aim and release to launch. With full energy, one second from the initial press gives about 14.8 m. A 1.5-second hold reaches the maximum of 23.6 m. The powered portion follows your aim and eases off in the last fifth. Level launches skim slightly above the ground. Aim near a window or open roof hatch for assistance. Movement collision contracts to a 16 cm radius and 88 cm height until landing. Enemy fire still uses the normal hitbox. The charge builds to a single latch sound at full power. You hear a quiet turbine while holding the charge. The turbine surges on launch, mixed with a jaguar growl during powered flight. It spins down as thrust ends or you land. The local audio preview is `exports/audio/Turmalin-Huntjump-Jaguar.wav`. The exhaust trail shows your team color. Elevation changes, steering and obstacles affect the landing point.
 
 The line under health shows the available energy. A shorter leap uses proportionally less. A full refill takes eight seconds or one kill. Use WASD to steer in the air. A charged Huntjump protects your next landing. Ordinary drops of one storey are safe. On a longer drop, tap Space in the last fraction of a second above a solid surface for a small free braking hop. This works once per fall, even with an empty meter. Lava and crushing still kill.
 
-[Watch the wall run and kick](exports/video/Turmalin-Wall-Run.mp4). Try it in tutorial step 7. Hold Shift as your Huntjump skims a solid gallery wall or the inside or outside of a settled cube. Carry your speed across adjoining panels while aiming and firing. A full jump gives up to 1.6 seconds of running. Watch the timer above your health. Tap Space to kick away with your forward momentum, even if your jet is empty. Release Shift or crouch to drop. You keep fall protection until landing. An opening at your feet, a head-on corner, loss of speed or a heavy blast breaks contact. Catching another wall requires a new Huntjump. Moving stones retain their sliding and crushing collisions.
+**Wall running** is taught in tutorial step 7. The local demonstration is `exports/video/Turmalin-Wall-Run.mp4`. Hold Shift as your Huntjump skims a solid gallery wall or the inside or outside of a settled cube. Carry your speed across adjoining panels while aiming and firing. A full jump gives up to 1.6 seconds of running. Watch the timer above your health. Tap Space to kick away with your forward momentum, even if your jet is empty. Release Shift or crouch to drop. You keep fall protection until landing. An opening at your feet, a head-on corner, loss of speed or a heavy blast breaks contact. Catching another wall requires a new Huntjump. Moving stones retain their sliding and crushing collisions.
 
 With the Fang equipped, tap primary fire for a 105-damage stab. Hold for 0.4 seconds until the lower meter fills and release for one 360° swing. A swing deals 72 damage once per enemy, including enemies behind you. Look around freely while charging. The camera stays under your control throughout the turn. Watch the forward pull near ledges. Walls block blade contact and active blades can clash.
 
-[Watch the heavy rocket in flight and its interception](exports/video/Turmalin-Heavy-Rocket.mp4). The clip starts with the final two seconds of charging. It ends with a half-speed view of a shot interrupting the charge and the blast throwing two survivors apart.
+**Heavy rocket assembly** is shown in the local preview `exports/video/Turmalin-Rocket-Assembly.mp4`. The upper shrouds open and the normal rocket slides forward. Three ceramic sleeves and the rear motor lock onto it in the first four seconds. The collar then travels along the stack as the joints charge. When the 3.88 m missile clears the tube, its tail fins unfold. You can intercept it by hitting the head, body or tail.
 
 As a Warrior, equip the rocket launcher with 4. Hold the right mouse button for 10 seconds to fire a single heavy rocket. A full magazine of 30 rounds is required. Release early to cancel for free. A direct, damaging enemy shot during charging ignites the round at your position. The first second carries a normal payload. Peak damage then grows linearly from 185 to 360, and the radius grows from 7.2 m to 12 m. Solid cover blocks both damage and knockback. The pressure wave can hurl survivors off their feet or off a lift.
 
@@ -126,11 +130,11 @@ Use the same build for the host and all clients. The host validates inputs, adva
 
 ## Cthulhu’s Final Party
 
-Look through the glass at the level of the base elevators. Atlach occupies the middle couch of the east gallery, opposite the tentacled host. The hand holds a wine cup above a platter of dried fruit. The other couches hold a beaked diner, a horned king, a many-armed drinker and a sea creature. Each rides with the viewing gallery. [View the toast](screenshots/Turmalin-0.5.10-Atlach.jpg).
+Look through the glass at the level of the base elevators. The public build features a skeletal spider. In the personal build, Atlach occupies the middle couch of the east gallery, opposite the tentacled host. The hand holds a wine cup above a platter of dried fruit. The other couches hold a beaked diner, a horned king, a many-armed drinker and a sea creature. Each rides with the viewing gallery. The personal build screenshot is `screenshots/Turmalin-0.5.10-Atlach.jpg`.
 
 ## Carved galleries and lava
 
-[Watch the in-engine effects preview](exports/video/Turmalin-Standards-and-Fire.mp4). The fixed wall banners and shorter moving banners show the two teams. Braziers and rocket exhaust use a noise field for the flame volume. Glowing fragments streak along their flight paths. The final shot follows a lava death.
+The local effects preview is `exports/video/Turmalin-Standards-and-Fire.mp4`. The fixed wall banners and shorter moving banners show the two teams. Braziers and rocket exhaust use a noise field for the flame volume. Glowing fragments streak along their flight paths. The final shot follows a lava death.
 
 Twenty solid stone buttresses shield the galleries. Follow the rear lane around them and use the gaps at the front for jumps. They block regular fire and preserve the Railgun’s ability to penetrate stone. The dark crust drifts over the lava and is still lethal.
 

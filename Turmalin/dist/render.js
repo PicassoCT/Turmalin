@@ -1680,7 +1680,7 @@ function flush(){
  for(let mesh of Object.values(batches))mesh.count=0;
  for(let p of stash){
  let k=p.geo.id+'_'+p.material.id,m=batches[k];
- if(!m){m=batches[k]=new T.InstancedMesh(p.geo,p.material,p.material.vertexColors?64:4096);m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);m.count=0}
+ if(!m){m=batches[k]=new T.InstancedMesh(p.geo,p.material,p.geo.userData.capacity||(p.material.vertexColors?64:4096));m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);m.count=0}
  if(m.count<m.instanceMatrix.count){m.setMatrixAt(m.count,p.m);m.setColorAt(m.count++,tmp.set(p.color))}
  }
  for(let m of Object.values(batches)){if(!m.count)continue;for(let attr of [m.instanceMatrix,m.instanceColor]){if(attr.clearUpdateRanges){attr.clearUpdateRanges();attr.addUpdateRange(0,m.count*attr.itemSize)}attr.needsUpdate=true}}
@@ -2206,6 +2206,10 @@ function fighter(p,doll=null,unarmed=false,exportRig=null){
  if(p.guard||p.shield)part(p.x,p.y+.07,p.z,1.14,.055,1.14,c,flat,cyl);
  if(p.blade){fang(p,false);return}
  if(socket&&Sim.dist(camera.position,p)<(qualityFactor<.8?7:12)){
+ if(kitType===5)assembly(p,Math.max(0,p.heavy),(name,part,heat)=>{
+ const m=socket.clone().multiply(part);
+ for(const a of armory(name).meshes)stash.push({geo:a.geo,material:a.material,color:a.material===weaponLight?new T.Color().setScalar(heat):0xffffff,m})
+ });
  for(let a of armory(kitType).meshes){
  let m=socket;
  if(a.moving)m=m.clone().multiply(new T.Matrix4().makeRotationZ(world.t*(p.spin?24:.62)));
@@ -2241,8 +2245,8 @@ const arsenal=new Map();
 const weaponMetal=relicSurface({vertexColors:true}),weaponLight=luminous(true);
 function armory(type){
  if(arsenal.has(type))return arsenal.get(type);
- const layers=[],buckets=new Map(),c=glowColors[type],tau=2*Math.PI;
- const casing=[0x67493c,0x572a36,0x8caa9b,0x453e64,0x695a39,0x775142,0x436361,0x652638][type];
+ const layers=[],buckets=new Map(),c=glowColors[type]||glowColors[5],tau=2*Math.PI;
+ const casing=[0x67493c,0x572a36,0x8caa9b,0x453e64,0x695a39,0x775142,0x436361,0x652638][type]||0x775142;
  const rim=0xc28b50,porcelain=0xd6c4a4,steel=0x424450,core=0x12141e;
  let moving=false;
  function loft(name,color,rows,lit=false,loop=false){
@@ -2257,7 +2261,7 @@ function armory(type){
  if(color===porcelain||color===0xae8b74){tile=2;ink=color===porcelain?0xfffaee:0xd39084}
  if(color===casing){
  tile=type===2?10:8;
- ink=[0xffd599,0xff6073,0xdafff1,0xb575ff,0xe6cca0,0xffaa73,0x68ffcf,0xff6473][type]||0xffffff
+ ink=[0xffd599,0xff6073,0xdafff1,0xb575ff,0xe6cca0,0xffaa73,0x68ffcf,0xff6473][type]||0xffaa73
  }
  if(name==='Flute'&&color===steel){tile=8;ink=0x9775d8}
  if(name==='Mantle'||name==='Shank'&&type===3)ink=0xc972ff;
@@ -2323,7 +2327,86 @@ function armory(type){
  }
  const axis=(name,ink,list,x=0,y=0,lit=false)=>tube(name,ink,list.map(([t,r])=>[t,x,y,r]),lit,0,12);
  const hotWire=(name,pts,r=.005,col=c)=>tube(name,col,pts.map(a=>[...a.slice(0,3),r]),true,0,6);
- if(type>=10){
+ if(typeof type==='string'){
+ // All rounds use the same spline sections in the open breech and in flight.
+ // Local -Z points out of the tube. Each component starts at its forward joint.
+ const turn=(ink,profile,lit=false,K=16)=>loft('Spindle',ink,profile.map(([t,r])=>
+ Array.from({length:K},(_,j)=>new V(r*Math.sin(tau*j/K),r*Math.cos(tau*j/K),-t))),lit);
+ const spline=(name,col,a,points,lit=false,steps=6)=>tube(name,col,points.map(
+ ([t,r,w,phi=0])=>[t,Math.sin(a+phi)*r,Math.cos(a+phi)*r,w]),lit,steps,7);
+ const fin=(a,col,stations)=>{
+ // Swept blade lofted through narrow diamond cross sections.
+ const x=Math.sin(a),y=Math.cos(a);
+ loft('Vane',col,stations.map(([t,base,tip,w])=>{
+ const h=base+(tip-base)*.4;
+ return [[0,tip],[w,h],[w*.3,base],[-w*.3,base],[-w,h]].map(
+ ([u,v])=>new V(v*x+u*y,v*y-u*x,-t))
+ }))
+ };
+ const contacts=t=>{
+ ring('Socket',t,.102,.008,rim);
+ ring('Cell',t,.064,.007,0xff6821,true);
+ for(let j=0;j<3;j++){
+ const a=tau*j/3;
+ axis('Pin',rim,[[t-.005,.014],[t+.014,.013]],.085*Math.cos(a),.085*Math.sin(a))
+ }
+ };
+ if(type==='mantle'){
+ // A slotted pair of these retracts around the sides of the bore.
+ for(let side of [-1,1]){
+ const phi=side*.144;
+ spline('Shroud',steel,phi,[[.345,.147,.009],[.488,.187,.035],[.86,.19,.021],[1.14,.167,.019],[1.307,.164,.005]],false,13);
+ spline('Vein',rim,phi,[[.4,.175,.006],[.521,.218,.009],[.896,.208,.007],[1.234,.177,.003]],false,12)
+ }
+ spline('Shroud',casing,0,[[.324,.135,.006],[.529,.177,.042],[.716,.186,.033],[.93,.178,.018],[1.24,.152,.003]],false,14);
+ spline('Vent',c,0,[[.441,.199,.002],[.517,.219,.004],[.769,.212,.004],[.942,.195,.002]],true,10)
+ }else if(type==='driver'){
+ ring('Collet',0,.104,.0075,rim,false,0,0,.011);
+ ring('Inductor',.011,.104,.004,0xffd079,true);
+ for(let j=0;j<6;j++){
+ const a=tau*j/6;
+ spline('Claw',steel,a,[[-.042,.101,.002,-.23],[-.008,.105,.015],[.008,.109,.014],[.031,.109,.002,.21]]);
+ spline('Claw',0xff8a32,a,[[-.023,.113,.002,-.084],[0,.121,.005],[.016,.117,.002,.055]],true)
+ }
+ }else if(type==='dart'){
+ // The primary round is also the entire leading section of the heavy missile.
+ contacts(-1.002);
+ turn(core,[[-1,.112],[-.96,.144],[-.69,.13],[-.43,.134],[-.105,.046],[-.006,.003]]);
+ turn(porcelain,[[-.51,.145],[-.475,.148],[-.36,.134],[-.21,.094],[-.031,.012],[0,.001]],false,20);
+ turn(steel,[[-.913,.14],[-.864,.158],[-.746,.158],[-.699,.141],[-.559,.148],[-.53,.135]]);
+ for(let t of [-.968,-.912,-.73,-.528])ring('Ferrule',t,.147,.012,rim);
+ for(let t of [-.942,-.693,-.56])ring('Fuse',t,.147,.009,0xff9229,true);
+ for(let i=0;i<4;i++){
+ let a=i*tau/4;
+ spline('Spine',rim,a,[[-.77,.159,.007],[-.512,.148,.014],[-.295,.114,.008],[-.09,.036,.003]]);
+ spline('Fuse',0xff6822,a,[[-.71,.166,.007],[-.499,.163,.008],[-.318,.13,.004]],true);
+ fin(a+.785,rim,[[-.955,.118,.165,.018],[-.88,.124,.238,.023],[-.82,.14,.223,.026],[-.61,.14,.151,.008]])
+ }
+ }else if(type==='vanes'){
+ for(let j=0;j<4;j++){
+ const a=tau*j/4;
+ fin(a,steel,[[-.714,.123,.155,.018],[-.66,.139,.55,.033],[-.53,.155,.517,.047],[-.117,.144,.186,.02],[-.053,.14,.148,.003]]);
+ spline('Edge',rim,a,[[-.663,.55,.011],[-.527,.519,.019],[-.34,.372,.014],[-.106,.179,.005]]);
+ spline('Edge',0xff7130,a,[[-.663,.568,.006],[-.529,.536,.009],[-.301,.349,.007],[-.136,.209,.002]],true)
+ }
+ }else if(type==='sleeve'||type==='motor'){
+ const motor=type==='motor';
+ if(!motor)contacts(-.722);
+ turn(core,[[-.72,.123],[-.693,.157],[-.544,.155],[-.427,.126],[-.166,.133],[-.1,.147],[-.043,.152],[0,.135]]);
+ turn(motor?casing:porcelain,[[-.534,.149],[-.487,.161],[-.43,.164],[-.272,.164],[-.23,.155],[-.202,.146]]);
+ for(let t of [-.663,-.561,-.171,-.051])ring('Ferrule',t,.158,.014,rim,false,0,0,.019);
+ for(let t of [-.614,-.116])turn(0xff982d,[[t-.026,.145],[t-.019,.16],[t+.019,.16],[t+.026,.145]],true);
+ for(let j=0;j<6;j++){
+ const a=tau*j/6;
+ spline('Shroud',steel,a,[[-.56,.158,.007],[-.491,.168,.026],[-.322,.162,.024,.24],[-.195,.159,.006,.28]]);
+ spline('Circuit',0xff9535,a,[[-.565,.172,.003],[-.49,.195,.009],[-.33,.188,.009,.235],[-.171,.17,.004,.28]],true)
+ }
+ if(motor){
+ turn(steel,[[-.728,.182],[-.697,.18],[-.651,.144]]);
+ ring('Exhaust',-.727,.127,.023,0xffb43d,true)
+ }
+ }
+ }else if(type>=10){
  // Offerings use local -Z for height. They share animated assemblies with
  // the shaft weapons. Only the outer shell turns relative to the heart.
  const radial=(label,col,a,points,lit=false,steps=6)=>{
@@ -2408,7 +2491,8 @@ function armory(type){
  tube('Grip',core,[[.13,0,.03,.044],[.108,0,-.055,.052],[.066,0,-.127,.039],[.028,0,-.21,.046],[.036,0,-.244,.031]]);
  tube('Guard',rim,[[.024,0,-.21,.015],[.163,0,-.181,.012],[.237,0,-.08,.016],[.259,0,0,.023]]);
  tube('Trigger',steel,[[.143,0,-.038,.015],[.138,0,-.112,.01],[.167,0,-.136,.006]]);
- axis('Receiver',core,[[-.064,.05],[-.021,.096],[.154,.121],[.34,.105],[.53,.087],[.66,.08]]);
+ if(type===5)axis('Receiver',core,[[-.064,.05],[-.021,.096],[.154,.121],[.34,.105],[.38,.096]]);
+ else axis('Receiver',core,[[-.064,.05],[-.021,.096],[.154,.121],[.34,.105],[.53,.087],[.66,.08]]);
  for(let s of [-1,1]){
  tube('Shank',casing,[[-.081,s*.061,-.078,.009],[.034,s*.064,.005,.046],[.176,s*.082,.031,.067],[.318,s*.084,.024,.052],[.531,s*.053,-.022,.021]]);
  tube('Jaw',rim,[[.084,s*.075,-.042,.009],[.173,s*.1,-.078,.017],[.33,s*.097,-.085,.014],[.55,s*.07,-.064,.008]]);
@@ -2499,19 +2583,42 @@ function armory(type){
  hotWire('Insulator',[[t,s*.071,.058],[t,s*.078,-.031],[t+.03,s*.089,-.052]],.006)
  }}
  ring('Lens',.39,.077,.016,steel,false,0,.203);ring('Glass',.4,.066,.005,c,true,0,.203)
+ }else if(type===5){
+ // A hollow cage with two long cutouts along the upper inboard face.
+ // Leave the near quadrant open for the sliding shrouds and feed mechanism.
+ const rail=(a,name,ink,profile,lit=false)=>tube(name,ink,profile.map(([t,r,w])=>
+ [t,r*Math.sin(a),r*Math.cos(a),w]),lit,12,8);
+ for(let j=0;j<11;j++){
+ let a=-.84+1.12+j*(tau-2.24)/10;
+ rail(a,'Shroud',j%3?steel:casing,[[.304,.13,.018],[.484,.167,.042],[.91,.158,.042],[1.237,.153,.032],[1.361,.137,.019]]);
+ if(j%2===0)rail(a,'Vent',c,[[.415,.194,.002],[.571,.21,.005],[.985,.199,.005],[1.248,.184,.002]],true)
+ }
+ for(let s of [-1,1]){
+ let a=-.84+s*1.08;
+ rail(a,'Spine',rim,[[.307,.129,.006],[.47,.19,.013],[.835,.197,.012],[1.16,.192,.009],[1.323,.154,.006]]);
+ rail(a,'Shroud',core,[[.326,.114,.01],[.454,.128,.02],[1.167,.137,.019],[1.275,.142,.011]]);
+ rail(a,'Live',c,[[.398,.137,.002],[.53,.146,.004],[1.115,.151,.004],[1.273,.15,.002]],true);
+ for(let j=0;j<8;j++){
+ const t=.467+.096*j;
+ rail(a,'Rib',rim,[[t-.026,.203,.002],[t,.217,.008],[t+.024,.204,.002]])
+ }
+ }
+ for(let j=0;j<4;j++){
+ const t=1.43-.054*j;
+ ring('Reinforcement',t,.162,.02,j%2?rim:casing,false,0,0,.022);
+ ring('Band',t-.025,.162,.005,c,true)
+ }
+ ring('Breech',.353,.138,.027,rim);
+ ring('Seal',.384,.131,.006,c,true);
+ ring('Crown',1.246,.143,.01,rim)
  }else{
- let L=type===5?1.43:1.04;
- axis('Chamber',core,[[.272,.1],[.366,.155],[L-.196,.149],[L-.077,.168],[L,.148]]);
- for(let j=0;j<(type===5?9:7);j++){
- let a=tau*j/(type===5?9:7),x=Math.sin(a),y=Math.cos(a);
- if(type===6){
+ axis('Chamber',core,[[.272,.1],[.366,.155],[.844,.149],[.963,.168],[1.04,.148]]);
+ for(let j=0;j<7;j++){
+ let a=tau*j/7,x=Math.sin(a),y=Math.cos(a);
  axis('Drum',casing,[[.301,.029],[.339,.081],[.553,.081],[.669,.05]],.186*x,.186*y);
  ring('Primer',.332,.052,.008,c,true,.186*x,.186*y)
- }else{
- tube('Shroud',j%2?casing:steel,[[.319,.148*x,.148*y,.016],[.488,.188*x,.188*y,.048],[.888,.171*x,.171*y,.042],[1.236,.134*x,.134*y,.008]]);
- hotWire('Vent',[[.451,.234*x,.234*y],[.638,.228*x,.228*y],[.946,.205*x,.205*y]],.006)
- }}
- for(let j=0;j<4;j++){ring('Reinforcement',L-.061*j,.168,.021,j%2?rim:casing,false,0,0,.022);ring('Band',L-.061*j-.026,.165,.005,c,true)}
+ }
+ for(let j=0;j<4;j++){ring('Reinforcement',1.04-.061*j,.168,.021,j%2?rim:casing,false,0,0,.022);ring('Band',1.04-.061*j-.026,.165,.005,c,true)}
  }
  }
  let meshes=[];
@@ -2524,6 +2631,8 @@ function armory(type){
  n0.fromBufferAttribute(normal,i).add(n1.fromBufferAttribute(normal,j)).normalize();
  normal.setXYZ(i,n0.x,n0.y,n0.z);normal.setXYZ(j,n0.x,n0.y,n0.z)
  }
+ // In a 50-player volley up to three copies of a sleeve share this batch.
+ if(typeof type==='string')geo.userData.capacity=type==='dart'||type==='vanes'?320:160;
  let material=b.lit?weaponLight:weaponMetal;
  meshes.push({geo,material,moving:b.moving})
  }
@@ -2611,15 +2720,132 @@ function muzzleProfile(type,c){
  ray(0,0,.58,.164,c)
  }
 }
+// Feed four sections out of the receiver. The same clock drives nearby
+// world models, first-person parts and the four clicks in the sound mix.
+const stack=['dart','sleeve','sleeve','sleeve','motor'];
+const ease=x=>{x=Sim.clamp(x,0,1);return x*x*(3-2*x)};
+const spinPart=(a,x,y,z,t)=>new T.Matrix4().makeRotationZ(a).scale(new V(x,y,z)).setPosition(0,0,-t);
+function assembly(p,ticks,put){
+ const {head,section,locks}=Sim.missile;
+ const open=Math.max(ease(ticks/32),ease((p.cd-2.06)/.28)),energy=Sim.rocketPower(ticks);
+ const feed=.412,scale=.248,stroke=scale*section;
+ for(const s of [-1,1]){
+ const phi=-.84+s*(.364+.997*open);
+ put('mantle',spinPart(-phi,1,1,1,0),.82+.23*open)
+ }
+ const ready=p.mag>=6&&p.cd<1.46;
+ if(!ticks&&!ready)return;
+ let index=0;
+ while(index<locks.length&&ticks>=locks[index])index++;
+ const active=index===locks.length;
+ const step=active?0:locks[index]-ticks;
+ const grip=active?0:ease((47-step)/15),slide=active?0:ease((39-step)/28);
+ const turn=active?0:ease((21-step)/21);
+ const lastLock=locks[locks.length-1],charge=ease((ticks-lastLock)/315);
+ const cycle=(ticks-lastLock)*(.005+.0045*charge);
+ const wave=cycle-Math.floor(cycle);
+ const angle=.29+1.57*(index+turn)+.37*open+charge*cycle*1.57;
+ const rack=ready&&!ticks?ease((1.46-p.cd)/.21):1;
+ const tip=feed+head*scale*rack+stroke*locks.length*ease((ticks-4)/39);
+ let driver=feed+.045;
+ // A sleeve rises with the feed. Its rim spins into the previous lock.
+ for(let i=0;i<=Math.min(locks.length,index+1);i++){
+ const incoming=i>index,f=incoming?grip:rack;
+ if(f<.001)continue;
+ const joint=i?tip-(head+(i-1)*section)*scale:tip;
+ const pos=incoming?feed+stroke*f+(joint-feed-stroke)*slide:joint;
+ if(incoming)driver+=(pos-.045-driver)*grip*ease(step/10);
+ const pulse=Math.exp(-100*(wave-(.88-i*.185))**2)*charge;
+ const elapsed=i?(ticks-locks[i-1])/8:Infinity;
+ const lockFlash=Math.exp(-elapsed*elapsed);
+ const heat=(incoming?.12:.29)+energy*1.48+lockFlash*2.7+pulse*3.1;
+ put(stack[i],spinPart(angle+i*.39+(incoming?2.45*(1-turn):0),.431,.431,scale*f,pos),heat)
+ }
+ // After the last lock, a travelling induction collar sweeps the entire core.
+ const scan=.5-.5*Math.cos(cycle*6.283);
+ const collar=active?driver+.79*scan:driver;
+ put('driver',spinPart(-ticks*.059-energy*energy*31,1,1,1,collar),.29+1.18*open+energy);
+ return collar
+}
+// Transparent hot filaments on a cylinder in the gap between the
+// ammunition and the shrouds. Solid ribs and the collet occlude them.
+const fluxShell=new T.CylinderGeometry(.098,.098,.94,32,1,true);
+const induction=new T.ShaderMaterial({
+ uniforms:{phase:{value:0},energy:{value:0},driver:{value:0}},
+ transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+ vertexShader:`varying vec2 arc;
+ void main(){
+  arc=uv;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+ }`,
+ fragmentShader:`varying vec2 arc;
+ uniform float phase,energy,driver;
+ void main(){
+  float x=arc.y,t=phase;
+  float edge=smoothstep(0.,.09,x)*(1.-smoothstep(.88,1.,x));
+  float pulse=fract(.73*t-x);
+  float surge=exp(-19.*abs(pulse-.5));
+  float contact=exp(-42.*abs(x-driver));
+  float a=arc.x*18.84956+x*14.-t*4.;
+  float twist=sin(a+.23*sin(37.*x-t*12.)+.066*sin(x*151.+t*24.));
+  float fine=exp(-19.*abs(twist)),halo=exp(-3.2*abs(twist));
+  vec3 heat=vec3(1.,.165,.019)*(.22*halo+.64*contact+.17*surge);
+  heat+=vec3(1.,.62,.24)*fine*(.23+contact+surge*2.);
+  gl_FragColor=vec4(heat*edge*energy,1.);
+ }`
+});
+let breech=null,feedTicks=0;
+function mountBreech(){
+ const parts=new Map();
+ for(let name of new Set(['mantle','driver',...stack])){
+ const pieces=armory(name).meshes.map(a=>{
+ const m=new T.InstancedMesh(a.geo,a.material,3);
+ m.frustumCulled=false;m.count=0;m.setColorAt(0,tmp.set(0xffffff));
+ m.instanceMatrix.setUsage(T.DynamicDrawUsage);gun.add(m);
+ return m
+ });
+ parts.set(name,pieces)
+ }
+ const lamp=light(gun,0xff6821,0,0,0,-.55,.47);
+ const arcs=new T.Mesh(fluxShell,induction);
+ arcs.rotation.x=-Math.PI/2;arcs.position.z=-.883;gun.add(arcs);
+ return (p,ticks)=>{
+ for(let pieces of parts.values())for(let m of pieces)m.count=0;
+ const t=assembly(p,ticks,(name,matrix,heat)=>{
+ for(let m of parts.get(name)){
+ m.setMatrixAt(m.count,matrix);
+ m.setColorAt(m.count++,tmp.setScalar(m.material===weaponLight?heat:1))
+ }});
+ for(let pieces of parts.values())for(let m of pieces)if(m.count){
+ m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true
+ }
+ arcs.visible=ticks>0;
+ induction.uniforms.phase.value=ticks*Sim.dt;
+ induction.uniforms.driver.value=((t||.4)-.413)/.94;
+ induction.uniforms.energy.value=ease((ticks-37)/79)*(.22+1.63*Sim.rocketPower(ticks));
+ lamp.position.set(-.073,.099,-(t||.4));
+ lamp.intensity=ticks?.025+.086*Sim.rocketPower(ticks):0
+ }
+}
 function weapon(form,role){
  gun.traverse(m=>{if(m.isInstancedMesh)m.dispose()});
  gun.clear();let c=glowColors[role];
- rotor=group(gun);
+ rotor=group(gun);feedTicks=0;breech=role===5?mountBreech():null;
  for(let a of armory(role).meshes)(a.moving?rotor:gun).add(new T.Mesh(a.geo,a.material));
  let handsAt=stash.length,skin=[0x343338,0xd5c8ae,0xa5aaa0][form];
  rod([-.47,-.39,.09],[-.145,-.097,-.52],.15,skin);
  orb(-.107,-.07,-.52,.17,.13,.17,black);
- for(let i=0;i<4;i++)rod([-.14,-.095,-.45-i*.04],[-.147,.025,-.45-i*.04],.036,skin);
+ for(let i=0;i<4;i++){
+ const z=-.45-i*.04;
+ if(role===5){
+ const x=-.203-.007*Math.sin(i*.97);
+ rod([-.138,-.095,z],[x,-.06,z],.043,skin);
+ orb(x,-.06,z,.044,.049,.043,skin);
+ rod([x,-.06,z],[x-.006,-.007,z],.042,skin);
+ orb(x-.006,-.007,z,.043,.045,.042,skin);
+ rod([x-.006,-.007,z],[x+.017,.023,z],.038,skin)
+ }else rod([-.14,-.095,z],[-.147,.025,z],.036,skin)
+ }
  rod([.04,-.23,-.025],[.04,-.03,-.085],.126,skin);
  dress(handsAt);bake(gun);
  muzzle=group(gun);muzzle.position.set(0,.01,role===7?-1.23:role===5?-1.43:role===4?-1.94:role===3?-1.36:role===1?-1.34:-1.02);
@@ -3232,52 +3458,66 @@ function projectiles(dt,viewer){
  side.normalize();
  const up=new V().crossVectors(dir,side);
  const point=(d,s=0,h=0)=>at.map((v,i)=>v+dir.getComponent(i)*d+side.getComponent(i)*s+up.getComponent(i)*h);
- if(r.heavy){
- // One large ribbed casing with a rotating crown around a live ruby nose.
- // The actual flare sits on the projectile, occluded like any other light.
- const age=Sim.warhead.life-r.life,d=dist3(viewer,r);
- if(viewer.id===r.owner&&age<.13)continue;
- rod(point(-1.07),point(.18),.88,iron);
- rod(point(.1),point(.78),1.01,brassDark,mat,spike);
- for(const k of [-.95,-.71,-.25,.04])rod(point(k),point(k+.074),.985,brassEdge);
- for(let j=0;j<6;j++){
- const a=j*Math.PI/3+age*2.6;
- const rib=(z,h,s=0)=>point(z,h*Math.cos(a+s),h*Math.sin(a+s));
- rod(rib(.64,.19),rib(.04,.51),.144,brassEdge);
- rod(rib(.04,.51),rib(-.78,.51,.28),.183,black);
- rod(rib(.07,.604),rib(-.71,.59,.28),.049,0xff4911,flat);
- rod(rib(-.33,.48),rib(-1.26,.79,.34),.184,brassEdge,mat,spike);
- rod(rib(-.9,.38),rib(-1.26,.79,.34),.084,metal);
- rod(rib(-.95,.32),rib(-1.79,.58,.5),.214,0xffffff,flameVolume,cube)
+ const age=(r.heavy?Sim.warhead.life:7)-r.life,d=dist3(viewer,r);
+ const own=viewer.id===r.owner,lead=r.heavy?Sim.warhead.body:.39;
+ const fired=Sim.missileLength(r);
+ const length=own&&r.heavy?Math.min(fired,Math.max(1,age*Sim.warhead.speed+lead-1.6)):fired;
+ const tail=lead-length,pulse=.5+.5*Math.sin(age*15.3);
+ // Keep the first-person view clear while the tail leaves the muzzle.
+ if(own&&age<(r.heavy?.144:.098))continue;
+ // Trail samples must start behind the nozzle, not midway up the shaft.
+ if(path.length)path[path.length-1].at=point(tail);
+ const bore=new T.Matrix4().makeBasis(side.clone().negate(),up,dir.clone().negate());
+ const spin=age*2.45+.53;
+ const draw=(name,t,radius=1,span=1,a=spin)=>{
+ const m=bore.clone().multiply(spinPart(a,radius,radius,span,0));
+ m.setPosition(...point(t));
+ for(const part of armory(name).meshes)stash.push({geo:part.geo,material:part.material,color:0xffffff,m})
+ };
+ // Use the very same head, ceramic sleeves and thruster as the in-bore stack.
+ if(d<(r.heavy?61:31)*detailRange.value){
+ let gap=0;
+ for(let i=0;i<(r.heavy?stack.length:1);i++){
+ const span=i?Sim.missile.section:Sim.missile.head;
+ if(length<=gap)break;
+ draw(stack[i],lead-gap,1,Math.min(1,(length-gap)/span),spin+i*.39);
+ gap+=span
  }
- const pulse=.5+.5*Math.sin(age*15.3),nose=point(.79);
- orb(...nose,.42,.42,.42,0xff1205,flat);
+ const fins=r.heavy?ease((age-(own?.275:.226))/.128):.6;
+ if(fins>.02)draw('vanes',tail+.72,fins,1,spin+.78)
+ }else{
+ rod(point(tail),point(lead-.45),.334,metal);
+ rod(point(lead-.46),point(lead),.323,ivory,mat,spike);
+ if(r.heavy){
+ for(let j=1;j<=4;j++){
+ const t=tail+j*Sim.missile.section;
+ rod(point(t-.06),point(t+.02),.36,hot,flat)
+ }
+ draw('vanes',tail+.72,1,1,spin+.78)
+ }
+ }
+ if(r.heavy){
+ const nose=point(lead);
+ orb(...nose,.215,.215,.215,0xff1205,flat);
  glint(nose,0xff0301,Math.max(3.9,d*.11)*(1+.25*pulse));
- glint(point(.91),0xff0803,1.9+.66*pulse);
- orb(...point(.97),.142,.142,.142,0xffdfae,flat);
- const tail=-2.51-pulse*.31;
- rod(point(-.98),point(tail),.86,0xffffff,flameVolume,cube);
- glint(point(-1.24),0xff7224,2.4);
- fleck(point(tail-.6),point(-1.13),.18,ivory,1.07);
- for(let j=0;j<14;j++){
- const u=(j*.618+age*2.5)%1,dx=Math.sin(j*8)*u*.6,dy=Math.cos(j*11)*u*.6;
- fleck(point(-1.51-u*3,dx,dy),point(-1.19-u*3,dx,dy),.028,hot,1-u)
+ glint(point(lead+.062),0xff0803,1.67+.55*pulse);
+ orb(...point(lead+.103),.088,.088,.088,0xffdfae,flat);
+ if(age<.245)continue;
+ const end=tail-1.42-.26*pulse;
+ // The flame volume spans 2.1 local Y units. Anchor its hot end at the bell.
+ rod(point(tail-.52),point(tail-1.55),.46,0xffffff,flameVolume,cube);
+ glint(point(tail-.164),0xff7224,1.9);
+ fleck(point(end-.31),point(tail),.135,ivory,1.07);
+ for(let j=0;j<12;j++){
+ const u=(j*.618+age*2.5)%1,dx=Math.sin(j*8)*u*.42,dy=Math.cos(j*11)*u*.42;
+ fleck(point(tail-.37-u*2.9,dx,dy),point(tail-.09-u*2.9,dx,dy),.023,hot,1-u)
  }
  }else{
- rod(point(-.56),point(.03),.271,iron);
- rod(point(-.04),point(.39),.282,metal,mat,spike);
- for(let d of [-.54,-.22,.005])rod(point(d),point(d+.044),.295,brassEdge);
- for(let j=0;j<4;j++){
- const a=j*1.571+.59,wing=(t,d)=>point(t,d*Math.cos(a),d*Math.sin(a));
- rod(wing(-.27,.1),wing(-.68,.37),.102,brassEdge,mat,spike);
- rod(wing(-.55,.13),wing(-.68,.37),.061,iron);
- rod(wing(-.27,.145),wing(-.66,.362),.017,hot,flat)
- }
  glint(point(-.71),c,1.64);glint(point(-1.04),0xffb251,1.17);
  // Orient the same volume along the exhaust axis. A hotter filament
  // remains visible when looking straight down the rocket's path.
  const reach=.84+.072*Math.sin(r.life*69.);
- rod(point(-.56),point(-.56-reach),.364,0xffffff,flameVolume,cube);
+ rod(point(tail-.29),point(tail-.29-.7*reach),.364,0xffffff,flameVolume,cube);
  fleck(point(-.57-reach),point(-.57),.107,0xffd385,1.13);
  for(let j=0;j<7;j++){
  let t=(j*.143-r.life*4.8)%1;
@@ -3757,6 +3997,12 @@ function frame(p,dt,u){
  if(model!==p.form+':'+type){model=p.form+':'+type;weapon(p.form,type)}
  if(type===7&&w.hooks.some(h=>h.owner===p.id&&h.reel))rotor.rotation.z+=dt*8;
  if(type===3)rotor.rotation.z+=dt*(p.spin?Sim.spiralStats(p.spin).rpm*Math.PI/60:.62);
+ if(breech){
+ // Reverse the loader on an early release. Live charge always follows the
+ // predicted player ticks, including corrections and a fresh trigger press.
+ feedTicks=p.heavy>0?p.heavy:p.heavy<0||p.cd>0||p.load?0:Math.max(0,Math.min(Sim.missile.locks[Sim.missile.locks.length-1],feedTicks)-dt*755);
+ breech(p,feedTicks)
+ }
  if(type===5&&p.heavy>0)flash.intensity=.14+1.78*p.heavy/Sim.warhead.ticks;
  if(type===4&&p.rail)flash.intensity=.08+1.6*p.rail/Sim.railTicks;
  muzzle.visible=flashAge>0;
@@ -3768,6 +4014,10 @@ function frame(p,dt,u){
  let load=Math.sin(Math.PI*p.load/1.55);
  gun.position.set(.336*(1-ads)+Math.sin(bob)*.017*zoom*(1-ads),-.309+.082*ads+.014*zoom*Math.sin(bob*2)*(1-ads)-.16*load,-.35+.19*ads+.073*impulse);
  gun.rotation.set(impulse*.104*(1-.88*ads)+.024*zoom*(1-ads)-.36*load,.072*(1-ads),-.42*load+.024*Math.sin(bob)*zoom+twist*.09*impulse);
+ if(breech){
+ const tilt=Math.max(ease(feedTicks/32),ease((p.cd-2.06)/.28));
+ gun.position.x+=.104*tilt;gun.position.z+=.048*tilt;gun.rotation.y+=.078*tilt
+ }
  eye.aspect=camera.aspect;eye.updateProjectionMatrix();renderer.clearDepth();renderer.render(hands,eye)
  }
  flashAge-=dt;flash.intensity*=Math.exp(-48*dt)
@@ -3797,7 +4047,7 @@ function dispose(){
  for(let tex of [relicColor,relicNormal,relicMR])if(tex)tex.dispose();
  for(let g of garments.values())g.dispose();
  relicShell.dispose();biolight.dispose();bladeMat.dispose();dome.dispose();
- weaponMetal.dispose();weaponLight.dispose();for(let kit of arsenal.values())for(let a of kit.meshes)a.geo.dispose();if(copy)copy.dispose();heatSheet.material.dispose();heatSheet.geometry.dispose();plume.dispose();pressure.dispose();aura.dispose();gleam.dispose();if(flare){flare.material.map.dispose();flare.material.dispose()}scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hands.traverse(o=>{if(o.isInstancedMesh)o.dispose()});mosaicMap.dispose();tex.dispose();for(let g of [lavaClose,lavaMid,lavaFlat])if(g!==lava.geometry)g.dispose();furnace.dispose();flecks.dispose();field.dispose();for(let m of [shrine,paving,masonry]){m.map.dispose();if(m.normalMap)m.normalMap.dispose()}for(let t of [engraving,etched])if(t)t.dispose();glyphMap.dispose();glowTex.dispose();renderer.dispose()}
+ fluxShell.dispose();induction.dispose();weaponMetal.dispose();weaponLight.dispose();for(let kit of arsenal.values())for(let a of kit.meshes)a.geo.dispose();if(copy)copy.dispose();heatSheet.material.dispose();heatSheet.geometry.dispose();plume.dispose();pressure.dispose();aura.dispose();gleam.dispose();if(flare){flare.material.map.dispose();flare.material.dispose()}scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hands.traverse(o=>{if(o.isInstancedMesh)o.dispose()});mosaicMap.dispose();tex.dispose();for(let g of [lavaClose,lavaMid,lavaFlat])if(g!==lava.geometry)g.dispose();furnace.dispose();flecks.dispose();field.dispose();for(let m of [shrine,paving,masonry]){m.map.dispose();if(m.normalMap)m.normalMap.dispose()}for(let t of [engraving,etched])if(t)t.dispose();glyphMap.dispose();glowTex.dispose();renderer.dispose()}
 return {adapt,fatal:()=>lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard}
 }
 

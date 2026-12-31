@@ -1432,3 +1432,31 @@ console.log('Outward blast throw, airborne direction, cover, edge immunity and b
  }
  console.log('Huntjump wall runs, four walls, fire, kick, cover loss, blast, safe landing and prediction passed')
 }
+// Shots can clip a sleeve or the tail fins from either side. The shaft
+// follows the flight axis, even for vertical shots. Cover still wins.
+{
+ const {missile,missileLength,warhead}=Sim;
+ assert.equal(missile.locks.length,4);
+ assert.equal(missileLength({heavy:false}),1);
+ assert.equal(missileLength({life:warhead.life,heavy:true}),warhead.body);
+ assert.equal(missileLength({life:8,heavy:true}),3.88);
+ for(let [yaw,pitch] of [[0,0],[.75,.4],[0,Math.PI/2]]){
+ for(let [aft,high,cover,rail,hit] of [
+ [1.32,0,false,false,true],[2.37,0,false,true,true],[3,.44,false,false,true],
+ [2.4,.74,false,false,false],[3.72,0,false,false,false],
+ [2.36,0,true,false,false],[2.36,0,true,true,true]]){
+ const w=empty(2),[p,q]=w.players;
+ const d=Sim.aim(yaw,pitch),side=Sim.aim(yaw+Math.PI/2,0),up=Sim.aim(yaw,pitch+Math.PI/2);
+ place(p,-22,26,24);Object.assign(p,{yaw,pitch,heavy:599});
+ w.trigger(p,{launcher:5,heavy:true});
+ const r=w.rounds[0];Object.assign(r,{x:0,y:32,z:0,life:8});
+ const target=k=>r[k]-aft*d[k]+high*up[k];
+ place(q,target('x')-side.x*17,target('z')-side.z*17,target('y')-1.58);
+ q.yaw=yaw+Math.PI/2;q.pitch=0;
+ if(cover)w.add(box(target('x')-side.x*8,38,target('z')-side.z*8,1,13,1));
+ if(rail){q.role=3;q.rail=299}
+ w.trigger(q,{fire:true,ads:true});
+ assert.equal(!!r.spent,hit);assert.equal(q.stats.intercepts,+hit)
+ }}
+ console.log('Segmented rocket head, sleeve and fin interceptions, tilted misses, cover and rail passed')
+}

@@ -14,6 +14,15 @@ const palette=['#ff842f','#518bff','#ffdb39','#24e5ff','#49eb8a','#bb71ff','#ff4
 const railSeconds=5,railTicks=Math.round(railSeconds/dt),railRadius=2*S;
 // The heavy warhead spans three cube widths at the edge of its blast.
 const warhead=Object.freeze({ticks:Math.round(10/dt),ammo:30,radius:S*1.5,damage:360,speed:13,life:9,body:.68});
+// The first metre is the entire primary rocket. Each feed stroke locks
+// another sleeve behind it. Animation and audio share the simulation clock.
+const missile=Object.freeze({head:1,section:.72,locks:Object.freeze([83,136,188,237])});
+function missileLength(r){
+ if(!r.heavy)return missile.head;
+ const total=missile.head+missile.section*missile.locks.length;
+ // Only the part that has left the tube is visible and interceptable.
+ return Math.min(total,warhead.body+Math.max(0,warhead.life-r.life)*warhead.speed)
+}
 // The first second has the standard payload. The remaining nine seconds
 // linearly increase both falloff distance and peak damage.
 function rocketPower(ticks){
@@ -345,9 +354,38 @@ function blades(w){
  }
  }
 }
-function roundBounds(r){
+// Keep the familiar nose target. Follow the rest of the shaft with a
+// finite cylinder along the flight vector so diagonal shots see no box corners.
+function roundHit(o,v,r,limit){
  const radius=r.heavy?warhead.body+.1:.42;
- return box(r.x,r.y+radius,r.z,2*radius,2*radius,2*radius)
+ const near=ray(o,v,box(r.x,r.y+radius,r.z,2*radius,2*radius,2*radius),limit);
+ if(!r.heavy||near===0)return near;
+ const tail=missileLength(r)-warhead.body;
+ if(tail<=radius)return near;
+ const length=Math.hypot(r.vx,r.vy,r.vz);
+ if(!length)return near;
+ const ax=-r.vx/length,ay=-r.vy/length,az=-r.vz/length;
+ const x=o.x-r.x,y=o.y-r.y,z=o.z-r.z;
+ const u=x*ax+y*ay+z*az,du=v.x*ax+v.y*ay+v.z*az;
+ const a=1-du*du,b=x*v.x+y*v.y+z*v.z-u*du,offset=x*x+y*y+z*z-u*u;
+ function intersect(start,end,width,max){
+ let lo=0,hi=max;
+ if(Math.abs(du)<1e-8){if(u<start||u>end)return max}
+ else{
+ const t0=(start-u)/du,t1=(end-u)/du;
+ lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1))
+ }
+ if(hi<lo)return max;
+ const c=offset-width*width;
+ if(a<1e-9)return c<=0?lo:max;
+ const disc=b*b-a*c;
+ if(disc<0)return max;
+ const d=Math.sqrt(disc);
+ lo=Math.max(lo,(-b-d)/a);hi=Math.min(hi,(-b+d)/a);
+ return lo<=hi?lo:max
+ }
+ const body=intersect(0,tail,.36,near);
+ return intersect(tail-.46,tail,.55,body)
 }
 function mineBounds(m,d){return box(m.x,m.y+.35,m.z,d,m.sticky?.7:.35,d)}
 function unit(a,b){let x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,l=Math.hypot(x,y,z)||.0001;return {x:x/l,y:y/l,z:z/l,l}}
@@ -1755,7 +1793,7 @@ class World{
  if(d<range)hits.push([q,at(d),o.y+v.y*d>b.y+h-.39])
  }
  for(let m of this.sentries)if(m.team!==p.team&&ray(o,v,box(m.x,m.y+1.23,m.z,.86,1.23,.86),range)<range)this.damageSentry(m,150);
- for(let r of this.rounds)if(!r.spent&&ray(o,v,roundBounds(r),range)<range)this.detonate(r,p);
+ for(let r of this.rounds)if(!r.spent&&roundHit(o,v,r,range)<range)this.detonate(r,p);
  p.stats.shots++;if(hits.some(([q])=>!q.shield))p.stats.hits++;
  this.event('rail',p.id,at(0),[x,y,z],marks,hits.map(h=>h[1]));
  for(let [q,point,head] of hits)this.bulletHit(p,q,head?225:150,head,v,at(0),point)
@@ -1783,7 +1821,7 @@ class World{
  for(let m of this.sentries)if(m.hp>0&&m.team!==p.team){let d=ray(o,v,box(m.x,m.y+1.23,m.z,.86,1.23,.86),near);if(d<near){near=d;victim=m}}
  for(let m of this.mines)if(m.team!==p.team){let d=ray(o,v,mineBounds(m,.7),near);if(d<near){near=d;victim=m}}
  for(let r of this.rounds)if(!r.spent){
- let d=ray(o,v,roundBounds(r),near);
+ let d=roundHit(o,v,r,near);
  if(d<near){near=d;victim=r}
  }
  let pt=[o.x+v.x*near,o.y+v.y*near,o.z+v.z*near];
@@ -2546,7 +2584,7 @@ class World{
  }
 }
 World.token=0;
-return {wallLimit,wallSide,warhead,rocketPower,maxDrops,fangTicks,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
+return {wallLimit,wallSide,warhead,missile,missileLength,rocketPower,maxDrops,fangTicks,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
 })();
 if(typeof module!=='undefined')module.exports=Sim;
 
