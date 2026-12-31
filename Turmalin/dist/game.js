@@ -135,7 +135,7 @@ function railTone(freq,end,gain,span,pan,delay=0,wave='sine'){
 }
 // The local jet follows predicted thrust. A late server launch event must
 // never restart a motor that is already running or has landed.
-let huntRise=null,huntMotor=null;
+let huntRise=null,huntMotor=null,huntRoar=null;
 function huntSource(buffer,loop,offset=0){
  const src=ac.createBufferSource(),level=ac.createGain();
  src.buffer=buffer;src.loop=loop;level.gain.value=0;
@@ -151,7 +151,8 @@ function fadeHunt(voice,decay){
 }
 function stopHunt(decay=.012){
  fadeHunt(huntRise,.012);fadeHunt(huntMotor,decay);
- huntRise=huntMotor=null
+ fadeHunt(huntRoar,Math.min(decay,.026));
+ huntRise=huntMotor=huntRoar=null
 }
 function huntHum(p){
  if(!ac||!samples.huntTurbine||!opts.sound||paused||ending||w.control===id||p.dead){stopHunt();return}
@@ -177,12 +178,21 @@ function huntHum(p){
  const motor=huntMotor;
  if(flying){
  const remaining=clamp(p.dash/p.flight,0,1),thrust=Math.min(1,remaining*5);
- if(!motor.flying&&remaining>.8){
+ const strength=clamp(p.flight/84,0,1);
+ if((!motor.flying||p.dash>motor.lastDash+2)&&remaining>.72){
+ if(samples.jaguar){
+ fadeHunt(huntRoar,.014);
+ huntRoar=huntSource(samples.jaguar,false);
+ huntRoar.src.playbackRate.value=1.18-.26*strength
+ }
  fx(0,.35,.27,1650);fx(123,.24,.31)
  }
  motor.src.playbackRate.setTargetAtTime(.58+thrust*(.29+.32*remaining),t,.064);
- motor.level.gain.setTargetAtTime(.17+.37*thrust,t,.024)
+ motor.lastDash=p.dash;
+ if(huntRoar)huntRoar.level.gain.setTargetAtTime((.18+.24*strength)*thrust,t,.021);
+ motor.level.gain.setTargetAtTime(.17+(huntRoar?.32:.37)*thrust,t,.024)
  }else{
+ if(huntRoar){fadeHunt(huntRoar,.016);huntRoar=null}
  motor.src.playbackRate.setTargetAtTime(.46+.39*power,t,.042);
  motor.level.gain.setTargetAtTime(.074+.11*power,t,.05)
  }

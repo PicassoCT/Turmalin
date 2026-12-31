@@ -1,4 +1,4 @@
-Turmalin • Freesound effects
+Turmalin • Sound effects
 Extracted and edited for length, volume, filtering and fades. Converted to mono PCM. Playback varies in pitch and stereo position.
 
 Bullet_whiz.wav by CGEffex
@@ -43,3 +43,11 @@ CC0  https://creativecommons.org/publicdomain/zero/1.0/
 motor industrial turbine spinning.flac by kyles
 https://freesound.org/people/kyles/sounds/453477/
 CC0  https://creativecommons.org/publicdomain/zero/1.0/
+
+Huntjump flight growl (jaguar sample only)
+Günter Tembrock, Tierstimmenarchiv, Museum für Naturkunde Berlin
+Panthera onca, TSA:0622_Jaguar_Knurren
+https://suche.tierstimmenarchiv.de/search/showdetails.html?from_search=true&language=deutsch&unique_identifier=TSA%3A0622_Jaguar_Knurren
+Original recording and trimmed sample licensed CC BY-SA 3.0 DE
+https://creativecommons.org/licenses/by-sa/3.0/de/
+Excerpt at 7.409 seconds, high and low pass filters, gain, fades, mono PCM at 32 kHz. Pitch and volume vary with flight.
