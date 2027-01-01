@@ -2211,7 +2211,6 @@ function canopy(){
 const dome=canopy();
 const rig=CombatRig(T,Sim),fallen=[];
 const tribunal=Tribunal(T,scene,biolight);
-tribunal.figures.userData.capacity=512;
 let submission=null,viewSide=null,viewVote=0;
 function addBody(body){
  if(fallen.length>=16)fallen.shift();
@@ -2233,7 +2232,7 @@ function fallenPose(v,p,time){
  return rig.topple(body,sec-(mercy?0:ArenaVerdict.windup),mercy)
 }
 function sentenceBlade(a,pose,t,projected){
- const p={...a,role:0};
+ const p={...a,role:0},first=stash.length;
  fang(p,false,pose);
  if(projected)return;
  // Two spectral arms let the original player keep their weapon, aim
@@ -2241,14 +2240,15 @@ function sentenceBlade(a,pose,t,projected){
  for(let i=0;i<2;i++){
   const j=pose.j,h=j[7+i].toArray();
   rod(j[3+i].toArray(),j[5+i].toArray(),.095,hot,plume);
-  rod(j[5+i].toArray(),h,.124,ivory,plume);orb(...h,.15,.15,.15,brassEdge)
+  rod(j[5+i].toArray(),h,.124,ivory,plume);orb(...h,.091,.11,.09,brassEdge)
  }
+ tribunal.project(stash,first,0xffb457,true);
  let prev=pose.b;
  if(t>-.19&&t<.29)for(let i=1;i<=9;i++){
-  const tip=rig.sentence(p,t-i*.012).b;
+  const tip=rig.sentence(p,t-i*.012,true);
   rod(prev.toArray(),tip.toArray(),.042-i*.004,ivory,plume);prev=tip
  }
- rod(pose.a.toArray(),pose.b.toArray(),.054,hot,plume)
+ rod(pose.a.clone().lerp(pose.b,.23).toArray(),pose.b.toArray(),.045,hot,plume)
 }
 function projectVerdict(w,eye,time){
  if(!tribunal.show(eye,w,time))return;
@@ -2976,6 +2976,23 @@ function armory(type){
  }
  for(let y of [1.71,1.82,1.94,4.71,4.88,5.08])ring('Ferrule',y,y<1.9?.128:.084,.022,rim);
  ring('Seal',1.766,.132,.017,fire,true)
+ // The soldier's head is a conical drill. The segmented thorax and
+ // narrow abdomen grow along the existing six-metre spear spine.
+ axis('Carapace',porcelain,[[0,.002],[.6,.087],[1.14,.167],[1.29,.185],[1.44,.152],[1.62,.092]]);
+ for(let side of [-1,1]){
+  tube('Mandible',rim,[[1.42,.156*side,.02,.036],[1.1,.19*side,-.02,.051],[.66,.117*side,-.038,.029],[.33,.038*side,0,.002]]);
+  for(let i=0;i<3;i++)radial('Ocellus',fire,side*(.66+i*.235),
+   [[1.23,.179,.006],[1.289,.187,.024-i*.004],[1.34,.174,.008]],true,4)
+ }
+ for(let n=0;n<3;n++){
+  const y=1.54+n*.255;
+  axis('Thorax',n===1?rim:core,[[y,.083],[y+.088,.156],[y+.177,.136],[y+.245,.079]]);
+  ring('Spiracle',y+.182,.129,.011,fire,true)
+ }
+ for(let n=0;n<5;n++){
+  const y=2.44+n*.157,r=.078+.055*Math.sin((n+.7)*.64);
+  axis('Gaster',n%2?steel:core,[[y,.067],[y+.057,r],[y+.123,r*.9],[y+.16,.065]])
+ }
  }
  }else{
  // Recessed trigger, tapered palm swell and open knuckle bow.
@@ -3137,6 +3154,52 @@ function offering(kind,x,y,z,turn,spin,tilt=0){
  for(let a of armory(kind).meshes){
  stash.push({geo:a.geo,material:a.material,color:0xffffff,m:a.moving?m.clone().multiply(new T.Matrix4().makeRotationZ(spin)):m})
  }
+ return m
+}
+// Six hooked legs tuck into the bloodlines on the dive and again at
+// rest. All articulation is tip-relative, including on a moving corpse.
+function skyspear(s,y,tilt){
+ const natural=s.owner===undefined;
+ let pos=new V(s.x,y,s.z),age=0;
+ if(s.victim!=null){
+  const death=lastDeath?.live?.impaled===s.serial&&!lastDeath.lava?lastDeath:null;
+  const body=death?death.body:fallen.find(d=>d.impaled===s.serial);
+  if(body){
+   pos.copy(body.j[0]).lerp(body.j[1],.68);
+   pos.y-=.14;
+   age=death?Math.max(0,Sim.reverseSeconds-world.players[s.victim].dead):body.age
+  }else age=-s.wait
+ }
+ const turn=(s.x+s.z)*.32+y*.13;
+ const m=offering(natural?13:14+s.team,pos.x,pos.y,pos.z,turn,0,tilt);
+ if(camera.position.distanceToSquared(pos)>42*42)return;
+ const flex=skyspearMotion(age),first=stash.length;
+ const socket=(x,z,h)=>new V(x,z,-h).applyMatrix4(m).toArray();
+ for(let i=0;i<3;i++)for(let side of [-1,1]){
+  const phase=s.serial*1.72+i*2.35+side*1.11;
+  const beat=age*22+phase+Math.sin(age*5.2+phase);
+  // Fan each pair into its own plane. Fixed segment lengths keep the
+  // shin rigid as the foot rakes down and the hook curls back in.
+  const u=i-1,fan=u*.91+.19*flex*Math.cos(beat*.66);
+  const dx=side*Math.cos(fan),dz=Math.sin(fan);
+  let r=.143,h=1.615+i*.255;
+  const root=socket(dx*r,dz*r,h);
+  const segment=(length,angle)=>{
+   r+=Math.sin(angle)*length;h+=Math.cos(angle)*length;
+   return socket(dx*r,dz*r,h)
+  };
+  const knee=segment(.42,.055+flex*(1.36+.44*Math.sin(beat)));
+  const ankle=segment(.48,-.076+flex*(2.43+.64*Math.cos(beat-.55)));
+  const toe=segment(.21,-.062+flex*(3.28+.57*Math.sin(beat+.35)));
+  const hook=segment(.116,-.10+flex*4.55);
+  orb(...root,.117,.127,.116,brassEdge);
+  rod(root,knee,.089,night);rod(root,knee,.112,0xa88761,mat,spike);
+  orb(...knee,.099,.098,.098,0x7f5730);
+  rod(knee,ankle,.057,iron);rod(knee,ankle,.092,bone,mat,spike);
+  rod(ankle,toe,.051,night);rod(toe,hook,.066,bone,mat,spike);
+  if(flex>.1)orb(...ankle,.058,.058,.058,natural?red:team(s.team),flat)
+ }
+ dress(first)
 }
 // Silhouettes remain distinct even without color. These parts are baked once
 // when the weapon is equipped, in viewmodel space like the barrel.
@@ -4269,6 +4332,10 @@ function event(e,me){
  fireball(at,b.open?12:7,b.power);burst(at,hot,48);pulseAt(at,hot,3,.44)
  }
  if(e[0]==='bang'&&e[4]==='spear'&&e[6])vibratingSpears.set(e[5],0);
+ if(e[0]==='impale'){
+  const body=fallen.findLast(d=>d.p.id===e[1]);
+  if(body)body.impaled=e[3]
+ }
  if(e[0]==='kill'&&e[4]){
  if(world.verdict?.loser===e[2]&&!world.verdict.result){
   if(e[2]===me)lastDeath=null;
@@ -4707,7 +4774,7 @@ function frame(p,dt,u,cinematic=false){
  const natural=s.owner===undefined,inFlight=natural?s.wait>0:!s.stuck;
  let color=natural?0xff3820:team(s.team);
  const tilt=.023*Sim.spearFlex(vibratingSpears.get(s.serial)||0);
- offering(natural?13:14+s.team,s.x,y,s.z,(s.x+s.z)*.32+(inFlight?y*.13:0),0,tilt);
+ skyspear(s,y,tilt);
  if(inFlight)rod([s.x,y+5.25,s.z],[s.x,y+9.62,s.z],.093,color,flat,spike)
  }
  for(let m of clouds)if(m.visible&&(m.material.uniforms.age.value+=dt*m.userData.rate)>1)m.visible=false;
@@ -4833,7 +4900,7 @@ function spearPoint(x,y){
 }
 function project(x,y,z){origin.set(x,y,z).project(wasKeeper?topView:camera);return origin.z>1||origin.z< -1?null:[(origin.x+1)*innerWidth/2,(1-origin.y)*innerHeight/2]}
 function dispose(){
- tribunal.map.dispose();tribunal.figures.dispose();
+ tribunal.dispose();
  if(lance){lance.geo.dispose();for(let key of ['map','normalMap','emissiveMap'])if(lance.material[key])lance.material[key].dispose();lance.material.dispose()}
  for(let g of effigyLevels)g.dispose();
  fossilMap.dispose();
@@ -5169,4 +5236,8 @@ function bladeSpray(T,scene,rand,vertexShader,screenH,fleck){
  function clear(){motes.length=mesh.count=0;mesh.visible=false}
  return {mesh,strike,advance,clear}
 }
-if(typeof module!=='undefined')module.exports={fossilFinish,railCuts,railDebris,bladeSpray};
+function skyspearMotion(t){
+ const ease=n=>{const x=Math.min(1,Math.max(0,n));return x*x*(3-2*x)};
+ return ease(t/.135)*(1-ease((t-.75)/1.07))*(.86+.14*Math.cos(t*7))
+}
+if(typeof module!=='undefined')module.exports={fossilFinish,railCuts,railDebris,bladeSpray,skyspearMotion};

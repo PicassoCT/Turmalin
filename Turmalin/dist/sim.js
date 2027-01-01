@@ -1244,7 +1244,7 @@ class World{
  s.stuck=true;this.event('bang',s.x,s.y,s.z,'spear',s.serial,!target);
  if(target){
  this.hurt(this.players[s.owner],target,200);
- if(target.dead)this.event('impale',target.id,s.owner)
+ if(target.dead){s.victim=target.id;this.event('impale',target.id,s.owner,s.serial)}
  }
  }
  ride(p,u){
@@ -3255,10 +3255,11 @@ class World{
  const seated=!victims.length&&this.blockRay({x:s.x,y:s.y+.2,z:s.z},{x:0,y:-1,z:0},.42)<.42;
  this.event('bang',s.x,s.y,s.z,'spear',s.serial,seated);
  for(let q of victims){
- this.hurt(q,q,200);this.event('impale',q.id)
+ this.hurt(q,q,200);
+ if(q.dead&&s.victim==null){s.victim=q.id;this.event('impale',q.id,null,s.serial)}
  }
  }}
- this.spears=this.spears.filter(s=>s.wait>-2);
+ this.spears=this.spears.filter(s=>s.wait>(s.victim==null?-2:-3.07));
  if(this.tick%390===0)this.rain();
  for(let i of this.items){
  i.life-=dt;

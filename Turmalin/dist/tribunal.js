@@ -4,30 +4,37 @@
 function Tribunal(T,scene,lit){
  const clock={value:0},opacity={value:0},altitude={value:0},ink={value:new T.Color()};
  const figures=new T.ShaderMaterial({
-  uniforms:{clock,opacity,altitude},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  uniforms:{clock,opacity,altitude},transparent:true,depthWrite:false,
   vertexShader:`
    varying vec3 tint;
-   varying float y,edge;
+   varying float y,edge,range;
    void main(){
     mat4 m=modelMatrix*instanceMatrix;
     vec4 pos=m*vec4(position,1.);
     vec3 n=normalize(mat3(m)*(normal/vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz))));
-    edge=pow(1.-abs(dot(normalize(cameraPosition-pos.xyz),n)),2.);
-    tint=instanceColor*(.5+.5*abs(n.y));
+    range=length(cameraPosition-pos.xyz);
+    edge=pow(max(0.,1.-abs(dot(normalize(cameraPosition-pos.xyz),n))),2.);
+    tint=instanceColor*(.53+.47*abs(n.y));
     y=pos.y;
     gl_Position=projectionMatrix*viewMatrix*pos;
    }`,
   fragmentShader:`
    varying vec3 tint;
-   varying float y,edge;
+   varying float y,edge,range;
    uniform float clock,opacity,altitude;
    void main(){
     float h=y-altitude;
     float scan=.74+.26*sin(h*42.-clock*7.)*exp(-fwidth(h)*15.);
     float pulse=pow(max(0.,cos(h*.69-clock*3.1)),38.);
-    gl_FragColor=vec4(tint*(.48+edge*1.35+pulse*.54),opacity*scan);
+    vec3 light=tint*(.81+edge*1.4+pulse*.64)+.22*edge;
+    gl_FragColor=vec4(light,opacity*scan*smoothstep(.57,1.14,range));
    }`
  });
+ figures.userData.capacity=512;
+ const phantom=figures.clone();
+ phantom.userData.capacity=96;
+ phantom.uniforms.opacity.value=.49;
+ phantom.uniforms.clock=clock;
  const tile=document.createElement('canvas');tile.width=tile.height=1024;
  const g=tile.getContext('2d'),tau=Math.PI*2;
  g.translate(512,512);g.strokeStyle=g.fillStyle='white';g.lineCap='round';
@@ -100,20 +107,22 @@ function Tribunal(T,scene,lit){
   const distance=Math.hypot(camera.position.x,camera.position.z,camera.position.y-base-5);
   const alpha=Math.min(1,(distance-7)/9,age*4,(v.until+1.6-t)*2.5);
   if(alpha<=0||distance>150)return false;
-  opacity.value=.8*alpha;clock.value=t;altitude.value=base;
+  opacity.value=.67*alpha;clock.value=t;altitude.value=base;
   ink.value.set(v.result<0?0xff4928:v.result>0?0x4ff8a7:0xf9aa5b);
   const yaw=Math.atan2(camera.position.x,camera.position.z);
   halo.position.set(0,base+6.64,0);halo.rotation.y=yaw;halo.visible=true;
   basis.makeRotationY(yaw+.24).scale(scale).setPosition(0,base,0);
   return true
  }
- function project(stash,start,color){
+ function project(stash,start,color,local=false){
   for(let i=start;i<stash.length;i++){
    const a=stash[i];
    a.geo=a.geo.userData.source||a.geo;
    a.color=a.material===lit?0xfff8d6:color;
-   a.material=figures;a.m.premultiply(basis)
+   a.material=local?phantom:figures;
+   if(!local)a.m.premultiply(basis)
   }
  }
- return {show,project,figures,map,hide(){halo.visible=false}}
+ function dispose(){map.dispose();figures.dispose();phantom.dispose()}
+ return {show,project,dispose,hide(){halo.visible=false}}
 }

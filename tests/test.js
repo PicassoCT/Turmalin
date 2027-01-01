@@ -238,6 +238,8 @@ function reopen(arena,p,gate){
  assert.equal(keeper.kills,1);assert.equal(arena.score[0],1);
  assert.equal(arena.spears.length,2);
  assert(arena.spears.every(s=>s.stuck));
+ assert.equal(frame.spears[0].victim,victim.id);
+ assert.equal(frame.spears[1].victim,undefined);
  assert.equal(arena.spears[1].y,8);
  assert.deepStrictEqual(contacts.map(e=>[e[5],e[6]]),arena.spears.map((s,i)=>[s.serial,i===1]));
  console.log('Network spear casts, flight time, solid roof interception, friendly immunity and kill credit passed')
@@ -1107,6 +1109,9 @@ console.log('Both spawn doors open for allies only, remain clear, close, ride an
  tick(w,8);let events=Net.unpack(Net.pack(w,true).buffer).events;
  const impacts=events.filter(a=>a[0]==='bang'&&a[4]==='spear');
  assert.deepStrictEqual(impacts.map(e=>e.slice(5)),[[820,false],[821,true]]);
+ const flex=require('../Turmalin/dist/render.js').skyspearMotion;
+ assert.equal(flex(-.1),0);assert.equal(flex(0),0);
+ assert(flex(.5)>.7);assert(flex(1.38)<flex(.84));assert.equal(flex(1.9),0);
  console.log('Skyspear twang flags distinguish an open hatch, a solid roof and a direct hit')
 }
 {

@@ -310,7 +310,7 @@ function CombatRig(T,Sim){
  // Seed both Verlet positions together to avoid a second hit impulse.
  // The ceremonial blade has its own joints. Its edge passes through the
  // kneeling neck at t=0 without touching the live weapon or its hit tests.
- function sentence(p,t){
+ function sentence(p,t,tipOnly=false){
   const sn=Math.sin(p.yaw),cs=Math.cos(p.yaw);
   const point=(x,y,z)=>new V(p.x+x*cs+z*sn,p.y+y,p.z+x*sn-z*cs);
   const u=clamp(.5+t/.38,0,1),k=u*u*(3-2*u),side=2*k-1;
@@ -318,6 +318,7 @@ function CombatRig(T,Sim){
   const a=point(.32*side,1.34-.28*side-.46*(1-ready),.56-.25*side*side);
   const dir=point(.95*side,-.26-.84*side-1.6*(1-ready),1-.76*side*side);
   const b=dir.sub(new V(p.x,p.y,p.z)).normalize().multiplyScalar(1.67).add(a);
+  if(tipOnly)return b;
   const j=pose(p,0);
   for(let i=0;i<2;i++){
    const hand=j[7+i]=a.clone().lerp(b,i?0:-.13);
@@ -328,13 +329,18 @@ function CombatRig(T,Sim){
  // Deterministic collapse for the projection, which has no physical floor.
  // Mercy rolls an already bowed figure onto its side with no blade impulse.
  function topple(body,sec,mercy){
-  const {p,j,right}=body;
+  const {p,j,right,ahead}=body;
   const u=clamp(sec/(mercy?.69:.52),0,1),k=u*u*(3-2*u);
+  const pivot=new V(p.x,p.y+.17,p.z);
+  // Roll around the planted knees. After a strike the shoulders also
+  // fall away from the blade, giving the projected body a visible profile.
+  const axis=mercy?ahead:ahead.clone().multiplyScalar(-.66).addScaledVector(right,.76).normalize();
   for(let i=0;i<j.length;i++){
-   const v=j[i],h=v.y-p.y;
-   v.addScaledVector(right,(mercy?1:-1)*k*(.12+h*.58));
+   const v=j[i];
+   v.sub(pivot).applyAxisAngle(axis,k*Math.PI*.5).add(pivot);
+   v.addScaledVector(right,(mercy?.18:-.29)*k);
    const floor=i===2?.18:i===1||i===0?.16:.083;
-   v.y=p.y+h+(floor-h)*k+Math.sin(k*Math.PI)*(mercy?.02:.08)
+   v.y=Math.max(p.y+floor*k,v.y+Math.sin(k*Math.PI)*(mercy?.02:.08))
   }
   return body
  }
