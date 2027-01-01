@@ -62,7 +62,7 @@ function cradleSound(p){
  a.gain.gain.setTargetAtTime(inside*((p.hurt||guideVoice?.active()) ? .12 : .29),t,.115);
  Cradle.sync((t-a.start)%a.source.buffer.duration)
 }
-let mix,whizTime=-1,pods,herald,guideVoice;
+let mix,whizTime=-1,pods,herald,guideVoice,combat;
 function pcmBuffer(data,rate){
  const bytes=atob(data),buf=ac.createBuffer(1,bytes.length/2,rate),out=buf.getChannelData(0);
  for(let j=0;j<out.length;j++){
@@ -74,6 +74,7 @@ function loadSamples(){
  if(typeof ShotAudio==='undefined')return;
  mix=ac.createDynamicsCompressor();mix.threshold.value=-12;mix.ratio.value=5;mix.connect(ac.destination);
  for(let [key,data] of Object.entries(ShotAudio))samples[key]=pcmBuffer(data,32000);
+ combat=CombatAudio(ac,mix,CombatBank,pcmBuffer);
  if(typeof GuideBank!=='undefined'&&typeof TutorialVoice!=='undefined')guideVoice=TutorialVoice(ac,mix,GuideBank,pcmBuffer);
  if(typeof HeraldBank!=='undefined'&&typeof ArenaHerald!=='undefined')herald=ArenaHerald(ac,mix,HeraldBank,pcmBuffer);
  if(typeof PodBank!=='undefined'&&typeof ElevatorPods!=='undefined')pods=ElevatorPods(ac,mix,PodBank,pcmBuffer);
@@ -553,6 +554,11 @@ function fangRush(swing,volume,local){
  sample('bolt',.23*volume,swing?.53:.75,0,0,1300);
  sample('return',.18*volume,.57,0,swing?.56:.35,1100)
 }
+function bladeSound(p,q,cut,volume){
+ if(!opts.sound||paused||ending||document.hidden)return;
+ combat?.swing(p,q,cut);
+ if(q.role!==1)fangRush(cut===2,volume*.75,p.id===q.id)
+}
 function recoil(p,type=p.spiral?3:p.role){
  pitch=clamp(pitch+(ads?.004:.01)*[1,1.9,.65,.56+p.spin*.006][type],-1.52,1.52);kick=1;
  blast(type,p.spin,1);
@@ -563,6 +569,7 @@ function playEvent(e){
  if(e[0]==='shot'&&id===e[1]&&online&&predictions.delete(e[6]))e.predicted=true;
  arena.event(e,id);
  let [k,a,b,n,head]=e,p=w.players[id],mine=a===id;
+ if(opts.sound&&!paused&&!ending&&!document.hidden)combat?.event(e,p,w.players);
  let vol=k==='bang'?1/(1+Math.hypot(p.x-a,p.z-n)*.12):w.players[a]?1/(1+Sim.dist(p,w.players[a])*.2):0;
  if(k==='rigDenied'&&mine)say({core:'ENTER A FLOATING-CORE CHAMBER',ammo:'CRUCIBLE   /   NEED 60 ROUNDS AND A READY WEAPON',busy:'CRUCIBLE ALREADY ARMED'}[b],1.45);
  else if(k==='armed'&&mine){say('CRUCIBLE ARMED   /   6 S',1.1);sample('bolt',.58,.63)}
@@ -581,11 +588,7 @@ function playEvent(e){
  if(!a.open)sample('bolt',gain,.5,0,.24)
  }else if(k==='wardDenied'&&mine)say(b?'ONE MIRROR PER MEDIC':'FIND CLEAR GROUND FOR THE SHIELD',1.3);
  else if(k==='ward'){if(mine)say(n?'MIRROR SET':b?'AEGIS RAISED':'AEGIS PLANTED',.85);sample('bolt',vol*.52,n?.81:1.32)}
- else if(k==='soak'||k==='shatter'||k==='ripple'||k==='catch'){
- const gain=mine?.36:.4/(1+.13*Math.hypot(p.x-b[0],p.y-b[1],p.z-b[2]));
- if(k==='shatter'||k==='soak'&&!n){sample('shot',gain,1.6);fx(0,gain,.35,3000)}
- else railTone(k==='ripple'?930:460,k==='catch'?1190:245,gain,.21,0)
- }else if(k==='throw')sample('shot',.78*vol,.71);
+ else if(k==='throw')sample('shot',.78*vol,.71);
  else if(k==='door'){
  let dist=Math.hypot(p.x,p.y-w.baseY,p.z-w.doors[a].field.z);
  if(dist<22){sample('bolt',.52/(1+.18*dist),b?.49:.37);sample('return',.32/(1+.18*dist),b?.45:.31,0,b?.22:.36)}
@@ -601,26 +604,21 @@ function playEvent(e){
  else if(k==='brake'&&mine){fx(0,.19,.15,600);fx(150,.12,.17)}
  else if(k==='impact'&&mine){damage=.64;fx(0,.56,.27,380);fx(73,.29,.26)}
  else if(k==='cut'){
- if(w.players[a].role===1){fx(0,.23*vol,.47,720);fx(89,.18*vol,.36)}
- else if(!mine||!online)fangRush(b===2,vol,mine)
+ if(!mine||!online)bladeSound(p,w.players[a],b,vol)
  }
  else if(k==='deflect'){
  const level=mine?.58:vol*.49;
- sample('ping',level,1.22);sample('strike',level*.56,1.46,0,0,5700);
+ sample('ping',level*.66,1.22);
  railTone(1520,1350,.095*level,.175,0)
  }
- else if(['clang','chip','slash'].includes(k)){
- let strength=1/(1+Math.hypot(p.x-a,p.y+1.3-b,p.z-n)*.34);fx(0,.5*strength,.24,2700);fx(k==='clang'?2100:k==='chip'?1000:110,.3*strength,.3);
- if(k==='slash')railTone(116,34,.37*strength,.19,0);
- else sample('strike',.46*strength,k==='clang'?1.21:.73)
- }else if(k==='rail'){railBoom(e,p)
+ else if(k==='rail'){railBoom(e,p)
  }else if(k==='tube'){
  if(mine){pitch=clamp(pitch+(e[4]?.086:.034),-1.52,1.52);kick=e[4]?2.1:1}
  if(e[4]){
  sample('shot',1.09*vol,.52);railTone(135,29,.72*vol,.95,0);
  sample('return',.76*vol,.43,0,.19)
  }
- fx(b===5?105:158,.3*vol,.38);sample('bolt',.52*vol,.54);fx(0,.35*vol,.48,1350)
+ if(b!==7){fx(b===5?105:158,.3*vol,.38);sample('bolt',.52*vol,.54);fx(0,.35*vol,.48,1350)}
  }else if(k==='attach'){
  const gain=1/(1+Math.hypot(p.x-b,p.y-n,p.z-e[4])*.17);
  sample('bolt',.42*gain,.92);
@@ -646,7 +644,7 @@ function playEvent(e){
  sample('twang',.28*(1-d/12)**1.5,1,side,.075,3200)
  }
  }else if(k==='hook'){
- if(mine||b===id){say(mine?'HOOKED   /   HOLD FIRE TO REEL':'TETHERED   /   CUT THE CABLE WITH 2 OR A RAILGUN',1.45);sample('bolt',.64,.71)}
+ if(mine||b===id){say(mine?'HOOKED   /   HOLD FIRE TO REEL':'TETHERED   /   CUT THE CABLE WITH 2 OR A RAILGUN',1.45)}
  }else if(k==='sever'){
  const d=Math.hypot(p.x-head[0],p.y-head[1],p.z-head[2]);
  if(mine||b===id)say(n==='rail'?'TETHER SEVERED   /   RAILGUN':'TETHER SEVERED   /   BLADE',1.25);
@@ -872,7 +870,7 @@ function releaseMouse(){
  ungrabbed=paused=true;clear();
  if(document.pointerLockElement)document.exitPointerLock()
 }
-function clear(keepHerald=false){if(!keepHerald)herald?.stop();for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();stopCradle();guideVoice?.stop();pods?.stop();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
+function clear(keepHerald=false){combat?.stop();if(!keepHerald)herald?.stop();for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();stopCradle();guideVoice?.stop();pods?.stop();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
 function capture(){
  try{let a=view.requestPointerLock();if(a&&a.catch)a.catch(()=>say('DRAG TO LOOK   /   CLICK TO FIRE'))}catch{}
 }
@@ -1085,7 +1083,7 @@ function advance(){
  predictions.add(seq);arena.discharge();recoil(p,Sim.gunType(p));
  for(let v of predictions)if(v<seq-60)predictions.delete(v)
  }
- if(u.cut&&p.strike===1&&p.role!==1)fangRush(p.cut===2,1,true);
+ if(u.cut&&p.strike===1)bladeSound(p,p,p.cut,1);
  outbox.push(u);pending.push(u);if(pending.length>90)pending.shift();
  if(outbox.length>=2){net.send(JSON.stringify(outbox));outbox=[]}
  }else{
@@ -1627,6 +1625,7 @@ function loop(now){
  let p=w.players[id];if(!p.dead){p.yaw=yaw;p.pitch=pitch}
  if(!online||lastSnap){
   const audible=opts.sound&&!paused&&!ending&&!document.hidden;
+  combat?.update(w,p,audible);
   guideVoice?.update(lesson,audible&&!p.dead,p.wall,w.control===id&&!w.reignDrops&&!!w.cursor&&!w.cursor.hard);
   pods?.update(w,id,audible,!!lesson,!!herald?.active(),!!guideVoice?.active());
   Cradle.speaking(pods?.speaker,ac?.currentTime);

@@ -463,13 +463,15 @@ function blades(w){
  p.hitSet.add(q.id);
  const contact=lerpPoint(a,b,d/v.l),at=[contact.x,contact.y,contact.z];
  if(q.shield)continue;
- w.event('slash',...at);
+ // Carry the actual contact and travel to every client, including on
+ // lethal hits where the next snapshot already shows the ragdoll.
+ const dx=pose.b.x-last.b.x,dy=pose.b.y-last.b.y,dz=pose.b.z-last.b.z;
+ const tangent=span>.0001?[dx/span,dy/span,dz/span]:[-v.z,0,v.x];
+ w.event('slash',...at,q.form,p.cut===2?tangent:[v.x,v.y,v.z],p.role===1,p.cut);
  if(q.team!==p.team)p.stats.fang++;
  if(cleave){
  // Send the clipped, sub-frame cutting edge and its travel, not a random
  // dismemberment choice. Both the live body and killcam use this plane.
- const dx=pose.b.x-last.b.x,dy=pose.b.y-last.b.y,dz=pose.b.z-last.b.z;
- const tangent=span>.0001?[dx/span,dy/span,dz/span]:[-v.z,0,v.x];
  const push=[tangent[0]*5,1.3+tangent[1]*3,tangent[2]*5];
  const launchPose={t:w.t,blade:q.blade,brace:q.brace,draw:q.draw,strike:q.strike,cut:q.cut,sxCut:q.sxCut,
  strikeYaw:q.strikeYaw,strikePitch:q.strikePitch,dash:q.dash,ground:q.ground,wall:q.wall,wallFace:q.wallFace};
@@ -521,6 +523,8 @@ function mineBounds(m,d){return box(m.x,m.y+.35,m.z,d,m.sticky?.7:.35,d)}
 function unit(a,b){let x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,l=Math.hypot(x,y,z)||.0001;return {x:x/l,y:y/l,z:z/l,l}}
 
 
+// Private to a single tether. Symbols stay out of JSON snapshots.
+const traction=Symbol('traction');
 class World{
  constructor(count=10,skill=1){
  this.serial=0;this.gates=new Map();this.lowest=null;
@@ -1803,19 +1807,24 @@ class World{
  if(!who)return near>=len&&h.left>.001;
  if(who.shield||this.hooks.some(k=>k!==h&&k.target===who.id))return false;
  h.target=who.id;h.length=Math.max(1.6,Math.hypot(who.x-a.x,who.y+1-a.y,who.z-a.z));
- p.stats.hooks++;this.event('hook',p.id,who.id);
+ p.stats.hooks++;this.event('hook',p.id,who.id,[h.x,h.y,h.z],who.form);
  this.hurt(p,who,14,false,null,false,[7,[a.x,a.y,a.z],[h.x,h.y,h.z]])
  }
  const q=this.players[h.target];
  if(q.dead)return false;
  h.x=q.x;h.y=q.y+(q.crouch?.68:1.07);h.z=q.z;
  let pull=unit(h,a);
+ // The line may lift someone in this tick or pull them off a ledge
+ // during the next movement sweep. Slack, cover and jumps break the link.
+ const dragged=h[traction]===1,standing=q.ground;
+ if(dragged)h[traction]=0;
  // Suspend tension for shields and builder transitions, paying out
  // slack to avoid an impulse when an endpoint returns to combat.
  if(p.id===this.control||q.id===this.control||p.shield||q.shield){
  h.length=Math.max(h.length,pull.l);h.reel=false;return true
  }
  if(this.blockRay(h,pull,pull.l)<pull.l-.12)return true;
+ const offEdge=dragged&&!standing&&q.vy<=0&&!q.dash&&!q.wall;
  // The ratchet takes up slack without requiring a second firing action.
  // The target keeps full weapon and movement input throughout.
  h.length=Math.max(1.6,Math.min(h.length,pull.l+.18)-(h.reel?9.8:0)*dt);
@@ -1830,6 +1839,11 @@ class World{
  if(vy<0||q.vy<12)q.vy=Math.max(-48,q.vy+vy);
  if(q.ground&&q.vy>.44){q.ground=false;q.lift=-1;q.ride=null}
  }
+ if(h[traction]!==2&&standing&&force>.05)h[traction]=1
+ }
+ if(h[traction]!==2&&(offEdge||standing&&!q.ground)){
+ h[traction]=2;
+ this.event('yank',p.id,q.id,[h.x,h.y,h.z],q.form)
  }
  return true
  }
@@ -1993,7 +2007,7 @@ class World{
  const o={x:point[0]+out.x*.005,y:point[1]+out.y*.005,z:point[2]+out.z*.005};
  // Specular reflection reverses the normal component, doubling its impulse.
  if(force)this.transmit(hit,2*force);
- this.event('ripple',m.owner,point);return {v:out,o}
+ this.event('ripple',m.owner,point,force);return {v:out,o}
  }
  shatter({m,point}){
  this.wards=this.wards.filter(k=>k!==m);this.event('shatter',m.owner,point)
@@ -2006,7 +2020,7 @@ class World{
  const p=this.players[m.owner];
  p.stats.absorbed+=Math.min(m.hp,damage);
  m.hp=Math.max(0,m.hp-damage);
- this.event('soak',m.owner,point,m.hp);
+ this.event('soak',m.owner,point,m.hp,force);
  if(!m.hp){this.wards=this.wards.filter(k=>k!==m);p.wardCD=aegis.delay}
  }
  coreAt(p){
@@ -2082,7 +2096,7 @@ class World{
  const [x,y,z]=Room.cross.faces[index].dir;
  const damage=fireDamage(b,Math.hypot(m.x-b.x,point[1]-b.y,m.z-b.z));
  this.soak({m,point,dir:{x,y,z}},damage,damage*.06);
- if(m.mirror)this.event('ripple',m.owner,point);
+ if(m.mirror)this.event('ripple',m.owner,point,damage*.06);
  }
  }
  stepBombs(){

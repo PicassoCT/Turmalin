@@ -3621,6 +3621,7 @@ function fleck(a,b,width,color,power=1){
  stash.push({geo:billboard,material:flecks,color:new T.Color(color).multiplyScalar(power),m})
 }
 function glint(at,c,d){part(...at,d,d,1,c,gleam,billboard)}
+const spray=bladeSpray(T,scene,rand,flecks.vertexShader,pixelHeight,fleck);
 // Lava deaths reuse the articulated armour. Sample noise in each piece's
 // unrotated coordinates so that the coal seams move with the pieces.
 const cinders=new T.ShaderMaterial({
@@ -4173,9 +4174,23 @@ function event(e,me){
  effects.push({from:at,to:e[3],life:.065,c:0xabedff});
  if(e[1]===me)kick=Math.max(kick,.63)
  }
- if(['clang','slash','chip'].includes(e[0])){
+ if(e[0]==='slash'||e[0]==='hook'&&e[3]){
+ const hook=e[0]==='hook',at=hook?e[3]:e.slice(1,4),form=e[4]||0;
+ // A barb kicks debris back up the cable. A blade carries it along the cut.
+ let travel=e[5];
+ if(hook){
+ const owner=world.players[e[1]];
+ travel=new V(owner.x-at[0],owner.y+1.25-at[1],owner.z-at[2]).normalize().toArray()
+ }
+ const distance=camera.position.distanceTo(new V(...at));
+ if(distance<38){
+ spray.strike(at,travel||[0,0,1],form,hook||e[7]===1,distance);
+ pulseAt(at,form===1?0x8febff:0xffb768,hook?.23:.39,.105)
+ }
+ }
+ if(e[0]==='clang'||e[0]==='chip'){
  const at=e.slice(1,4);
- contact(at,e[0]);burst(at,e[0]==='slash'?red:ivory,e[0]==='clang'?7:5)
+ contact(at,e[0]);burst(at,ivory,e[0]==='clang'?7:5)
  }
  if(e[0]==='rail'||e[0]==='railEcho'){
  let [_,id,o,end,marks,hits]=e,q=world.players[id],mine=id===me;
@@ -4536,7 +4551,7 @@ function frame(p,dt,u){
  }
  for(let m of clouds)if(m.visible&&(m.material.uniforms.age.value+=dt*m.userData.rate)>1)m.visible=false;
  drawStream(dt);wake(p,dt);muzzleLamp.intensity*=Math.exp(-20*dt);drawRails(p,dt);
- spall.advance(dt,god);
+ spall.advance(dt,god);spray.advance(dt,god);
  if(effects.length>480)effects.splice(0,effects.length-480);
  for(let f of effects){
  if(f.from){
@@ -4661,8 +4676,9 @@ function dispose(){
 // Turning to face the banquet no longer creates its material programs at once.
 renderer.compile?.(sampleFeast,camera,scene);
 renderer.compile?.(spall.mesh,camera,scene);
+renderer.compile?.(spray.mesh,camera,scene);
 function clearImpacts(){
- ripples.length=eruptions.length=beams.length=effects.length=0;impactLight.intensity=0;spall.clear()
+ ripples.length=eruptions.length=beams.length=effects.length=flashes.length=0;impactLight.intensity=0;spall.clear();spray.clear()
 }
 return {adapt,fatal:()=>lastDeath?.shooter?'SHOT ORIGIN':lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard,clearImpacts}
 }
@@ -4918,4 +4934,68 @@ function railDebris(T,Sim,world,scene,walls,random=Math.random){
  function clear(){pieces.length=mesh.count=0;mesh.visible=false}
  return {strike,advance,mesh,clear}
 }
-if(typeof module!=='undefined')module.exports={fossilFinish,railCuts,railDebris};
+// Impact beads use the same camera-facing segment projection as sparks.
+// Normal blending keeps blood dark against the lava. Sparks stay additive.
+function bladeSpray(T,scene,rand,vertexShader,screenH,fleck){
+ const material=new T.ShaderMaterial({
+  uniforms:{screenH},vertexShader,transparent:true,depthWrite:false,side:T.DoubleSide,
+  fragmentShader:`
+  varying vec2 st;
+  varying vec3 tint;
+  varying float extent;
+  void main(){
+   float t=clamp(-st.x/max(.001,extent),0.,1.);
+   float radius=mix(.93,.18,sqrt(t));
+   vec2 local=vec2(max(max(st.x,-extent-st.x),0.),st.y)/radius;
+   float r=length(local);
+   float film=(1.-smoothstep(.59,1.,r))*(1.-.65*t);
+   float spec=exp(-19.*dot(st-vec2(.17,.27),st-vec2(.17,.27)));
+   vec3 ink=tint*(.42+.59*smoothstep(-1.,1.,local.y))+.45*spec;
+   gl_FragColor=vec4(ink,film);
+   #include <colorspace_fragment>
+  }`
+ });
+ const limit=160,mesh=new T.InstancedMesh(new T.PlaneGeometry(),material,limit);
+ const motes=[],matrix=new T.Matrix4(),color=new T.Color();
+ mesh.frustumCulled=false;mesh.visible=false;mesh.count=0;
+ mesh.setColorAt(0,color);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ mesh.instanceColor.setUsage(T.DynamicDrawUsage);scene.add(mesh);
+ function strike(at,dir,form,thrust,distance){
+  const machine=form===1,alien=form===2,far=distance>13;
+  const drops=far?4:machine?7:thrust?13:21,hot=far?3:machine?18:7;
+  if(motes.length+drops+hot>limit)motes.splice(0,motes.length+drops+hot-limit);
+  for(let i=0;i<drops+hot;i++){
+   const spark=i>=drops;
+   const spread=spark?8:thrust?5.5:3.9,along=(spark?10:5.7)*(.3+.7*rand());
+   const speed=thrust&&i%3===0?-along:along;
+   motes.push({x:at[0],y:at[1],z:at[2],age:0,spark,
+    vx:dir[0]*speed+(rand()-.5)*spread,vy:dir[1]*speed+rand()*spread-.67,vz:dir[2]*speed+(rand()-.5)*spread,
+    size:spark?.012+rand()*.015:.014+rand()**2*.045,life:spark?.09+rand()*.18:.21+rand()*.31,
+    tint:spark?(machine&&i%2?0x8be9ff:0xffac39):machine?0x172531:alien?(i%2?0x30ebbf:0x0883a9):(i%3?0xcb0c1e:0x740512)})
+  }
+ }
+ function advance(dt,overview){
+  if(!motes.length)return;
+  let live=0,count=0;
+  for(const s of motes){
+   s.age+=dt;
+   if(s.age>=s.life)continue;
+   motes[live++]=s;
+   s.x+=dt*s.vx;s.z+=dt*s.vz;s.y+=dt*(s.vy-12*dt);s.vy-=24*dt;
+   if(overview)continue;
+   const age=s.age/s.life,fade=1-age*age,size=s.size*fade;
+   if(s.spark){
+    fleck([s.x-.026*s.vx,s.y-.026*s.vy,s.z-.026*s.vz],[s.x,s.y,s.z],size,age<.22?0xfff6dd:s.tint,fade*1.25);
+    continue
+   }
+   const tail=Math.min(s.age,.032*fade+.004);
+   matrix.set(s.vx*tail,size,0,s.x,s.vy*tail,0,0,s.y,s.vz*tail,0,0,s.z,0,0,0,1);
+   mesh.setMatrixAt(count,matrix);mesh.setColorAt(count++,color.setHex(s.tint))
+  }
+  motes.length=live;mesh.count=count;mesh.visible=count>0;
+  if(count)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
+ }
+ function clear(){motes.length=mesh.count=0;mesh.visible=false}
+ return {mesh,strike,advance,clear}
+}
+if(typeof module!=='undefined')module.exports={fossilFinish,railCuts,railDebris,bladeSpray};

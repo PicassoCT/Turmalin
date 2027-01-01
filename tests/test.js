@@ -314,6 +314,12 @@ for(let cut of ['stab','swing','parry']){
  if(cut==='swing'){assert(b.dead);assert(a.z<43.2&&a.z>43)}
  if(cut==='stab')assert(b.dead&&a.jet===480);
  if(cut==='parry')assert(w.events.some(e=>e[0]==='clang')&&a.hp===100&&b.hp===100)
+ const wounds=Net.unpack(Net.pack(w,true).buffer).events.filter(e=>e[0]==='slash');
+ assert.equal(wounds.length,cut==='parry'?0:1);
+ for(const e of wounds){
+ assert.equal(e[4],b.form);assert(Math.abs(Math.hypot(...e[5])-1)<.002);
+ assert.equal(e[7],cut==='swing'?2:1)
+ }
 }
 console.log('Greatsword wind-up, pull, stab, swing, clash and kill recharge passed');
 {
@@ -992,6 +998,28 @@ console.log('Both spawn doors open for allies only, remain clear, close, ride an
  for(let i=0;i<800;i++)assert(w.stepHook(w.hooks[0]));
  assert.equal(w.hooks[0].target,q.id);
  console.log('Trapper launch, target input, reel, snapshots and persistent line passed')
+}
+{
+ const w=empty(2),[p,q]=w.players;
+ const yank=()=>w.events.filter(e=>e[0]==='yank');
+ function line(){
+ place(p,0,-6,20);place(q,0,0,20);q.kx=q.kz=0;
+ const h={owner:0,target:1,length:3};
+ w.hooks=[h];return h
+ }
+ let h=line();w.stepHook(h);
+ assert(!yank().length,'taut but grounded');
+ q.ground=false;q.vy=7;w.stepHook(h);assert(!yank().length,'voluntary jump');
+ h=line();q.ground=false;q.vy=-4;w.stepHook(h);
+ assert(!yank().length,'already falling when hooked');
+ h=line();p.y+=9;w.stepHook(h);
+ assert(!q.ground&&q.vy>0);assert.equal(yank().length,1);
+ assert.deepEqual(Net.unpack(Net.pack(w,true).buffer).events.find(e=>e[0]==='yank'),['yank',0,1,[0,21.07,0],q.form]);
+ q.ground=true;q.vy=0;w.stepHook(h);assert.equal(yank().length,1,'once per cable');
+ h=line();w.stepHook(h);q.ground=false;q.vy=-.4;q.z-=.1;w.stepHook(h);
+ assert.equal(yank().length,2,'pulled off a ledge');
+ assert(!JSON.stringify(h).includes('traction'));
+ console.log('Harpoon lift, ledge drag, airborne exclusion and one networked cry per line passed')
 }
 {
  let w=empty(2),[p,q]=w.players;p.role=1;place(p,1,1,18);place(q,1,4,18);

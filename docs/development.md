@@ -79,6 +79,12 @@ Falling stones push air through their vents. The low rumble and metallic scrape 
 
 Gunfire layers a shot with a bolt and return stroke. A nearby bullet pans to the side where its trajectory passes you. Surface hits can trigger a ricochet. The recordings from Freesound are bundled for offline use. See [Sound.txt](../Turmalin/dist/Sound.txt) for source links, licenses and editing credits.
 
+### Close combat
+
+Open the [listening room](../design/audio/combat/index.html) locally to compare blade materials, the two shields and the harpoon sequence. It uses the same [mixer](../Turmalin/dist/combat.js) and twelve offline samples as the game. The standalone bank is checked in. The optional [packing script](../design/audio/combat/pack.py) reads the original stereo takes from the local sound archive.
+
+The client plays the wielder’s swing immediately. The host supplies the blade contact, direction and target form. A parry produces steel sparks. A cut sends blood, oil or Galerta fluid along the blade’s path. The host also signals the first forced loss of footing on a harpoon line. The cry follows the victim in stereo. Run `node tests/combat-audio.cjs` to check the mixer with a simulated audio clock.
+
 ### Tutorial voice
 
 The Cradle guides all eleven lessons. Press B to hear a step again or N to skip. The wall kick cue starts on contact. The drop prompt plays only if you are still placing your first stone after the controls are explained. Movement and input stay live during narration. Pausing or finishing a step fades the line.

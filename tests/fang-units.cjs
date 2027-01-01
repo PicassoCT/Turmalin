@@ -3,7 +3,26 @@
 const assert=require('node:assert/strict');
 const Sim=require('../Turmalin/dist/sim.js'),T=require('../Turmalin/dist/three.min.js');
 const rig=require('../Turmalin/dist/rig.js')(T,Sim);
-const {fossilFinish}=require('../Turmalin/dist/render.js');
+const {fossilFinish,bladeSpray}=require('../Turmalin/dist/render.js');
+{
+ const flashes=[],scene=new T.Scene();
+ const spray=bladeSpray(T,scene,()=>.5,'',{value:720},(...args)=>flashes.push(args));
+ const hit=form=>spray.strike([0,2,0],[1,0,0],form,false,2);
+ hit(0);spray.advance(.02,false);
+ const m=new T.Matrix4(),ink=new T.Color();
+ spray.mesh.getMatrixAt(0,m);spray.mesh.getColorAt(0,ink);
+ assert(m.elements[12]>0&&ink.r>ink.g&&flashes.length>0);
+ const drops=spray.mesh.count,sparks=flashes.length;
+ flashes.length=0;spray.clear();hit(1);spray.advance(.02,false);
+ assert(spray.mesh.count<drops&&flashes.length>sparks);
+ spray.clear();hit(2);spray.advance(.02,false);spray.mesh.getColorAt(0,ink);
+ assert(ink.g>ink.r);
+ for(let i=0;i<50;i++)hit(i%3);
+ flashes.length=0;spray.advance(.01,false);
+ assert(spray.mesh.count+flashes.length<=160);
+ spray.advance(.02,true);assert(!spray.mesh.visible);
+ spray.advance(.65,false);assert.equal(spray.mesh.count,0)
+}
 const p={id:0,role:0,form:0,x:0,y:0,z:0,pitch:0,yaw:0,vx:0,vy:0,vz:0,step:0,blade:true,draw:0,strike:0};
 Sim.updateBrace(p,{yaw:0,pitch:0,blade:true,block:true});
 for(const [yaw,pitch,expected] of [[0,0,true],[.93,0,true],[0,-.96,false],[1.1,0,false],[Math.PI,0,false]]){
