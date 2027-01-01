@@ -140,8 +140,7 @@ const Ruins=(()=>{
  // with real towers at different depths and two broken spans over the sea.
  for(const [x,z,h,r,lean] of [[-25,-35,39,4,3],[-13,-28,22,2.4,-3],[27,-26,21,2.6,1],[37,-37,38,4,4],[19,-14,10,1.4,-1],[-6,-12,10,1.8,-1]])spire(x,z,-6,h,r,lean,true);
  bridge(-38,-26,4.6,8,10,5);bridge(-12,-11,1.65,6,8,2);
- // Both surfaces share a shoreline. The water samples its reflected
- // sightline into the same painting, without rendering a second scene.
+ // Both surfaces meet at the same shoreline used by the reflection pass.
  b.face([-180,-2.36,0],[180,-2.36,0],[180,-2.36,-72],[-180,-2.36,-72],0x124247,2);
  b.face([-180,-5,-72],[180,-5,-72],[180,158,-72],[-180,158,-72],0x142727,3);
  // The missing wall panels leave an irregular split with several metres
@@ -259,22 +258,59 @@ const Ruins=(()=>{
  }
  bridge(-50,-35,20,10,10,4);bridge(-50,35,26,10,10,6)
  }
+ const shadows=[new T.Vector4(),new T.Vector4()];
  const material=new T.ShaderMaterial({
- side:T.DoubleSide,uniforms:{flow:{value:field},grain:{value:basalt},vista:{value:vista},clock,roof:{value:roof?1:0}},
+ side:T.DoubleSide,uniforms:{flow:{value:field},grain:{value:basalt},vista:{value:vista},clock,roof:{value:roof?1:0},shadows:{value:shadows},
+ mirror:{value:null},reflecting:{value:0},screenSize:{value:new T.Vector2()}},
  vertexShader:`attribute vec4 pigment;varying vec4 tint;varying vec3 P,N;
  void main(){tint=pigment;P=position;N=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`varying vec4 tint;varying vec3 P,N;
  uniform sampler2D flow,grain,vista;uniform float clock,roof;
+ uniform sampler2D mirror;uniform float reflecting;uniform vec2 screenSize;
+ uniform vec4 shadows[2];
+ // The far shaft is behind the leaning bell tower. Work in painting
+ // pixels so its silhouette also occludes the reflection in the lake.
+ float slab(vec2 p,vec2 size){vec2 d=abs(p)-size;return max(d.x,d.y);}
+ float stoneShadow(vec2 p,vec4 s,float aa){
+ vec2 d=p-s.xy;
+ if(max(abs(d.x),abs(d.y))>28.)return 0.;
+ float c=cos(s.z),a=sin(s.z);
+ vec2 q=mat2(c,-a,a,c)*d/11.;
+ float edge;
+ if(s.w<.5)edge=min(slab(q+vec2(0.,.5),vec2(1.5,.5)),slab(q-vec2(0.,.5),vec2(.5)));
+ else if(s.w<2.5){
+ q.x*=s.w<1.5?1.:-1.;
+ edge=min(slab(q+vec2(.5,0.),vec2(.5,1.5)),slab(q-vec2(.5,1.),vec2(.5)));
+ }else if(s.w<4.5){
+ q.x*=s.w<3.5?1.:-1.;
+ edge=min(slab(q+.5,vec2(1.,.5)),slab(q-.5,vec2(1.,.5)));
+ }else edge=slab(q,s.w<5.5?vec2(2.,.5):vec2(1.));
+ return 1.-smoothstep(-aa,aa,edge);
+ }
+ vec3 farShaft(vec2 p,vec3 city){
+ float aa=clamp(.055*max(fwidth(p.x),fwidth(p.y)),.044,.48);
+ if(abs(p.x-1160.)>44.||p.y<65.||p.y>403.)return city;
+ float ink=max(stoneShadow(p,shadows[0],aa),stoneShadow(p,shadows[1],aa));
+ // Use the painted spires as a cutout, then close the gaps behind
+ // the sloping roof. The only light on the silhouettes is green haze.
+ float slit=p.y+1.94*(p.x-1160.);
+ float sky=mix(1.,smoothstep(.54,.69,city.g),smoothstep(292.,310.,p.y));
+ sky*=1.-smoothstep(361.,368.,slit);
+ sky*=smoothstep(65.,134.,p.y)*(1.-smoothstep(383.,403.,p.y));
+ return mix(city,vec3(.041,.125,.129)+.19*city,sky*ink);
+ }
  // Local X runs along the east gallery. The shoreline in the painting
  // is 19% from the bottom. Keep the facade upright when the viewer walks.
  vec3 drowned(vec2 p){
  vec2 uv=vec2(.385,.19)+(p-vec2(4.,-2.36))/vec2(144.,72.);
  vec3 city=texture2D(vista,uv).rgb;
+ city=farShaft(vec2(uv.x,1.-uv.y)*vec2(1774.,887.),city);
  float rim=1.-smoothstep(.41,.69,abs(uv.x-.5));
  rim*=1.-smoothstep(.93,1.07,uv.y);
  return mix(vec3(.016,.052,.059),city,rim);
  }
  void main(){
+ if(reflecting>.5&&(P.y<=-2.36||(tint.a>1.5&&tint.a<2.5)))discard;
  if(tint.a>3.5){
  vec2 uv=vec2(P.x,-P.z)/145.;
  float r=length(uv);
@@ -289,12 +325,22 @@ const Ruins=(()=>{
  gl_FragColor=vec4(drowned(P.xy),1.);return;
  }
  if(tint.a>1.5){
+ // Two currents break the reflected lanterns into long, fine streaks.
+ // Anchor both wave scales to the water plane, never the painted falls.
  vec3 eye=vec3(cameraPosition.z,cameraPosition.y,56.-cameraPosition.x);
- float k=(72.+P.z)/max(.2,eye.z-P.z);
- vec2 shore=P.xy+k*vec2(P.x-eye.x,eye.y-P.y);
- vec2 chop=texture2D(flow,P.xz*vec2(.036,.35)+clock*vec2(.009,-.018)).gb;
- vec3 reflection=drowned(shore+(chop-.5)*vec2(.85,3.8));
- gl_FragColor=vec4(mix(vec3(.013,.08,.086),reflection,.65-.16*chop.x),1.);return;
+ float fresnel=pow(1.-abs(normalize(eye-P).y),3.);
+ vec2 p=P.xz,t=clock*vec2(.013,.031);
+ vec2 swell=texture2D(flow,p*vec2(.012,.053)+t).gb-.5;
+ vec2 ripple=texture2D(flow,p*vec2(.023,.126)-t.yx+swell*.052).gb-.5;
+ float wave=sin(p.y*3.1+p.x*.21+clock*2.35+6.*swell.g);
+ float chop=.63*swell.x+.78*ripple.y+.088*wave;
+ vec2 uv=gl_FragCoord.xy/screenSize;
+ vec2 offset=vec2(.008*(swell.y+ripple.x),.054*chop)*smoothstep(0.,9.,72.+P.z);
+ vec3 light=texture2D(mirror,uv+offset).rgb;
+ vec3 sea=mix(vec3(.009,.058,.068),light,.59+.29*fresnel);
+ float glint=smoothstep(.22,.38,chop)*smoothstep(.15,.55,light.g);
+ sea+=vec3(.11,.23,.22)*glint+.29*light*light;
+ gl_FragColor=vec4(sea,1.);return;
  }
  vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;
  vec3 absN=abs(n);
@@ -324,7 +370,25 @@ const Ruins=(()=>{
  });
  const model=b.mesh(material);
  if(roof){model.rotation.x=Math.PI;model.position.y=351}
- else{model.rotation.y=-Math.PI/2;model.position.x=56}
+ else{
+ model.rotation.y=-Math.PI/2;model.position.x=56;
+ // A failing feed sometimes jams, then releases two stones in quick
+ // succession. Never advance the scenery clock independently of play.
+ model.onBeforeRender=()=>{
+ const t=clock.value+.48;
+ for(let i=0;i<2;i++){
+ const n=Math.floor(t/4.7)-i,phase=n*2.39;
+ const u=(t-4.7*n-1.42*Math.sin(phase))/6.45;
+ if(u<=0||u>=1){shadows[i].set(0,0,0,0);continue}
+ const ease=x=>{x=Math.max(0,Math.min(x,1));return x*x*(3-2*x)};
+ const jam=n%3===1?.147*(ease((u-.29)/.27)-ease((u-.57)/.24)):0;
+ const x=1160+Math.sin(phase+u*4)*6+4*Math.cos(phase);
+ const y=30+414*(.62*u+.38*u*u-jam);
+ const turn=(n%4+(n%2?-1:1)*ease((u-.34)/.43))*Math.PI/2;
+ shadows[i].set(x,y,turn+.11*Math.sin(phase+u*5),((n*3)%7+7)%7)
+ }
+ }
+ }
  return model
  }
  // Aged sinew follows each anatomical attachment. Silk is suspended

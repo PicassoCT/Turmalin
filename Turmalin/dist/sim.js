@@ -35,6 +35,28 @@ function rocketPower(ticks){
 const gunType=p=>p.spiral?3:p.role===3?4:p.role===1&&p.launcher===7?7:p.role===0&&p.launcher?p.launcher:p.role;
 const huntTicks=480,chargeTicks=90,maxRange=23.6,tapTicks=10;
 const unsealTicks=90;
+const crucible=Object.freeze({ammo:60,ticks:120,fuse:360});
+const aegis=Object.freeze({width:4.8,height:2.55,hp:300,delay:18,reach:1.55});
+function carryWard(m,p){
+ m.x=p.x+aegis.reach*Math.sin(p.yaw);m.z=p.z-aegis.reach*Math.cos(p.yaw);
+ m.y=p.y;m.yaw=p.yaw
+}
+function stopRig(p){p.rigTicks=0;p.rigId=null}
+// One cubical core and six banks of nine parallel jets. Both warnings
+// and damage use the same clipped lengths. A shield can cut a jet
+// partway through a chamber, so two players in it can be on opposite sides.
+function fireDamage(b,distance){return Math.ceil((85+145*b.power)/(1+distance/23))}
+function inFire(b,p){
+ const delta=[p.x-b.x,p.y+(p.crouch?.56:.91)-b.y,p.z-b.z];
+ const d=delta.map(v=>Math.floor(v/S+.5));
+ if(!d[0]&&!d[1]&&!d[2])return true;
+ for(const {i,n,s,u,v} of Room.cross.faces){
+ if(d[n]*s<=0||Math.abs(d[u])>1||Math.abs(d[v])>1)continue;
+ const length=b.jets[i*9+4+d[u]+3*d[v]];
+ if(length>0&&delta[n]*s<(length+.5)*S)return true
+ }
+ return false
+}
 const respawnTime=3.2,replaySeconds=1.5,reverseSeconds=respawnTime-replaySeconds;
 function stopUnseal(p){p.unseal=0;p.unsealKey=null}
 // Convert the powered part of a Huntjump into a single timed run.
@@ -108,7 +130,7 @@ function launchPlan(p){
 const dropIn={i:-4.5,j:-.5},dropOut={i:4.5,j:.5};
 const reserved=(i,j)=>i===dropIn.i&&j===dropIn.j;
 function box(x,y,z,w,h,d,k='deck',team=-1){return {x,y,z,w,h,d,k,team}}
-function actor(i,bot=true){return {id:i,stats:{assists:0,streak:0,best:0,damage:0,taken:0,healed:0,shots:0,hits:0,heads:0,hooks:0,sentries:0,sentryHits:0,rockets:0,grenades:0,intercepts:0,fang:0,mines:0,spears:0,jumps:0,wallRuns:0,wallKicks:0,caps:0,control:0,stones:0,cubes:0,crushes:0,layers:0,cost:0,paid:0},name:names[i],team:i%2,bot,form:i%3,role:Math.floor(i/2)%4,kills:0,deaths:0,spearCount:0}}
+function actor(i,bot=true){return {id:i,stats:{assists:0,streak:0,best:0,damage:0,taken:0,healed:0,shots:0,hits:0,heads:0,hooks:0,sentries:0,sentryHits:0,bombs:0,absorbed:0,rockets:0,grenades:0,intercepts:0,fang:0,mines:0,spears:0,jumps:0,wallRuns:0,wallKicks:0,caps:0,control:0,stones:0,cubes:0,crushes:0,layers:0,cost:0,paid:0},name:names[i],team:i%2,bot,form:i%3,role:Math.floor(i/2)%4,kills:0,deaths:0,spearCount:0,wardCD:0}}
 function overlap(p,b,r=.36){return !b.off&&Math.abs(b.x-p.x)<b.w/2+r&&Math.abs(b.z-p.z)<b.d/2+r}
 function ray(o,v,b,limit,hit,stone,pose){
  if(b.off)return limit;
@@ -313,6 +335,7 @@ function intersects(a,b){
  }
 }
 function bladeInput(p,u){
+ if(p.role===2){if(u.blade!==undefined)p.blade=!!u.blade;return false}
  if(p.strike&&++p.strike>bladeDuration(p.cut,p.role)){p.strike=0;p.draw=0}
  if(p.recovery)p.recovery--;
  if(!p.strike&&u.blade!==undefined)p.blade=!!u.blade;
@@ -381,7 +404,7 @@ function bladeContacts(p,players,control,a,v,len,contacts){
  if(d>=len)continue;
  if(q.brace>0){
  const toAttacker=unit(q,p);
- if(facingGuard(q,toAttacker.x,toAttacker.y,toAttacker.z)){len=d;continue}
+ if(q.role!==2&&facingGuard(q,toAttacker.x,toAttacker.y,toAttacker.z)){len=d;continue}
  }
  contacts.push({q,d})
  }
@@ -414,6 +437,11 @@ function blades(w){
  // Sweep the blade in substeps as the attacker moves. A blocked wrist cannot reach through a wall.
  let arm=unit(eye,a);if(w.blockRay(eye,arm,arm.l)<arm.l)continue;
  let v=unit(a,b),len=w.blockRay(a,v,v.l),blocked=false;
+ const field=w.wardHit(a,v,len,p.team);
+ if(field&&!p.hitSet.has(field.m)){
+ p.hitSet.add(field.m);
+ if(field.m.mirror)w.shatter(field);else w.soak(field,100)
+ }
  const stop=bladeContacts(p,w.players,w.control,a,v,len,contacts);
  blocked=stop<len;len=stop;
  const end=lerpPoint(a,b,len/v.l);
@@ -486,6 +514,7 @@ function unit(a,b){let x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,l=Math.hypot(x,y,z)||.0001;
 class World{
  constructor(count=10,skill=1){
  this.serial=0;this.gates=new Map();this.lowest=null;
+ this.cores=new Map();this.bombs=[];this.bombRevision=-1;this.wards=[];this.fireRoutes=new WeakMap();
  this.drops=[];this.previousPoses=new WeakMap();this.reignDrops=0;
  this.runners=new Set();this.baseY=0;this.baseSpeed=0;this.highest=null;this.t=0;this.skill=skill;this.revision=0;this.boxes=[];this.grid={};this.bands={};this.floors={};this.lifts=[];this.levels=new Map();this.cells=[];this.roundId=0;this.rounds=[];this.spears=[];this.sentries=[];this.hooks=[];this.items=[];this.mines=[];this.events=[];this.score=[0,0];this.goal=Math.max(100,count*7);this.time=matchDuration;this.control=-1;this.cursor=null;this.piece=0;this.ammo=[0,0];this.wave=0;this.topOut=null;this.over=false;this.players=[];
  for(let s of [1,-1]){
@@ -689,7 +718,10 @@ class World{
  if(!this.highest||l+1>=this.highest.level){
  this.highest={x:Room.cross?x+Math.sign(x)*2.5:x,z:Room.cross?z+Math.sign(z)*2.5:z,level:l+1};this.updateFlag()
  }
- if(Room.cross){this.bindChamber(cell);return}
+ if(Room.cross){
+ if(id%7===0)this.cores.set([i,j,l].join(','),cell);
+ this.bindChamber(cell);return
+ }
  if(!l)this.add(box(x,0,z,8,.45,8,'floor',team));
  this.add(box(x,y+H,z,8,.38,8,'roof',team)).shape=shape;
  for(let [kind,dx,top,dz,w,h,d] of Room.boxes){
@@ -783,11 +815,11 @@ class World{
  return !p.dead&&p.id!==this.control&&p.ground&&p.lift===p.team
  }
  switchClass(p,role){
- if(this.over||!Number.isInteger(role)||role<0||role>3)return;
+ if(p.held||this.over||!Number.isInteger(role)||role<0||role>3)return;
  p.nextRole=-1;
  if(role===p.role)return;
  if(!this.canSwitchClass(p)){p.nextRole=role;return}
- stopUnseal(p);
+ stopUnseal(p);stopRig(p);this.removeWard(p.id);p.pellets=0;
  // Keep the ammo pool, reload, cooldowns, health, energy and deployed devices.
  Object.assign(p,{role,blade:false,brace:0,draw:0,strike:0,cut:0,spin:0,rail:0,heavy:0,launcher:0,spiral:false,releaseReel:false,guard:0,scan:0});
  for(let h of this.hooks)if(h.owner===p.id)h.reel=false
@@ -896,8 +928,8 @@ class World{
  return this.control>=0&&this.players[this.control].team===p.team
  }
  enter(p){
- if(p.dead||this.defending(p))return false;
- stopUnseal(p);
+ if(p.dead||p.held||this.defending(p))return false;
+ stopUnseal(p);stopRig(p);this.removeWard(p.id);
  if(this.control>=0)this.exit(true);
  leaveWall(p);this.reignDrops=0;p.stats.caps++;p.charge=p.spin=p.rail=p.heavy=0;this.control=p.id;this.end=this.t+25;if(!this.cursor)this.next();this.event('in',p.id);return true
  }
@@ -1075,10 +1107,18 @@ class World{
  rebuild(cells){
  // A collapse can replace a gate at the very same coordinates.
  for(const p of this.players)stopUnseal(p);
+ this.cores.clear();
  let fixed=this.boxes.slice(0,this.fixedCount);
  this.grid={};this.bands={};this.floors={};this.boxes=[];this.cells=[];this.levels.clear();this.gates.clear();this.highest=this.lowest=null;this.layout++;
  for(let b of fixed)this.add(b);
  for(let c of cells)this.room(...c);
+ // A bomb rides its original mechanism through a layer collapse. Never
+ // transfer a running fuse to a replacement at the old coordinates.
+ if(this.bombs.length)this.bombs=this.bombs.filter(b=>{
+ const c=cells.find(c=>c[6]===b.id);
+ if(!c)return false;
+ b.y=(c[2]+.5)*H;return true
+ });
  this.updateFlag();this.revision++
  }
  syncRooms(cells){
@@ -1095,10 +1135,14 @@ class World{
  let full=new Set();
  for(let [l,layer] of candidates)if(layer.size===100)full.add(l);
  if(!full.size)return;
+ const removed=this.collapse(c=>full.has(c[2]));
+ this.score[team]+=20*removed.length;this.event('dissolve',team,removed,20*removed.length);return 20*removed.length
+ }
+ collapse(remove){
  let removed=[],kept=[],columns=new Map();
  for(let cell of this.cells){
  let [i,j,l]=cell;
- if(!full.has(l)){kept.push(cell.slice());continue}
+ if(!remove(cell)){kept.push(cell.slice());continue}
  removed.push([i,j,l]);let k=i*20+j;
  if(!columns.has(k))columns.set(k,[]);
  columns.get(k).push(l)
@@ -1108,7 +1152,7 @@ class World{
  if(col)c[2]-=col.filter(h=>h<c[2]).length
  }
  this.rebuild(kept);
- for(let obj of [...this.players,...this.items,...this.mines,...this.sentries]){
+ for(let obj of [...this.players,...this.items,...this.mines,...this.sentries,...this.wards.filter(m=>!m.carried)]){
  if(obj.sticky){
  const a=obj.mount;
  if(a.lift||a.uid!=null)continue;
@@ -1128,10 +1172,12 @@ class World{
  if(obj.id!==undefined){
  obj.ride=null;obj.ground=false;
  if(this.near(obj).some(b=>overlap(obj,b)&&obj.y<b.y-.01&&obj.y+(obj.crouch?1.12:1.82)>b.y-b.h+.01))this.crush(obj)
- }else if(obj.owner!==undefined){if(obj.y>top+.1||!top)obj.life=0}
+ }else if(obj.mirror){obj.y=Math.min(obj.y,top)}
+ else if(obj.owner!==undefined){if(obj.y>top+.1||!top)obj.life=0}
  else obj.down=true
  }
- this.score[team]+=20*removed.length;this.event('dissolve',team,removed,20*removed.length);return 20*removed.length
+ this.wards=this.wards.filter(m=>m.life!==0);
+ return removed
  }
  crush(p,stone=null){
  if(p.dead||p.id===this.control)return;
@@ -1568,6 +1614,17 @@ class World{
  const side=Math.abs(before)>=d-.00001?before:p[axis]-b[axis];
  p[axis]=b[axis]+(side>=0?d:-d);p[v]=p["k"+axis]=0
  }}
+ // A planted field blocks both teams. Sweep the side in the previous
+ // frame to keep fast Huntjumps from tunnelling through the thin screen.
+ for(const m of this.wards){
+ if(m.carried||p.y>=m.y+aegis.height||p.y+ht<=m.y)continue;
+ const s=Math.sin(m.yaw),c=Math.cos(m.yaw);
+ const prev=(footX-m.x)*s-(footZ-m.z)*c,now=(p.x-m.x)*s-(p.z-m.z)*c;
+ const side=prev<0?-1:1;
+ if(now*side>=rad||Math.abs((p.x-m.x)*c+(p.z-m.z)*s)>aegis.width*.5+rad)continue;
+ p.x+=s*(side*rad-now);p.z-=c*(side*rad-now);
+ if(list.some(b=>p.y<b.y-.001&&p.y+ht>b.y-b.h+.001&&overlap(p,b,rad-.00001))){p.x=footX;p.z=footZ}
+ }
  p.x=clamp(p.x,-44.58,44.58);p.z=clamp(p.z,-54.6,54.6);
  if(Math.abs(p.z)>44.6&&Math.abs(p.x)>9.15){
  if(Math.abs(p.z-p.vz*dt)<=44.601||Math.abs(p.x)-9.15>Math.abs(p.z)-44.6){p.z=Math.sign(p.z)*44.6;p.vz=p.kz=0}else{p.x=Math.sign(p.x)*9.15;p.vx=p.kx=0}}
@@ -1674,6 +1731,7 @@ class World{
  // but a guard raised now can still catch a round already on its way.
  deflect(q,v,pt){
  if(!facingGuard(q,-v.x,-v.y,-v.z)||q.shield)return false;
+ if(q.role===2)return this.catchShot(q,pt);
  const f=aim(q.yaw,q.pitch),facing=-(v.x*f.x+v.y*f.y+v.z*f.z);
  // Kick the spent round up and away along the flat. This is a cosmetic
  // ricochet, clipped to nearby cover, with no second damage ray.
@@ -1715,6 +1773,12 @@ class World{
  const ht=q.crouch?1.12:1.82,d=ray(h,v,box(q.x,q.y+ht,q.z,.94,ht,.94),near);
  if(d<near){who=q;near=d}
  }
+ const field=this.wardHit(h,v,near,p.team);
+ if(field){
+ if(!field.m.mirror){this.soak(field,14);return false}
+ const bounce=this.reflect(field,v);
+ Object.assign(h,bounce.o,{dir:bounce.v,owner:field.m.owner,left:h.left-near});return h.left>0
+ }
  h.x+=near*v.x;h.y+=near*v.y;h.z+=near*v.z;h.left-=near;
  if(!who)return near>=len&&h.left>.001;
  if(who.shield||this.hooks.some(k=>k!==h&&k.target===who.id))return false;
@@ -1748,6 +1812,257 @@ class World{
  }
  }
  return true
+ }
+ catchShot(p,at,r=null){
+ if(p.held||p.cd>0||p.pellets>=8||r&&p.pellets)return false;
+ if(r)p.held={...r};else p.pellets++;
+ this.event('catch',p.id,at,!!r);
+ return true
+ }
+ throwShots(p){
+ if(!p.held&&!p.pellets)return;
+ const o={x:p.x,y:p.y+(p.crouch?.94:1.58),z:p.z};
+ const v=aim(p.yaw,p.pitch);
+ if(p.held){
+ const r=p.held,speed=r.type===5?(r.heavy?warhead.speed:28):23;
+ Object.assign(r,o,{vx:v.x*speed,vy:v.y*speed,vz:v.z*speed,owner:p.id,team:p.team});
+ this.rounds.push(r);p.held=null
+ }else{
+ for(let i=0;i<p.pellets;i++){
+ const r=.033*Math.sqrt(i),a=2.4*i;
+ this.returnRay(p,o,aim(p.yaw+Math.cos(a)*r,p.pitch+Math.sin(a)*r),23,42,0)
+ }
+ p.pellets=0
+ }
+ this.event('throw',p.id);p.cd=.72;p.shield=0;impulse(p,v,-4)
+ }
+ bounceShot(field,v,damage,range,depth){
+ if(depth>=8)return;
+ const bounce=this.reflect(field,v);
+ this.returnRay(this.players[field.m.owner],bounce.o,bounce.v,damage,range-field.t,depth+1)
+ }
+ returnRay(p,o,v,damage,range,depth){
+ let end=this.blockRay(o,v,range),victim=null;
+ for(const q of this.players){
+ if(q.dead||q.id===this.control||q.team===p.team)continue;
+ const h=q.crouch?1.16:1.85,d=ray(o,v,box(q.x,q.y+h,q.z,.78,h,.78),end);
+ if(d<end){end=d;victim=q}
+ }
+ for(const r of this.rounds)if(!r.spent){
+ const d=roundHit(o,v,r,end);if(d<end){end=d;victim=r}
+ }
+ for(const m of this.sentries)if(m.team!==p.team){
+ const d=ray(o,v,box(m.x,m.y+1.23,m.z,.86,1.23,.86),end);
+ if(d<end){end=d;victim=m}
+ }
+ const field=this.wardHit(o,v,end,p.team);
+ if(field)end=field.t;
+ const from=[o.x,o.y,o.z],at=[o.x+end*v.x,o.y+end*v.y,o.z+end*v.z];
+ this.event('returnRay',p.id,from,at,!!depth);
+ if(field){
+ if(field.m.mirror)this.bounceShot(field,v,damage,range,depth);
+ else this.soak(field,damage)
+ }else if(victim){
+ if(victim.uid!==undefined)this.detonate(victim,p);
+ else if(victim.owner!==undefined)this.damageSentry(victim,damage);
+ else if(!this.deflect(victim,v,at))this.bulletHit(p,victim,damage,false,v,from,at)
+ }
+ }
+ bounceRound(r,field,v,speed){
+ const {o,v:out}=this.reflect(field,v);
+ Object.assign(r,o,{vx:out.x*speed,vy:out.y*speed,vz:out.z*speed,owner:field.m.owner,team:field.m.team});
+ if(r.sticky)r.life-=dt;
+ if(r.life<=0){if(r.sticky)r.spent=true;else this.detonate(r)}
+ }
+ // Keep the normal navigation target. Approach the field with enough
+ // run-up to clear the rim, then let the regular jump controller take over.
+ vaultWard(p,u){
+ if(!p.ground||p.dash||p.lift>=0||u.launch)return;
+ const a=u.yaw,s=Math.sin(a),c=Math.cos(a);
+ let x=u.x*c+u.z*s,z=u.x*s-u.z*c;
+ const l=Math.hypot(x,z);
+ if(!l)return;
+ x/=l;z/=l;
+ const m=this.wards.find(m=>{
+ if(m.carried||Math.abs(m.y-p.y)>1.3||dist(m,p)>6)return false;
+ const sn=Math.sin(m.yaw),cs=Math.cos(m.yaw);
+ const t=((m.x-p.x)*sn-(m.z-p.z)*cs)/(x*sn-z*cs);
+ return t>=0&&t<5&&Math.abs((p.x+x*t-m.x)*cs+(p.z+z*t-m.z)*sn)<aegis.width*.5+.35
+ });
+ if(!m)return;
+ u.run=u.ads=u.crouch=u.fire=u.jump=false;
+ u.yaw=Math.atan2(x,-z);u.pitch=.79;u.x=0;u.z=0;
+ const delta=(m.x-p.x)*x+(m.z-p.z)*z;
+ if(p.jet>=156){
+ u.wind=p.charge<36||delta<3.1&&this.blockRay({x:p.x,y:p.y+1,z:p.z},{x:-x,y:0,z:-z},1)>.6;
+ u.z=delta<3.25&&u.wind?-1:0;u.launch=!u.wind
+ }else{
+ // Step towards the nearer end while the pack recharges.
+ const dx=Math.cos(m.yaw),dz=Math.sin(m.yaw),side=(p.x-m.x)*dx+(p.z-m.z)*dz;
+ const sign=Math.abs(side)>.1?Math.sign(side):m.x*dx+m.z*dz>0?-1:1;
+ u.yaw=Math.atan2(sign*dx,-sign*dz);u.z=1;u.jump=true
+ }
+ }
+ // Personal fields can be recalled. Mirrors remain where they were planted.
+ removeWard(owner){
+ if(this.wards.length)this.wards=this.wards.filter(m=>m.owner!==owner||m.mirror)
+ }
+ toggleWard(p,mirror=false){
+ if(p.role!==2||p.dead||p.id===this.control||(!mirror&&p.wardCD>0))return;
+ let m=this.wards.find(m=>m.owner===p.id&&m.mirror===mirror);
+ if(mirror&&m){this.event('wardDenied',p.id,true);return}
+ const fresh=!m;
+ if(fresh)m={owner:p.id,team:p.team,hp:aegis.hp,mirror};
+ if(mirror||m.carried){
+ carryWard(m,p);
+ const o={x:p.x,y:p.y+1,z:p.z},v=aim(p.yaw,0);
+ const down=this.blockRay({x:m.x,y:o.y,z:m.z},{x:0,y:-1,z:0},1.42);
+ const occupied=this.players.some(q=>!q.dead&&q.id!==this.control&&q.y<m.y+aegis.height&&q.y+1.82>m.y&&
+ Math.abs((q.x-m.x)*v.x+(q.z-m.z)*v.z)<.4&&Math.abs((q.z-m.z)*v.x-(q.x-m.x)*v.z)<aegis.width*.5+.4);
+ if(occupied||!p.ground||p.lift>=0||down>=1.42||this.blockRay(o,v,aegis.reach)<aegis.reach||
+ this.wards.some(a=>a!==m&&!a.carried&&Math.abs(a.y-m.y)<2.55&&dist(m,a)<1)){
+ if(!p.bot)this.event('wardDenied',p.id);return
+ }
+ m.y=o.y-down;m.carried=false
+ }else{
+ m.carried=true;carryWard(m,p)
+ }
+ if(fresh)this.wards.push(m);
+ this.event('ward',p.id,m.carried,mirror)
+ }
+ wardHit(o,v,end,team){
+ let hit=null;
+ for(const m of this.wards){
+ if(!m.mirror&&m.team===team||m.hp<=0)continue;
+ const s=Math.sin(m.yaw),c=Math.cos(m.yaw),den=v.x*s-v.z*c;
+ if(Math.abs(den)<1e-6)continue;
+ const t=((m.x-o.x)*s-(m.z-o.z)*c)/den;
+ if(t<0||t>=end)continue;
+ const x=o.x+t*v.x,y=o.y+t*v.y,z=o.z+t*v.z;
+ if(y<m.y||y>m.y+aegis.height||Math.abs((x-m.x)*c+(z-m.z)*s)>aegis.width*.5)continue;
+ end=t;hit={m,t,point:[x,y,z]}
+ }
+ return hit
+ }
+ reflect({m,point},v){
+ const s=Math.sin(m.yaw),c=Math.cos(m.yaw),twice=2*(s*v.x-c*v.z);
+ const out={x:v.x-s*twice,y:v.y,z:v.z+c*twice};
+ const o={x:point[0]+out.x*.005,y:point[1]+out.y*.005,z:point[2]+out.z*.005};
+ this.event('ripple',m.owner,point);return {v:out,o}
+ }
+ shatter({m,point}){
+ this.wards=this.wards.filter(k=>k!==m);this.event('shatter',m.owner,point)
+ }
+ soak({m,point},damage){
+ if(m.mirror||!m.hp)return;
+ const p=this.players[m.owner];
+ p.stats.absorbed+=Math.min(m.hp,damage);
+ m.hp=Math.max(0,m.hp-damage);
+ this.event('soak',m.owner,point,m.hp);
+ if(!m.hp){this.wards=this.wards.filter(k=>k!==m);p.wardCD=aegis.delay}
+ }
+ coreAt(p){
+ return this.cores.get([Math.floor(p.x/S)+.5,Math.floor(p.z/S)+.5,Math.floor(p.y/H)].join(','))
+ }
+ rigBomb(p,u,predict=false){
+ if(p.role!==1||p.dead||p.id===this.control)return stopRig(p);
+ if(u.repeated)return;
+ if(!u.rig&&!p.rigTicks)return;
+ const c=this.coreAt(p);
+ const reason=!c?'core':p.load||p.mag+p.res<crucible.ammo?'ammo':
+ this.bombs.some(b=>b.owner===p.id||b.id===c[6])?'busy':null;
+ if(reason){
+ if(!predict&&u.rig)this.event('rigDenied',p.id,reason);
+ return stopRig(p)
+ }
+ if(u.rig){p.rigId=c[6];p.rigTicks=0}
+ if(p.rigId!==c[6]||!u.prime&&!u.arm)return stopRig(p);
+ if(u.prime||!p.rigTicks)p.rigTicks=Math.min(crucible.ticks,p.rigTicks+1);
+ if(!u.arm)return;
+ const power=p.rigTicks/crucible.ticks;
+ stopRig(p);
+ if(predict)return;
+ p.mag-=Math.max(0,crucible.ammo-p.res);p.res=Math.max(0,p.res-crucible.ammo);
+ p.shield=0;p.stats.bombs++;
+ const b={id:c[6],owner:p.id,team:p.team,x:c[0]*S,y:(c[2]+.5)*H,z:c[1]*S,
+ power,end:this.t+crucible.fuse*dt};
+ this.bombs.push(b);this.bombRevision=-1;
+ this.event('armed',p.id)
+ }
+ routeFire(b){
+ const mask=this.coreAt(b)[7],faces=Room.cross.faces;
+ const open=faces.filter(f=>!(mask&1<<f.i)).length;
+ b.open=open;b.range=open?Math.round((12+24*b.power)/open):0;
+ b.jets=new Array(54).fill(0);
+ const limits=[R,shaftTop,R],low=[-R,0,-R];
+ for(const {i,n,s,u,v} of faces){
+ // One shutter at the engine diverts its entire arm. Beyond it,
+ // a closed shared hatch stops only the lane that crosses that face.
+ if(mask&1<<i)continue;
+ for(let a=-1;a<=1;a++)for(let d=-1;d<=1;d++){
+ const pos=[b.x,b.y,b.z],index=i*9+4+a+3*d;
+ pos[u]+=a*S;pos[v]+=d*S;
+ if(pos[u]<low[u]||pos[u]>limits[u]||pos[v]<low[v]||pos[v]>limits[v])continue;
+ pos[n]+=s*S*.5;
+ for(let j=0;j<b.range&&pos[n]>low[n]&&pos[n]<limits[n];j++,pos[n]+=s*S){
+ if(this.gates.get(pos.join(','))?.sealed)break;
+ b.jets[index]++
+ }
+ }
+ }
+ this.fireRoutes.set(b,b.jets)
+ }
+ screenFire(b,ignite){
+ // Trace shutters only when the layout changes. Shields can move during
+ // the fuse, so refresh their shadows for the warnings on every tick.
+ const full=this.fireRoutes.get(b);
+ b.jets=full;
+ if(!b.open||!this.wards.length)return;
+ let screens;
+ for(const m of this.wards){
+ const dx=m.x-b.x,dz=m.z-b.z,dy=m.y+aegis.height/2-b.y;
+ // Upright screens protect one horizontal lane, across their broad face.
+ const alongX=Math.abs(Math.sin(m.yaw))>Math.SQRT1_2;
+ const axial=alongX?dx:dz,lateral=alongX?dz:dx;
+ const side=Math.floor(lateral/S+.5),row=Math.floor(dy/H+.5);
+ if(Math.abs(side)>1||Math.abs(row)>1||Math.abs(axial)<.01)continue;
+ const face=(alongX?0:4)+(axial>0?1:0),index=face*9+4+side+3*row;
+ const stop=Math.max(0,Math.abs(axial)/S-.5);
+ if(stop>=b.jets[index])continue;
+ if(b.jets===full)b.jets=full.slice();
+ b.jets[index]=stop;
+ if(ignite)(screens??=new Map()).set(index,m)
+ }
+ if(!screens)return;
+ for(const m of screens.values()){
+ const point=[m.x,m.y+aegis.height/2,m.z];
+ if(m.mirror)this.event('ripple',m.owner,point);
+ else this.soak({m,point},fireDamage(b,Math.hypot(m.x-b.x,point[1]-b.y,m.z-b.z)))
+ }
+ }
+ stepBombs(){
+ if(!this.bombs.length)return;
+ const changed=this.bombRevision!==this.revision;
+ this.bombRevision=this.revision;
+ for(const b of this.bombs){
+ if(changed||this.revision!==this.bombRevision)this.routeFire(b);
+ const ticks=Math.round((b.end-this.t)/dt);
+ this.screenFire(b,ticks<=0);
+ if(ticks>0){
+ if(ticks%(ticks<=60?15:ticks<=120?30:60)===0)this.event('toll',b.owner,b.id,ticks);
+ continue
+ }
+ this.bombs=this.bombs.filter(k=>k!==b);
+ this.event('crucible',b);
+ const p=this.players[b.owner];
+ for(const q of this.players){
+ if(q.dead||q.id===this.control||q.team===b.team&&p!==q||!inFire(b,q))continue;
+ const hit={x:q.x,y:q.y+(q.crouch?.56:.91),z:q.z},dir=unit(b,hit);
+ const damage=fireDamage(b,dir.l);
+ this.hurt(p,q,damage,false,null,false,[-1,[b.x,b.y,b.z],[hit.x,hit.y,hit.z]])
+ }
+ if(!b.open)this.collapse(c=>c[6]===b.id)
+ }
  }
  plantSentry(p){
  if(p.role!==1)return;
@@ -1785,6 +2100,13 @@ class World{
  if(m.target!==target.id){m.target=target.id;m.next=.42;return true}
  m.next=.32;
  const from=[o.x,o.y,o.z],to=[target.x,o.y+v.y*range,target.z];
+ const field=this.wardHit(o,v,range,m.team);
+ if(field){
+ this.event('sentryShot',p.id,from,field.point);
+ if(field.m.mirror)this.bounceShot(field,v,10,22,0);
+ else this.soak(field,10);
+ return true
+ }
  if(target.brace>0){
  const at=[to[0]-.43*v.x,to[1]-.43*v.y,to[2]-.43*v.z];
  if(this.deflect(target,v,at)){this.event('sentryShot',p.id,from,at);return true}
@@ -1794,7 +2116,8 @@ class World{
  this.hurt(p,target,10,false,null,false,[1,from,to]);return true
  }
  disarm(owner){
- stopUnseal(this.players[owner]);
+ this.players[owner].held=null;this.players[owner].pellets=0;
+ stopUnseal(this.players[owner]);stopRig(this.players[owner]);this.removeWard(owner);
  for(let r of this.rounds)if(r.sticky&&r.owner===owner)r.spent=true;
  for(let m of this.mines)if(m.sticky&&m.owner===owner)m.life=0;
  this.rounds=this.rounds.filter(r=>!r.spent);
@@ -1896,13 +2219,16 @@ class World{
  if(heavy)round.chargeTicks=ticks;
  this.rounds.push(round);this.event('tube',p.id,type,u.seq||0,heavy)
  }
- detonate(r,shooter=null,direct=null){
+ detonate(r,shooter=null,direct=null,intercept=null){
  if(r.spent)return;
  r.spent=true;if(shooter&&shooter.team!==r.team)shooter.stats.intercepts++;
  const source=shooter||this.players[r.owner],rocket=r.type===5;
  const power=r.heavy?rocketPower(r.chargeTicks==null?warhead.ticks:r.chargeTicks):0;
  const reach=rocket?7.2+(warhead.radius-7.2)*power:6;
  const damage=rocket?185+(warhead.damage-185)*power:165,force=14*(1+power);
+ // A single blast drains a screen once, even if an entire squad is behind it.
+ const blocked=new Map();
+ if(intercept)blocked.set(intercept.m,{hit:intercept,cost:Math.ceil(damage)});
  for(let m of this.sentries)if(m.team!==source.team){
  const v=unit(r,{x:m.x,y:m.y+.61,z:m.z});
  if(v.l<reach&&this.blockRay(r,v,v.l)>=v.l-.04)this.damageSentry(m,(165+(warhead.damage-165)*power)*(1-v.l/reach))
@@ -1913,11 +2239,17 @@ class World{
  const dir=unit(r,{x:q.x,y:q.y+(q.crouch?.56:1),z:q.z});
  if(dir.l>=reach||this.blockRay(r,dir,dir.l)<dir.l-.02)continue;
  const f=1-dir.l/reach;
+ const field=this.wardHit(r,dir,dir.l,source.team);
+ if(field){
+ if(!blocked.has(field.m))blocked.set(field.m,{hit:field,cost:Math.ceil((1-field.t/reach)*damage)});
+ continue
+ }
  this.hurt(source,q,Math.ceil(f*damage),false,[dir.x*10*f,dir.y*10*f,dir.z*10*f],false,[-1,[r.x,r.y,r.z],[q.x,q.y+(q.crouch?.56:1),q.z]],false,q===direct);
  const throwSpeed=power*18*Math.sqrt(f);
  if(this.pushes)this.pushes.push({q,v:dir,force:force*f,throwSpeed});
  else applyPush(q,dir,force*f,throwSpeed)
  }
+ for(const {hit,cost} of blocked.values())this.soak(hit,cost)
  }
  stepRound(r){
  if(r.spent)return;
@@ -1927,6 +2259,12 @@ class World{
  if(r.sticky){
  if(this.players[r.owner].dead){r.spent=true;return}
  const hit={},at=this.blockRay(r,v,stride+.01,false,hit);
+ const field=this.wardHit(r,v,at,r.team);
+ if(field){
+ if(field.m.mirror)this.bounceRound(r,field,v,speed);
+ else{this.soak(field,45);r.spent=true}
+ return
+ }
  if(at<stride+.01){this.stick(r,v,at,hit);return}
  r.x+=r.vx*dt;r.y+=r.vy*dt;r.z+=r.vz*dt;r.life-=dt;
  if(r.life<=0||r.y<=lavaY||Math.abs(r.x)>45||Math.abs(r.z)>55||r.y>vaultLimit)r.spent=true;
@@ -1953,8 +2291,19 @@ class World{
  let h=q.crouch?1.12:1.82,w=.76+radius*2,d=ray(r,v,box(q.x,q.y+h+radius,q.z,w,h+radius*2,w),at);
  if(d<at){at=d;hit=q}
  }
+ const field=this.wardHit(r,v,at,r.team);
+ if(field){at=field.t;hit=false}
  let solid=at<limit,travel=solid?Math.max(0,at-radius-.01):stride;
  r.x+=travel*v.x;r.y+=travel*v.y;r.z+=travel*v.z;r.life-=dt;
+ if(field){
+ if(!field.m.mirror)this.detonate(r,null,null,field);
+ else if(r.heavy){this.shatter(field);this.detonate(r)}
+ else this.bounceRound(r,field,v,speed);
+ return
+ }
+ if(hit&&hit.role===2&&facingGuard(hit,-v.x,-v.y,-v.z)&&!hit.shield&&this.catchShot(hit,[r.x,r.y,r.z],r)){
+ r.spent=true;return
+ }
  if(hit||solid&&rocket||r.life<=0||r.y<=lavaY||Math.abs(r.x)>45||Math.abs(r.z)>55||r.y>vaultLimit){this.detonate(r,null,hit);return}
  if(solid){
  // Probe the three axes at contact so a glancing bounce keeps its tangent.
@@ -1972,12 +2321,18 @@ class World{
  p.rail=0;p.mag--;p.shield=0;recoilBody(p,u);
  if(predict)return;
  const o={x:p.x,y:p.y+(p.crouch?.94:1.58),z:p.z},v=aim(p.yaw,p.pitch);
+ p.stats.shots++;
+ if(this.railLeg(p,o,v,320,0))p.stats.hits++
+ }
+ railLeg(p,o,v,range,depth){
  const at=t=>[o.x+v.x*t,o.y+v.y*t,o.z+v.z*t];
- let range=320;
  for(let [k,min,max] of [['x',-46,46],['y',lavaY,vaultLimit],['z',-56,56]]){
  if(Math.abs(v[k])>1e-6)range=Math.min(range,((v[k]<0?min:max)-o[k])/v[k])
  }
  range=this.fieldRay(o,v,range);
+ const field=this.wardHit(o,v,range,p.team);
+ const remaining=range;
+ if(field){range=field.t;if(!field.m.mirror)this.soak(field,150)}
  let [x,y,z]=at(range),back={x:-v.x,y:-v.y,z:-v.z},marks=[],hits=[];
  if(this.hooks.length)sever(this,o,{x,y,z},'rail');
  let entry=this.blockRay(o,v,range),exit=this.blockRay({x,y,z},back,range,true);
@@ -1990,9 +2345,14 @@ class World{
  }
  for(let m of this.sentries)if(m.team!==p.team&&ray(o,v,box(m.x,m.y+1.23,m.z,.86,1.23,.86),range)<range)this.damageSentry(m,150);
  for(let r of this.rounds)if(!r.spent&&roundHit(o,v,r,range)<range)this.detonate(r,p);
- p.stats.shots++;if(hits.some(([q])=>!q.shield))p.stats.hits++;
- this.event('rail',p.id,at(0),[x,y,z],marks,hits.map(h=>h[1]));
+ const scored=hits.some(([q])=>!q.shield);
+ this.event(depth?'railEcho':'rail',p.id,at(0),[x,y,z],marks,hits.map(h=>h[1]));
  for(let [q,point,head] of hits)this.bulletHit(p,q,head?225:150,head,v,at(0),point)
+ if(field?.m.mirror&&depth<8){
+ const bounce=this.reflect(field,v);
+ this.railLeg(this.players[field.m.owner],bounce.o,bounce.v,remaining-range,depth+1)
+ }
+ return scored
  }
  fire(p,u,predict=false){
  // Round trip tolerance for the 0.1 ms cooldown in network snapshots.
@@ -2019,6 +2379,13 @@ class World{
  for(let r of this.rounds)if(!r.spent){
  let d=roundHit(o,v,r,near);
  if(d<near){near=d;victim=r}
+ }
+ const field=this.wardHit(o,v,near,p.team);
+ if(field){
+ const damage=p.spiral?stats.damage:Math.floor([28,43,21][p.role]*(field.t>55?.85:1));
+ if(field.m.mirror)this.bounceShot(field,v,damage,180,0);
+ else this.soak(field,damage);
+ near=field.t;victim=null
  }
  let pt=[o.x+v.x*near,o.y+v.y*near,o.z+v.z*near];
  if(victim&&victim.id!==undefined&&this.deflect(victim,v,pt)){
@@ -2601,7 +2968,7 @@ class World{
  }
  }
  }
- u.blade=!!q&&n<2.35&&Math.abs(q.y-p.y)<1.4;
+ u.blade=p.role!==2&&!!q&&n<2.35&&Math.abs(q.y-p.y)<1.4;
  if(u.blade){u.fire=false;u.ads=false;
  if(!p.recovery&&p.delay<=0&&Math.abs(Math.atan2(Math.sin(Math.atan2(q.x-p.x,p.z-q.z)-u.yaw),Math.cos(Math.atan2(q.x-p.x,p.z-q.z)-u.yaw)))<.5){
  const sweeping=p.id%3===0&&p.role!==1;
@@ -2650,6 +3017,11 @@ class World{
  }
  trigger(p,u,predict=false){
  if(bladeInput(p,u)&&!predict)this.event('cut',p.id,p.cut);
+ if(p.role===2&&p.blade){
+ p.spin=0;
+ if(!predict&&u.cut&&!p.cd)this.throwShots(p);
+ return
+ }
  if(!p.strike&&u.launcher!==undefined)p.launcher=p.role===1&&u.launcher===7?7:p.role===0&&(u.launcher===5||u.launcher===6)?u.launcher:0;
  if(!p.strike&&u.spiral!==undefined)p.spiral=!!u.spiral;
  if(!u.fire||p.blade||gunType(p)!==7)p.releaseReel=false;
@@ -2689,6 +3061,7 @@ class World{
  p.jet=Math.min(huntTicks,p.jet+1);
  this.weaponTimers(p);this.move(p,u,true);
  if(u.hatch||p.unseal)this.toggleHatch(p,u,true);
+ if(u.rig||p.rigTicks)this.rigBomb(p,u,true);
  let mag=p.mag;
  this.trigger(p,u,true);
  return p.mag<mag
@@ -2714,6 +3087,7 @@ class World{
  }
  if(this.control===p.id)continue;
  let u=p.bot?this.bot(p):inputs[p.id]||{yaw:p.yaw,pitch:p.pitch};
+ if(p.bot&&this.wards.length)this.vaultWard(p,u);
  for(let k of ['shield','boost','hurt','lock','skillCD','scan','guard'])p[k]=Math.max(0,p[k]-dt);
  if(!p.hurt)p.hp=Math.min(100,p.hp+dt*6);
  this.weaponTimers(p);
@@ -2730,6 +3104,19 @@ class World{
  }
  if(u.sentry)this.plantSentry(p);else if(u.trap)this.trap(p);
  if(u.hatch||p.unseal)this.toggleHatch(p,u);
+ if(p.wardCD>0)p.wardCD=Math.max(0,p.wardCD-dt);
+ if(p.held&&(p.held.life-=dt)<=0){
+ const r=p.held;p.held=null;
+ Object.assign(r,{x:p.x,y:p.y+.92,z:p.z});
+ this.detonate(r,null,p);
+ if(p.dead)continue
+ }
+ if(p.role===2){
+ const ward=this.wards.find(m=>m.owner===p.id&&!m.mirror);
+ if(ward?.carried)carryWard(ward,p);
+ if(u.rig||p.bot&&!ward&&p.brain&&p.lift<0&&!p.shield)this.toggleWard(p);
+ if(u.mirror)this.toggleWard(p,true);
+ }else if(u.rig||p.rigTicks)this.rigBomb(p,u);
  if(p.lift>=0||!p.ground||Math.hypot(p.x-p.sx,p.z-p.sz)>1.15||
  this.sheltered(p)){
  p.still=0;p.sx=p.x;p.sz=p.z
@@ -2760,6 +3147,7 @@ class World{
  this.pushes=null;
  blades(this);
  for(const c of this.drops.slice())if(c.locked&&!this.over)this.settle(c);
+ this.stepBombs();
  for(let s of this.spears){
  if(s.owner!==undefined){this.stepSpear(s);continue}
  let before=s.wait;s.wait-=dt;
@@ -2800,7 +3188,7 @@ class World{
  }
 }
 World.token=0;
-return {respawnTime,replaySeconds,reverseSeconds,unsealTicks,crownY,crownRadius,vaultLimit,wallLimit,wallSide,warhead,missile,missileLength,rocketPower,maxDrops,fangTicks,fangMotion,updateBrace,facingGuard,bladeContacts,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
+return {respawnTime,replaySeconds,reverseSeconds,unsealTicks,crucible,inFire,aegis,carryWard,crownY,crownRadius,vaultLimit,wallLimit,wallSide,warhead,missile,missileLength,rocketPower,maxDrops,fangTicks,fangMotion,updateBrace,facingGuard,bladeContacts,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
 })();
 if(typeof module!=='undefined')module.exports=Sim;
 

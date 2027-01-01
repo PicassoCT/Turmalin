@@ -18,8 +18,8 @@ const opts={name:'Rook',form:0,role:0,count:10,skill:1,fov:78,sens:1,motion:true
 try{Object.assign(opts,JSON.parse(localStorage.turmalin||'{}'))}catch{}
 function save(){try{localStorage.turmalin=JSON.stringify(opts)}catch{}$('callsign').textContent=opts.name;$('sound').innerHTML=icon(opts.sound?'on':'off')}
 save();
-function bladeName(p){return p.role===1?'Lance':'Fang'}
-const forms=['Human','Android','Galerta'],roles=['Warrior','Trapper','Medic','Sniper'],guns=['Vesper','Thorn','Bloom','Railgun'],skills=['Carapace','Pulse scan','Mend','Echo'],desc=['The Vesper is a balanced automatic rifle. Carapace absorbs 40% of incoming damage for four seconds.','Thorn fires precise shots. Equip the harpoon with 4 or deploy a sentry with 5. Pulse scan reveals enemies and traps for eight seconds. Tap G to seal a hatch. Hold G with solid footing to unseal.','The Bloom fires rapid, lighter shots. Mend restores 50 health to you and allies within 11 metres.',`Hold fire for ${Sim.railSeconds} seconds to fire the Railgun through walls. Aim with right click. Echo reveals enemies within 80 m for two seconds.`];
+function bladeName(p){return p.role===2?'Reflux':p.role===1?'Lance':'Fang'}
+const forms=['Human','Android','Galerta'],roles=['Warrior','Trapper','Medic','Sniper'],guns=['Vesper','Thorn','Bloom','Railgun'],skills=['Carapace','Pulse scan','Mend','Echo'],desc=['The Vesper is a balanced automatic rifle. Carapace absorbs 40% of incoming damage for four seconds.','Thorn fires precise shots. Equip the harpoon with 4 or deploy a sentry with 5. Pulse scan reveals enemies and traps for eight seconds. Tap G to seal a hatch. Hold G with solid footing to unseal. Hold 6 inside a floating-core room to rig a Crucible.','The Bloom fires rapid, lighter shots. Mend restores 50 health to you and allies within 11 metres. Catch fire with 2. Carry or plant Aegis with 6, or place a red mirror with 7.',`Hold fire for ${Sim.railSeconds} seconds to fire the Railgun through walls. Aim with right click. Echo reveals enemies within 80 m for two seconds.`];
 let heavyHeld=false,spiral=false,blade=false,launcher=0,stroke=null,release=null;
 // Look around the planted aim without feeding the offset back into aim or movement.
 let predictions=new Set();
@@ -474,9 +474,12 @@ function manual(exit){
  <dl><dt>W A S D</dt><dd>Move</dd><dt>Mouse / LMB</dt><dd>Look / fire</dd><dt>RMB / R</dt><dd>Aim or use secondary fire / reload</dd><dt>Shift / C</dt><dd>Sprint / crouch or slide</dd><dt>Space</dt><dd>Tap to jump / hold to charge</dd><dt>F / T</dt><dd>Class ability / lay mine</dd><dt>Tab / P</dt><dd>Scores / menu</dd></dl>
  <p>Tap Space for a normal jump. Hold to charge Huntjump, then release to launch where you aim. Full charge takes 1.5 seconds. Full range is 23.6 m. The line under health shows energy. Shorter launches use less. Energy refills in eight seconds or instantly on a kill. Steer with WASD in the air. Huntjump protects your next landing. Even at zero charge, tap Space just before touching down to brake and avoid all fall damage.</p>
  <p>Wall run • Huntjump at a shallow angle along a shaft wall or a settled cube. Hold Shift as you make contact. Keep aiming and firing while you run. Tap Space to kick away, even with no energy. Release Shift to drop. A full jump gives up to 1.6 seconds on the wall. Gaps, corners and landing end the run.</p>
- <p>V toggles the Fang or the Trapper’s Lance. Both thrust, sweep and parry. With the Fang, hold right-click to deflect incoming bullets while facing the shooter. A block stops a blade mid-swing. Attacking opens your guard. Rails and explosives get through. A charged sweep can kill teammates. Use 1 for your class gun, 2 for the blade and 3 for Spiral. Hold fire with Spiral to ramp from 240 to 900 rounds per minute. Body hits rise from 10 to 22 damage. Release to reset. All guns draw from your ammunition pool. Tap primary fire with the Fang to thrust one cube along your aim. Walls stop the lunge. Hold for 0.4 seconds until the meter fills and release for one complete 360° swing. You can turn while charging. With the Trapper’s Lance, hold still for a thrust or drag to sweep. The swing pulls you forward. Leave space near ledges. A blade can intercept another active blade.</p>
+ <p>V switches to slot 2 and back. Warriors and Snipers have the Fang. Trappers have the Lance. Both thrust, sweep and parry. With the Fang, hold right-click to deflect incoming bullets while facing the shooter. A block stops a blade mid-swing. Attacking opens your guard. Rails and explosives get through. A charged sweep can kill teammates. Use 1 for your class gun, 2 for close combat and 3 for Spiral. Hold fire with Spiral to ramp from 240 to 900 rounds per minute. Body hits rise from 10 to 22 damage. Release to reset. All guns draw from your ammunition pool. Tap primary fire with the Fang to thrust one cube along your aim. Walls stop the lunge. Hold for 0.4 seconds until the meter fills and release for one complete 360° swing. You can turn while charging. With the Trapper’s Lance, hold still for a thrust or drag to sweep. The swing pulls you forward. Leave space near ledges. A blade can intercept another active blade.</p>
  <p>Gunfire pushes you back and hits push enemies along the shot. Crouch or aim down sights to brace. Spiral kicks harder as it spins up. Watch your footing near open hatches.</p>
  <p>Choose Sniper in Class for the Railgun. Hold fire for ${Sim.railSeconds} seconds. It fires automatically through cover and every enemy in line. Release early to cancel. Right click for magnification. Press F for a two-second Echo scan out to 80 m. Particle trails draw attention from 16 m around the muzzle. Keep moving to avoid the spear.</p>
+ <p>Medic 2 equips Reflux. Face incoming fire and hold right-click to catch up to eight bullets or one rocket or grenade. Left-click to throw the load down the sightline. Explosives keep ticking even if you swap weapons. Rail shots pierce the catcher.</p>
+ <p>Medic 6 raises a blue Aegis. Tap again to plant on clear ground, then again to recall. It absorbs 300 damage and recharges 18 seconds after breaking. Medic 7 plants a blood-red mirror. It reflects friendly and enemy shots including Railgun beams. Break it with a melee hit or a charged rocket. Huntjump over planted shields. Face either shield into a Crucible blast to stop one horizontal lane. Aegis takes the hit and a mirror ripples.</p>
+ <p>Trapper 6 charges a Crucible inside a settled cube with a floating core. Hold up to two seconds, then release to spend 60 rounds and start a six-second fuse. A faster beat warns of ignition. Fire travels along all six axes in 3 × 3 columns. Close hatches with G to redirect the blast farther down open paths. Seal all six at detonation to destroy only the core room and drop the rooms above one level.</p>
  <p>Trapper 4 fires a four-round harpoon. Hold fire to reel. Move or drop to drag your catch. The line stays attached until either fighter dies, a blade (2) cuts the cable or a Railgun hits it. Cover and shields pause the pull. A hooked fighter can still shoot. Press 5 on firm ground to build a sentry for 45 rounds. One per Trapper, 42 seconds, 22 m range. Shots can destroy it.</p>
  <p>Trappers can aim at the center opening of any settled face within 6.5 m and press G to seal it. To reopen it, keep your feet on a surface and aim at the same hatch while holding G for ${Sim.unsealTicks*Sim.dt} seconds. Releasing G, losing your footing or aiming away cancels the attempt. Both sides lock together. A seal requires a clear doorway. Every seventh cube carries a floating mechanism. The central floor opening goes straight through.</p>
  <p>Warriors select rockets with 4 or bouncing grenades with 5. Hold right-click on 4 to charge a heavy rocket. Release to fire at any charge, or hold for ten seconds to fire automatically. Each shot uses 30 rounds. A direct hit while charging detonates it on you. The first second carries a normal payload. Damage and blast width then increase until launch. The primary rocket leads the stack. Four sections lock in behind it as you charge. Watch for a red nose flare. Shoot down incoming heavy rockets before the 24 m wide blast reaches you. The shockwave can fling survivors off a ledge. Right-click on 5 fires a sticky charge (15 rounds). It arms after 0.75 seconds, triggers on nearby enemies and expires when you die. Shoot incoming projectiles to detonate them. Cover blocks the blast. Kills recover enemy ammo into reserve up to 90 rounds total. Walk toward your team's gate to open it. Its field blocks shots both ways. Ride your base for ammo. Mines cost 60 rounds, or 50 for trappers. Shoot enemy mines to disarm them. Green drops heal, blue protects, gold boosts speed. Check inside rooms for buried drops.</p>
@@ -561,7 +564,29 @@ function playEvent(e){
  arena.event(e,id);
  let [k,a,b,n,head]=e,p=w.players[id],mine=a===id;
  let vol=k==='bang'?1/(1+Math.hypot(p.x-a,p.z-n)*.12):w.players[a]?1/(1+Sim.dist(p,w.players[a])*.2):0;
- if(k==='door'){
+ if(k==='rigDenied'&&mine)say({core:'ENTER A FLOATING-CORE CHAMBER',ammo:'CRUCIBLE   /   NEED 60 ROUNDS AND A READY WEAPON',busy:'CRUCIBLE ALREADY ARMED'}[b],1.45);
+ else if(k==='armed'&&mine){say('CRUCIBLE ARMED   /   6 S',1.1);sample('bolt',.58,.63)}
+ else if(k==='toll'){
+ const bomb=w.bombs.find(q=>q.id===b);
+ if(!bomb)return;
+ const reach=Sim.inFire(bomb,p),gain=Math.max(reach?.28:0,1/(1+.08*Math.hypot(p.x-bomb.x,p.y-bomb.y,p.z-bomb.z)));
+ if(gain<.12)return;
+ const pan=clamp(((bomb.x-p.x)*Math.cos(p.yaw)+(bomb.z-p.z)*Math.sin(p.yaw))/16,-.75,.75);
+ const hz=370+490*(1-n/Sim.crucible.fuse);
+ railTone(hz,hz*.92,.3*gain,.21,pan,0,'triangle');
+ railTone(2.07*hz,1.97*hz,.12*gain,.22,pan,.009)
+ }else if(k==='crucible'){
+ const gain=Math.max(Sim.inFire(a,p)?.71:0,1/(1+.048*Math.hypot(p.x-a.x,p.y-a.y,p.z-a.z)));
+ fx(0,.66*gain,1,1650);railTone(135,28,.76*gain,1.38,0);sample('shot',gain,.45);
+ if(!a.open)sample('bolt',gain,.5,0,.24)
+ }else if(k==='wardDenied'&&mine)say(b?'ONE MIRROR PER MEDIC':'FIND CLEAR GROUND FOR THE SHIELD',1.3);
+ else if(k==='ward'){if(mine)say(n?'MIRROR SET':b?'AEGIS RAISED':'AEGIS PLANTED',.85);sample('bolt',vol*.52,n?.81:1.32)}
+ else if(k==='soak'||k==='shatter'||k==='ripple'||k==='catch'){
+ const gain=mine?.36:.4/(1+.13*Math.hypot(p.x-b[0],p.y-b[1],p.z-b[2]));
+ if(k==='shatter'||k==='soak'&&!n){sample('shot',gain,1.6);fx(0,gain,.35,3000)}
+ else railTone(k==='ripple'?930:460,k==='catch'?1190:245,gain,.21,0)
+ }else if(k==='throw')sample('shot',.78*vol,.71);
+ else if(k==='door'){
  let dist=Math.hypot(p.x,p.y-w.baseY,p.z-w.doors[a].field.z);
  if(dist<22){sample('bolt',.52/(1+.18*dist),b?.49:.37);sample('return',.32/(1+.18*dist),b?.45:.31,0,b?.22:.36)}
  }else if(k==='hatch'){
@@ -689,7 +714,7 @@ function stage(n){
  clear();emptyFilm();noticeEnd=0;
  let [p,q]=w.players;
  if(w.control>=0)w.exit();
- w.cursor=null;w.drops=[];w.rebuild([]);w.items=[];w.rounds=[];w.spears=[];w.mines=[];w.hooks=[];w.sentries=[];w.events=[];
+ w.cursor=null;w.drops=[];w.rebuild([]);w.items=[];w.rounds=[];w.spears=[];w.mines=[];w.hooks=[];w.sentries=[];w.bombs=[];w.wards=[];w.events=[];
  w.baseY=0;w.baseSpeed=0;w.updateLifts();
  for(let a of w.players){w.spawn(a);a.bot=false;a.shield=0;a.role=0}
  lesson={step:n,time:w.t,done:0};
@@ -771,7 +796,7 @@ function receive(ack,s){
  let prev=w.players[id],time=performance.now(),p=s.players[id],reset=!!prev.dead!==!!p.dead||s.control!==w.control;
  if(s.cells)w.syncRooms(s.cells);
  if(s.roster)s.roster.forEach(([name,bot],i)=>Object.assign(w.players[i],{name:Net.safeName(name),bot}));
- for(let k of ['t','time','score','goal','over','topOut','control','cursor','drops','end','items','mines','hooks','sentries','rounds','spears','ammo'])w[k]=s[k];
+ for(let k of ['t','time','score','goal','over','topOut','control','cursor','drops','end','items','mines','hooks','sentries','bombs','wards','rounds','spears','ammo'])w[k]=s[k];
  w.updateLifts(s.baseY,s.returns,s.doors);
  for(let b of w.lifts)b.dy=b.dx=b.dz=0;
  pending=pending.filter(u=>u.seq>ack);
@@ -905,13 +930,13 @@ function pause(){
 function report(){
  const columns={
  Combat:['Kills','Deaths','Assists','Best streak','Damage','Taken','Aim','Head hits','Healing'],
- Arsenal:['Shots','Hits','Rockets','Grenades','Intercepts','Melee hits','Mines','Spears','Huntjumps','Wall runs','Kicks','Hooks','Sentries','Sentry hits'],
+ Arsenal:['Shots','Hits','Rockets','Grenades','Intercepts','Melee hits','Mines','Spears','Huntjumps','Wall runs','Kicks','Hooks','Sentries','Sentry hits','Bombs','Absorbed'],
  Shaft:['Captures','Control','Stones','Cubes','Crushes','Layers','Costs','Payout','Net']
  };
  const row=(p,tab)=>{
  const s=p.stats;
  if(tab==='Combat')return [p.kills,p.deaths,s.assists,s.best,s.damage,s.taken,s.shots?Math.round(s.hits/s.shots*100)+'%':'–',s.heads,s.healed];
- if(tab==='Arsenal')return [s.shots,s.hits,s.rockets,s.grenades,s.intercepts,s.fang,s.mines,s.spears,s.jumps,s.wallRuns,s.wallKicks,s.hooks,s.sentries,s.sentryHits];
+ if(tab==='Arsenal')return [s.shots,s.hits,s.rockets,s.grenades,s.intercepts,s.fang,s.mines,s.spears,s.jumps,s.wallRuns,s.wallKicks,s.hooks,s.sentries,s.sentryHits,s.bombs,s.absorbed];
  return [s.caps,Math.round(s.control/60)+'s',s.stones,s.cubes,s.crushes,s.layers,-s.cost,s.paid,p.kills-s.cost+s.paid]
  };
  let out='<div class="summary">';
@@ -959,7 +984,9 @@ view.onmousedown=e=>{if(bench)return;if(ungrabbed&&w&&!ending){resume();return}i
  }
  return
  }
- if(!locked){capture();drag=true}if(e.button===0&&blade&&w.control!==id&&!w.players[id].dead){
+ if(!locked){capture();drag=true}if(e.button===0&&blade&&w.control!==id&&!w.players[id].dead&&w.players[id].role===2){
+ release={cut:1}
+ }else if(e.button===0&&blade&&w.control!==id&&!w.players[id].dead){
  stroke={x:0,y:0,side:0,lance:w.players[id].role===1}
  }else if(e.button===0)fire=true;
  if(e.button===2){
@@ -1024,13 +1051,14 @@ window.addEventListener('keydown',e=>{
  }
  if(k==='Digit1'||k==='Digit3'){launcher=0;spiral=k==='Digit3'}
  blade=k==='KeyV'?!blade:k==='Digit2';delete edge.heavy;stroke=release=null;fire=heavyHeld=ads=false;
- say(blade?(w.players[id].role===1?'LANCE   /   HOLD TO THRUST   •   DRAG TO SWEEP':'FANG   /   TAP TO STAB   •   HOLD FOR 360°   •   RMB TO BLOCK'):launcher?launcher===7?'HARPOON   /   HOLD TO REEL   •   BLADE OR RAIL CUTS':launcher===5?'4   /   ROCKET   •   HOLD RMB   /   RELEASE TO FIRE':'5   /   GRENADE   •   RMB FOR STICKY':spiral?'SPIRAL   /   HOLD FIRE TO ACCELERATE':['VESPER','THORN','BLOOM',`RAILGUN   /   HOLD FIRE FOR ${Sim.railSeconds} S`][w.players[id].role],1.65)
+ say(blade?(w.players[id].role===2?'REFLUX   /   HOLD RMB TO CATCH   •   LMB TO RETURN':w.players[id].role===1?'LANCE   /   HOLD TO THRUST   •   DRAG TO SWEEP':'FANG   /   TAP TO STAB   •   HOLD FOR 360°   •   RMB TO BLOCK'):launcher?launcher===7?'HARPOON   /   HOLD TO REEL   •   BLADE OR RAIL CUTS':launcher===5?'4   /   ROCKET   •   HOLD RMB   /   RELEASE TO FIRE':'5   /   GRENADE   •   RMB FOR STICKY':spiral?'SPIRAL   /   HOLD FIRE TO ACCELERATE':['VESPER','THORN','BLOOM',`RAILGUN   /   HOLD FIRE FOR ${Sim.railSeconds} S`][w.players[id].role],1.65)
  }
  if(k==='Tab')tab=true;
  if(!e.repeat)edge[k]=1;keys[k]=1
 });
 window.addEventListener('keyup',e=>{
  if(e.code==='Space'&&keys.Space&&w&&!paused&&!ending&&w.control!==id)edge.launch=1;
+ if(e.code==='Digit6'&&keys.Digit6&&!paused)edge.arm=1;
  delete keys[e.code];if(e.code==='Tab')tab=false});
 function input(){
  if(cradleGlance){
@@ -1044,7 +1072,7 @@ function input(){
  }
  if(!paused&&w.control!==id){yaw+=((keys.ArrowRight||0)-(keys.ArrowLeft||0))*.044;pitch=clamp(pitch+((keys.ArrowUp||0)-(keys.ArrowDown||0))*.033,-1.52,1.52)}
  let a=edge,attack=release;edge={};release=null;
- return {yaw,pitch,blade,spiral,launcher,heavy:heavyHeld||!!a.heavy,sticky:!!a.sticky,sentry:!!a.sentry,spear:a.spear,draw:!!stroke,...attack,seq:++seq,x:(keys.KeyD||0)-(keys.KeyA||0),z:(keys.KeyW||0)-(keys.KeyS||0),run:!!(keys.ShiftLeft||keys.ShiftRight),wind:!!keys.Space&&w.control!==id,launch:!!a.launch,ads:ads&&!blade,block:ads&&blade,crouch:!!(keys.KeyC||keys.ControlLeft),reload:!!a.KeyR,fire:fire&&!blade,trap:!!a.KeyT,hatch:!!a.KeyG,unseal:!!keys.KeyG,skill:!!a.KeyF,use:!!a.KeyE,
+ return {yaw,pitch,blade,spiral,launcher,heavy:heavyHeld||!!a.heavy,sticky:!!a.sticky,mirror:!!a.Digit7,rig:!!a.Digit6,prime:!!keys.Digit6,arm:!!a.arm,sentry:!!a.sentry,spear:a.spear,draw:!!stroke,...attack,seq:++seq,x:(keys.KeyD||0)-(keys.KeyA||0),z:(keys.KeyW||0)-(keys.KeyS||0),run:!!(keys.ShiftLeft||keys.ShiftRight),wind:!!keys.Space&&w.control!==id,launch:!!a.launch,ads:ads&&!blade,block:ads&&blade,crouch:!!(keys.KeyC||keys.ControlLeft),reload:!!a.KeyR,fire:fire&&!blade,trap:!!a.KeyT,hatch:!!a.KeyG,unseal:!!keys.KeyG,skill:!!a.KeyF,use:!!a.KeyE,
  orbit:(keys.ArrowRight||0)-(keys.ArrowLeft||0),tiltView:(keys.ArrowUp||0)-(keys.ArrowDown||0),
  dx:(a.KeyD||0)-(a.KeyA||0),dz:(a.KeyS||0)-(a.KeyW||0),rot:(a.KeyE||0)-(a.KeyQ||0),tilt:!!a.KeyR,roll:!!a.KeyZ,exit:!!a.KeyX,drop:!!a.Space}
 }
@@ -1066,7 +1094,7 @@ function advance(){
  announce(w.events);
  for(let e of w.events)playEvent(e);w.events.length=0;if(w.over)finish()
  }
- if(p.blade&&p.role!==1&&!p.dead&&w.control!==id){
+ if(p.blade&&p.role!==1&&p.role!==2&&!p.dead&&w.control!==id){
  if(brace<=0&&p.brace>0)sample('bolt',.29,1.13);
  if(draw<Sim.fangTicks&&p.draw===Sim.fangTicks)sample('return',.35,.49,-.41,0,1800)
  }
@@ -1270,8 +1298,13 @@ function combatHud(p,X,Y,now){
  else if(!winding&&!ready)text('Huntjump   '+Math.ceil((Sim.huntTicks-p.jet)/60)+'s',L,base-55,15,c,'left');
  else if(!winding)text('Hold Space   /   Huntjump',L,base-55,14,c,'left');
  if(p.blade){
- if(p.role!==1&&!stroke&&!p.strike)text(p.brace>0?'GUARD':'RMB   BLOCK',R,base-59,15,p.brace>0?c:white,'right');
- text(bladeName(p).toUpperCase(),R,base-20,29,white,'right');segments(R-width,base,1-p.recovery/(p.cut===2?63:51),orange,1,3)
+ if(p.role===2){
+ const load=p.held?'LIVE   '+p.held.life.toFixed(1)+' S':p.pellets+' / 8';
+ text(load+(p.held||p.pellets?'    LMB   RETURN':p.brace>0?'    CATCHING':'    RMB   CATCH'),R,base-59,15,p.held?orange:c,'right')
+ }else if(p.role!==1&&!stroke&&!p.strike)text(p.brace>0?'GUARD':'RMB   BLOCK',R,base-59,15,p.brace>0?c:white,'right');
+ text(bladeName(p).toUpperCase(),R,base-20,29,white,'right');
+ if(p.role===2)segments(R-width,base,p.held?1:p.pellets/8,p.held?orange:c,8,3);
+ else segments(R-width,base,1-p.recovery/(p.cut===2?63:51),orange,1,3)
  }else{
  text(p.mag,R-56,base-21,35,p.mag<7?orange:white,'right');
  text('/  '+p.res,R,base-17,19,'#d7e2e8','right');
@@ -1280,10 +1313,10 @@ function combatHud(p,X,Y,now){
  }
  if(p.role===1&&!p.blade&&X>710){
  let line=w.hooks.find(h=>h.owner===p.id),turret=w.sentries.find(m=>m.owner===p.id);
- let title=line&&line.target>=0?'HOOKED   /   '+Math.ceil(line.length)+' M'+(p.launcher===7?'    FIRE  REEL    2  BLADE':'    4  REEL'):'4   HARPOON    /    5   SENTRY '+(turret?Math.ceil(turret.life)+' S':'· 45');
+ let title=line&&line.target>=0?'HOOKED   /   '+Math.ceil(line.length)+' M'+(p.launcher===7?'    FIRE  REEL    2  BLADE':'    4  REEL'):'4   HARPOON    /    6   BOMB    /    5   SENTRY '+(turret?Math.ceil(turret.life)+' S':'· 45');
  text(title,R,base-(p.spiral?75:54),14,line?orange:white,'right')
  }
- if(w.hooks.some(h=>h.target===p.id))text(p.blade?'TETHERED   /   STRIKE THE CABLE':'TETHERED   /   2  BLADE',X/2,base-94,17,orange);
+ if(w.hooks.some(h=>h.target===p.id))text(p.role===2?'TETHERED   /   BREAK LINE WITH ALLIED BLADE OR RAIL':p.blade?'TETHERED   /   STRIKE THE CABLE':'TETHERED   /   2  BLADE',X/2,base-94,17,orange);
  if(!p.role&&!p.blade&&p.launcher!==5&&X>710)text(p.launcher?'RMB   STICKY   /   15     •     '+w.mines.filter(m=>m.sticky&&m.owner===p.id).length+'   SET':'4   ROCKET    /    5   GRENADE',R,base-(p.spiral?75:54),14,p.launcher?orange:white,'right');
  if(Sim.gunType(p)===5&&!p.blade){
  const {ticks,ammo}=Sim.warhead,charge=Math.max(0,p.heavy)/ticks,col='#ffae57';
@@ -1321,7 +1354,7 @@ function combatHud(p,X,Y,now){
  g.restore();
  if(p.load&&!p.blade)text('RELOADING',X/2,Y/2+54,16);
  if(p.shield||p.guard||p.scan||p.boost)text(p.shield?'SHIELD':p.guard?'CARAPACE':p.scan?(p.role===3?'ECHO':'SCAN'):'HASTE',X/2,base-(winding?62:41),15,c);
- if(stroke&&p.blade&&!p.strike){
+ if(stroke&&p.blade&&p.role!==2&&!p.strike){
  if(stroke.lance)text(stroke.side?'SWEEP':'THRUST',R,base-56,15,orange,'right');
  else{
  const power=p.draw/Sim.fangTicks,ready=power>=1;
@@ -1377,7 +1410,25 @@ function display(now,dt){
  for(let i=0;i<4;i++){rect(gap,-1,hit>.12?11:7,2,hit>.12?(aimHead?orange:'#fff'):white);g.rotate(Math.PI/2)}
  rect(-1,-1,2.4,2.4,orange);g.restore();
  combatHud(p,X,Y,now);
+ if(p.role===2){
+ const ward=w.wards.find(m=>m.owner===p.id&&!m.mirror);
+ const state=p.wardCD>0?Math.ceil(p.wardCD)+' S':ward?(ward.carried?'PLANT':'RECALL')+'  '+ward.hp:'RAISE';
+ text('6   AEGIS   '+state+'     /     7   MIRROR'+(w.wards.some(m=>m.owner===p.id&&m.mirror)?' SET':''),cx,Y-114,14,'#a4e8ff');
+ if(p.held)text('LIVE   /   '+p.held.life.toFixed(1)+' S    '+(p.blade?'LMB   RETURN':'2   REFLUX'),cx,cy-66,18,orange)
+ }
+ const hazard=w.bombs.filter(b=>b.owner===id||b.team!==p.team&&Sim.inFire(b,p)).sort((a,b)=>a.end-b.end)[0];
+ if(hazard){
+ const left=Math.max(0,hazard.end-w.t);
+ const status=!hazard.open?'CONTAINED':Sim.inFire(hazard,p)?'LEAVE FIRE PATH':hazard.open+' VENTS';
+ text('CRUCIBLE   /   '+status+'   /   '+left.toFixed(1)+' S',cx,cy-98,18,orange)
+ }
  if(p.role===1&&Sim.Room.cross){
+ const core=w.coreAt(p);
+ if(core&&!w.bombs.some(b=>b.id===core[6])){
+ const amount=p.rigTicks/Sim.crucible.ticks;
+ text(p.rigTicks?'RELEASE 6 TO ARM    '+Math.round(amount*100)+'%':'HOLD 6   /   CRUCIBLE   ·   60',cx,cy+55,16,orange);
+ if(amount){rect(cx-73,cy+66,146,6,dark);rect(cx-72,cy+67,144*amount,4,orange)}
+ }
  const hatch=w.hatchTarget(p,p.unsealKey);
  if(hatch&&hatch.sealed){
  const duration=Sim.unsealTicks,progress=p.unseal/duration;

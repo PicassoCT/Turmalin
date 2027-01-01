@@ -9,6 +9,8 @@ const shots={
  Atlach:[43.34,0,4,Math.PI/2,.27,61],
  Court:[-43.9,0,-4,-Math.PI/2,.255,61],
  Rift:[44.32,4.68,4,Math.PI/2,.22,45],
+ Shaft:[44.22,8,4,2.005,.285,19],
+ Sea:[44.22,8,4,Math.PI/2,-.102,36],
  Drowned:[44.22,8,4,Math.PI/2,.063,48],
  Inverted:[0,279,26,0,.53,74],
  Roof:[40.25,264,0,-Math.PI/2,1.05,78],
@@ -20,6 +22,8 @@ const shots={
 function gallery(prior){
  const captions={
  Drowned:['The drowned district','Climb one gallery to see the shell cathedral and its broken aqueducts through the breach in the east wall.'],
+ Sea:['The inner sea','Look below the cathedral. The aqueducts and distant towers reflect in the water beyond the ruined quay.'],
+ Shaft:['The other shaft','Beyond the cathedral, watch the gap above the leaning spire. The distant machinery still drops stones behind the tower.'],
  Oculus:['The inverted city','Look up from the top of the playing field. The pupil of the vault hangs below the streets.'],
  Sill:['The lidless vault','From the narrow sill, look up toward the centre of the shaft. The bronze ribs frame the eye.'],
  Gate:['The hanging arch','Look up during a Huntjump to see the bronze inlay and jade pendants.'],

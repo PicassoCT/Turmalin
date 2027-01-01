@@ -469,6 +469,27 @@ const cities=typeof Ruins==='undefined'?[]:[false,true].map(roof=>{
 const breach=new T.Box3(new V(54,-10,-9),new V(58,40,25));
 const cityFrustum=new T.Frustum(),cityProjection=new T.Matrix4();
 for(const city of cities){city.renderOrder=2;scene.add(city)}
+// Reflect the district alone, clipped at the sea. Reuse its geometry and
+// material and cap the target size independently of display resolution.
+const harbor=new T.Box3(new V(56,-2.37,-124),new V(128,-2.35,132));
+let seaTarget,reflectedCity;
+function reflectSea(city){
+ if(!city.visible||camera.position.y<=-2.36||!cityFrustum.intersectsBox(harbor))return;
+ if(!seaTarget){
+ const width=Math.min(canvas.width,qualityFactor<.8?480:832);
+ seaTarget=new T.WebGLRenderTarget(width,Math.max(1,Math.round(width/camera.aspect)));
+ reflectedCity=new T.Mesh(city.geometry,city.material);
+ reflectedCity.rotation.copy(city.rotation);reflectedCity.position.copy(city.position);
+ reflectedCity.position.y=-4.72;reflectedCity.scale.y=-1;
+ reflectedCity.onBeforeRender=city.onBeforeRender
+ }
+ const u=city.material.uniforms;
+ u.reflecting.value=1;u.mirror.value=null;
+ renderer.setRenderTarget(seaTarget);renderer.clear();renderer.render(reflectedCity,camera);
+ renderer.setRenderTarget(null);
+ u.reflecting.value=0;u.mirror.value=seaTarget.texture;
+ u.screenSize.value.set(canvas.width,canvas.height)
+}
 planarUV(cliff,12);
 scene.add(new T.Mesh(cliff,physical({vertexColors:true,side:T.DoubleSide,normalMap:paving.normalMap,roughness:.87})));
 for(let m of [shrine,paving,panel,mat])warmStone(m);
@@ -631,16 +652,24 @@ const cloth=new T.PlaneGeometry(1,1,24,16);
 const brocade=new T.MeshBasicMaterial();
 brocade.onBeforeCompile=s=>{
  s.uniforms.clothTime=clockHeat;
- s.vertexShader='uniform float clothTime; varying vec4 weave;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ s.vertexShader='uniform float clothTime; attribute vec3 gust; varying vec4 weave;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
  float hang=1.-uv.y, signedX=2.*uv.x-1.;
  float tall=step(10.,instanceMatrix[1].y);
  float phase=instanceMatrix[3].x*.51;
+ float pole=step(instanceMatrix[1].y,2.4);
+ float freeEdge=mix(hang,uv.x,pole);
+ float billow=gust.x*freeEdge*(1.-tall*.82*smoothstep(.15,.64,abs(hang-gust.z)));
+ float travelling=freeEdge*9.+uv.x*2.7+hang*2.-clothTime*13.+phase;
+ float wave=sin(travelling)+.32*sin(travelling*1.72+phase);
  float flute=uv.x*27.+sin(hang*6.+phase-clothTime*1.6)*hang*1.22;
  float folds=.69*sin(flute)+.23*sin(2.2*flute)+.08*cos(4.5*flute);
- transformed.z+=.034*folds+.01*sin(4.*uv.x+clothTime+phase)*hang;
+ transformed.z+=(.034*folds+.01*sin(4.*uv.x+clothTime+phase))*freeEdge;
+ transformed.z+=(.52*wave+.42*(1.-pole))*billow;
+ transformed.x+=billow*(.19*gust.y-.046*cos(travelling)-.13*pole);
+ transformed.y+=billow*(.047*wave-.16*pole);
  float hem=.154*abs(signedX)+.036*abs(sin(uv.x*22.));
- transformed.y+=hem*hang;
- weave=vec4(signedX,hang,folds,tall);`);
+ transformed.y+=hem*hang*mix(1.,uv.x,pole);
+ weave=vec4(signedX,hang,folds+.72*billow*cos(travelling),tall);`);
  s.fragmentShader='varying vec4 weave;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
  float x=abs(weave.x), h=weave.y, t=weave.w;
  float tide=step(diffuseColor.r,diffuseColor.b);
@@ -1645,6 +1674,8 @@ function showRooms(dt,p,god){
  const pose=c.poses[n],o=flying[shown.length];
  const s=previous.find(v=>v.uid===c.uid&&v.n===n)||{...pose,uid:c.uid,n,shape:c.shape,serial:c.first+n};
  shown.push(s);
+ const speed=Math.hypot(s.x-pose.x,s.y-pose.y,s.z-pose.z)*blend/Math.max(.001,dt);
+ s.wind=Math.min(1,Math.max(speed,c.fallSpeed||0)/38);
  for(let k of ['x','y','z','a','tip','roll'])s[k]+=(pose[k]-s[k])*blend;
  o.position.set(s.x,s.y+(C?4:0),s.z);o.rotation.set(-s.roll,-s.a,s.tip,"YXZ");
  s.distant=C&&!custom&&!god&&(p.x-s.x)**2+(p.y-s.y-2.5)**2+(p.z-s.z)**2>(s.distant?41:46)**2;
@@ -1855,6 +1886,45 @@ for(let i=0;i<2;i++){
  else{part(x-.98,1.3,0,.042,6,.042,c,flat,cyl);orb(x-.98,0,0,.35,.64,.35,c,flat)}
  bake(flags[i])
 }
+// Each existing cloth batch has its own gusts. Sample the nearest moving
+// room at each cloth, including the lifts' translations and the long drops.
+const standards=[];
+for(const parent of [scene,lifts[0],lifts[1],...flags])for(const mesh of parent.children){
+ if(mesh.material!==brocade&&mesh.material!==stitched)continue;
+ const gust=new T.InstancedBufferAttribute(new Float32Array(mesh.count*3),3);
+ mesh.geometry=mesh.geometry.clone().setAttribute('gust',gust);
+ standards.push({parent,mesh,gust})
+}
+function stirStandards(dt){
+ for(const {parent,mesh,gust} of standards){
+ const m=mesh.instanceMatrix.array,at=parent.position;
+ let changed=false;
+ for(let i=0;i<mesh.count;i++){
+ const k=i*16,x=at.x+m[k+12],y=at.y+m[k+13],z=at.z+m[k+14],height=m[k+5];
+ let power=0,side=0,level=0;
+ for(const s of shown){
+ const dy=s.y+4-y;
+ if(!s.wind||Math.abs(dy)>height*.5+14)continue;
+ const dx=x-s.x,dz=z-s.z;
+ const gap=Math.hypot(Math.max(0,Math.abs(dx)-4),Math.max(0,Math.abs(dz)-4),Math.max(0,Math.abs(dy)-height*.5-4));
+ const air=Math.max(0,1-gap/10)*Math.sqrt(s.wind);
+ if(air>power){
+ power=air;side=Sim.clamp(dx/5,-1,1)*Math.sign(m[k]);
+ level=Sim.clamp(.5-dy/height,0,1)
+ }
+ }
+ const last=gust.getX(i);
+ if(!power&&!last)continue;
+ // Quick pressure front, then a soft wake even after a room locks.
+ const weight=1-Math.exp(-dt*(power>last?21:3.3));
+ const next=last+(power-last)*weight;
+ const follow=last&&power?weight:power?1:0;
+ gust.setXYZ(i,next<.001?0:next,gust.getY(i)+(side-gust.getY(i))*follow,gust.getZ(i)+(level-gust.getZ(i))*follow);
+ changed=true
+ }
+ if(changed)gust.needsUpdate=true
+ }
+}
 bake(scene,true);
 const batches={};
 function flush(){
@@ -1997,7 +2067,35 @@ function bladeLight(p,pt,active){
  if(k>.43)rod(edge(i,.877),edge(next,.877),.014*k,0xffdd8f,plume)
  }
 }
+// A hollow spline cage leaves all eight charge sockets visible from the back.
+function reflux(p,local){
+ const open=Sim.clamp(Math.abs(p.brace||0)/6,0,1),h=p.held;
+ const aim=Sim.aim(p.yaw,p.pitch),f=new V(aim.x,aim.y,aim.z);
+ const x=new V(Math.cos(p.yaw),0,Math.sin(p.yaw)),y=x.clone().cross(f);
+ const palm=new V(p.x,p.y+(p.crouch?.94:1.58),p.z).addScaledVector(f,.53+.07*open)
+ .addScaledVector(x,.234-.074*open).addScaledVector(y,-.206+.066*open);
+ const base=new T.Matrix4().makeBasis(x,y,f.clone().negate()).setPosition(palm);
+ const point=(u,v,t)=>new V(u,v,-t).applyMatrix4(base).toArray();
+ const twist=world.t*.44+open*.62;
+ const fingers=base.clone().multiply(new T.Matrix4().makeRotationZ(twist)).scale(new V(.86+open*.19,.86+open*.19,1));
+ if(local||Sim.dist(camera.position,p)<12){
+ for(const a of armory('reflux').meshes){
+ stash.push({geo:a.geo,material:a.material,color:0xffffff,m:a.moving?fingers:base})
+ }
+ for(let i=0;i<8;i++){
+ const a=i*Math.PI/4,u=.096*Math.sin(a),v=.096*Math.cos(a);
+ const lit=h||i<p.pellets;
+ orb(...point(u,v,-.009),.021,.021,.022,lit?h?0xff4626:0xffbc47:0x245161,lit?biolight:mat);
+ if(lit)orb(...point(u,v,-.013),.032,.032,.024,h?red:hot,plume)
+ }
+ }else rod(point(0,0,0),point(0,0,.24),.186,metal);
+ if(h){
+ orb(...point(0,0,.073),.091,.091,.11,hot,biolight);
+ orb(...point(0,0,.073),.126,.126,.136,red,plume)
+ }else if(open)orb(...point(0,0,.1),.115,.115,.15,0x33b8ff,plume)
+}
 function fang(p,local){
+ if(p.role===2)return reflux(p,local);
  const firstPart=stash.length;
  const heading=Sim.fangYaw(p);
  let {a,b,active}=Sim.bladePose(p),h=new V(a.x,a.y,a.z),tip=new V(b.x,b.y,b.z);
@@ -2147,6 +2245,7 @@ function distantFighter(p){
  link(3+k,5+k,.134,metal);link(5+k,7+k,.143,iron)
  }
  if(p.blade){
+ if(p.role===2)return reflux(p,false);
  const {a,b}=Sim.bladePose(p);
  rod([a.x,a.y,a.z],[b.x,b.y,b.z],.086,bone);return
  }
@@ -2572,7 +2671,28 @@ function armory(type){
  axis('Pin',rim,[[t-.005,.014],[t+.014,.013]],.085*Math.cos(a),.085*Math.sin(a))
  }
  };
- if(type==='mantle'){
+ if(type==='reflux'){
+ const glow=0x40dbff;
+ tube('Grip',core,[[-.18,.16,-.29,.061],[-.07,.05,-.178,.054],[.055,0,-.116,.056],[.16,0,-.071,.041]]);
+ tube('Brace',porcelain,[[-.116,.146,-.19,.007],[-.052,.089,-.127,.025],[.026,.041,-.111,.022],[.103,.008,-.099,.003]]);
+ ring('Cradle',.04,.104,.026,steel,false,0,0,.048);
+ ring('Lip',.012,.094,.016,rim);
+ ring('Iris',.004,.074,.006,glow,true);
+ ring('Spine',.081,.109,.011,rim);
+ ring('Edge',.203,.082,.007,glow,true);
+ for(let j=0;j<8;j++){
+ const a=tau*j/8,x=Math.sin(a),y=Math.cos(a);
+ ring('Port',-.007,.013,.004,core,false,.096*x,.096*y);
+ spline('Socket',porcelain,a-.39,[[.073,.115,.006,-.28],[.04,.131,.017],[-.002,.114,.012,.14],[-.011,.089,.003,.25]]);
+ spline('Stamen',rim,a,[[.015,.082,.005],[.095,.071,.011],[.208,.085,.007],[.232,.068,.001]]);
+ }
+ moving=true;
+ for(let j=0;j<6;j++){
+ const a=tau*j/6;
+ spline('Tusk',porcelain,a,[[.063,.118,.004,-.56],[.116,.151,.02,-.25],[.184,.143,.016],[.275,.095,.006,.28],[.312,.092,.001,.36]],false,11);
+ spline('Vein',glow,a,[[.091,.154,.002,-.37],[.139,.169,.004,-.14],[.194,.153,.003,.056],[.242,.119,.001,.211]],true,9)
+ }
+ }else if(type==='mantle'){
  // A slotted pair of these retracts around the sides of the bore.
  for(let side of [-1,1]){
  const phi=side*.144;
@@ -3869,7 +3989,135 @@ function pulseAt(at,c,size,duration){flashes.push({at,c,size,life:duration,durat
 const muzzleLamp=light(scene,hot,0,0,0,0,8);
 function discharge(){kick=1;flashAge=.081;flash.intensity=3.45;twist=rand()-.5}
 const vibratingSpears=new Map();
+const ripples=[],eruptions=[];
+function fieldSheet(fragment,additive=false){
+ return new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,
+ blending:additive?T.AdditiveBlending:T.NormalBlending,uniforms:{time:clockHeat,flow:{value:field}},
+ vertexShader:`varying vec2 v;varying vec3 data;
+ void main(){v=uv;data=instanceColor;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+ fragmentShader:'varying vec2 v;varying vec3 data;uniform float time;uniform sampler2D flow;\n'+fragment})
+}
+const wardSurface=fieldSheet(`
+void main(){
+ vec2 p=(v-.5)*vec2(4.8,2.55),a=abs(p);
+ float edge=min(2.4-a.x,1.275-a.y);
+ float red=data.x;
+ vec2 uv=p*.32+vec2(.01,-.021)*time;
+ vec2 f=texture2D(flow,uv).gb;
+ vec2 tile=p*vec2(3.2,3.7);
+ tile.x+=.5*floor(tile.y);
+ vec2 q=fract(tile);
+ float facet=step(q.x+q.y,1.);
+ float crystal=fract(sin(dot(floor(tile)+facet,vec2(12.1,83.5)))*414.4);
+ float vein=1.-smoothstep(.0,.034,min(abs(q.x+q.y-1.),min(q.x,q.y)));
+ float current=sin(p.y*18.+f.x*18.+1.45*time)*.5+.5;
+ float pattern=mix(.06*vein+.095*crystal,.19*current*f.y,red);
+ float rim=exp(-edge*13.)+.54*exp(-abs(edge-.083)*128.);
+ float sigil=abs(a.x+.87*a.y-2.31);
+ rim+=.61*exp(-sigil*108.)*smoothstep(.65,1.08,a.y);
+ vec3 dye=mix(vec3(.12,.69,1.),vec3(.8,.014,.047),red);
+ vec3 col=dye*(.62+pattern*2.7+.51*rim)+max(0.,rim-.77)*.51;
+ float glow=.076+pattern+rim*.88+.14*red;
+ gl_FragColor=vec4(col,min(.95,glow)*(.65+.35*data.y));
+}`);
+const rippleSurface=fieldSheet(`
+void main(){
+ vec2 p=(v-data.xy)*vec2(4.8,2.55);
+ float h=length(p)-data.z*4.6;
+ float wave=sin(34.*h+2.2*sin(8.*length(p)))*exp(-abs(h)*6.);
+ float edge=exp(-abs(h)*35.);
+ float fade=1.-smoothstep(.05,.87,data.z);
+ gl_FragColor=vec4(vec3(.97,.065,.09)*(abs(wave)+.74*edge)+vec3(.91,.63,.54)*max(wave,0.),fade);
+}`,true);
+const jetSurface=fieldSheet(`
+void main(){
+ float t=data.x,k=data.y;
+ vec2 uv=vec2(v.x*.88,v.y*k*.71-t*2.46);
+ float curl=texture2D(flow,uv*.51).g;
+ float flame=texture2D(flow,uv+curl*.38).g*.61+texture2D(flow,2.2*uv-curl*.24).b*.39;
+ float edge=abs(v.x*2.-1.);
+ float head=1.-smoothstep(t*6.,t*6.+.26,v.y+.33*curl);
+ float fuel=1.-smoothstep(.31,1.,t);
+ float fire=clamp(1.02+flame-.63*edge-.5*curl-.43*t,0.,1.);
+ vec3 col=mix(vec3(.83,.054,.009),vec3(1.25,.36,.027),smoothstep(.28,.91,fire));
+ col+=vec3(.48,.53,.27)*smoothstep(.89,1.,fire);
+ gl_FragColor=vec4(col,fire*head*fuel*(1.-smoothstep(.65,1.,edge))*(.19+.145*data.z));
+}`,true);
+function drawFields(dt){
+ const {width,height}=Sim.aegis;
+ for(const m of world.wards){
+ const pose=m.carried?{...m}:m;
+ if(m.carried)Sim.carryWard(pose,world.players[m.owner]);
+ const {x,y,z,yaw}=pose,s=Math.sin(yaw),c=Math.cos(yaw);
+ const tint=m.mirror?0xe50a24:0x54cdff;
+ part(x,y+height/2,z,width,height,1,new T.Color(+m.mirror,m.hp/Sim.aegis.hp,0),wardSurface,plane,0,-yaw);
+ for(const d of [-1,1]){
+ const X=x+d*width*.5*c,Z=z+d*width*.5*s;
+ rod([X,y,Z],[X,y+height,Z],.035,tint,flat);
+ for(const b of [0,height]){
+ const Y=y+b;
+ rod([X,Y,Z],[X-d*.37*c,Y,Z-d*.37*s],.078,brassEdge);
+ rod([X,Y,Z],[X,Y+(b?-.24:.24),Z],.084,iron)
+ }
+ }
+ if(!m.carried){
+ part(x,y+.046,z,.93,.1,.43,iron,mat,cube,0,-yaw);
+ part(x,y+.1,z,.69,.028,.24,tint,flat,cube,0,-yaw)
+ }
+ }
+ for(let i=ripples.length-1;i>=0;i--){
+ const r=ripples[i],{x,y,z,yaw}=r;
+ if((r.age+=dt)>.87){ripples.splice(i,1);continue}
+ part(x,y+height/2,z,width,height,1,new T.Color(r.u,r.v,r.age),rippleSurface,plane,0,-yaw)
+ }
+ for(const b of world.bombs){
+ const beat=.5+.5*Math.cos((b.end-world.t)*Math.PI*2*(b.end-world.t<1?4:b.end-world.t<2?2:1));
+ orb(b.x,b.y,b.z,1.2+beat,1.2+beat,1.2+beat,b.open?hot:red,plume);
+ for(const f of C.faces){
+ const pt=d=>[b.x+d*f.dir[0],b.y+d*f.dir[1],b.z+d*f.dir[2]];
+ const live=b.jets[f.i*9+4];
+ rod(pt(1.15),pt(1.54+beat*.22),.24,brassEdge);
+ orb(...pt(1.55+beat*.22),.236,.236,.236,live?0xffc558:0xed2021,flat)
+ }
+ }
+ // Two intersecting flame sheets per lane, one transparent batch. Their
+ // endpoints exactly match the chamber boundaries used on the host.
+ for(let i=eruptions.length-1;i>=0;i--){
+ const e=eruptions[i],b=e.b;
+ if((e.age+=dt)>.93){eruptions.splice(i,1);continue}
+ for(const f of C.faces)for(let a=-1;a<=1;a++)for(let d=-1;d<=1;d++){
+ const count=b.jets[f.i*9+4+a+3*d];
+ if(!count)continue;
+ const p=[b.x,b.y,b.z],len=8*count;
+ p[f.u]+=a*8;p[f.v]+=d*8;p[f.n]+=f.s*(len/2+4);
+ const color=new T.Color(e.age/.93,count,b.power);
+ for(const axis of [f.u,f.v]){
+ const right=new V().setComponent(axis,1),up=new V(...f.dir);
+ const m=new T.Matrix4().makeBasis(right,up,new V().crossVectors(right,up)).scale(new V(8,len,1)).setPosition(...p);
+ stash.push({geo:plane,material:jetSurface,color,m})
+ }
+ }
+ }
+}
 function event(e,me){
+ if(e[0]==='ripple'){
+ const m=world.wards.find(m=>m.mirror&&m.owner===e[1]);
+ if(m){
+ const {x,y,z,yaw}=m,[a,b,c]=e[2];
+ ripples.push({x,y,z,yaw,age:0,u:.5+((a-x)*Math.cos(yaw)+(c-z)*Math.sin(yaw))/Sim.aegis.width,v:(b-y)/Sim.aegis.height});
+ if(ripples.length>64)ripples.shift()
+ }
+ }
+ if(['shatter','soak','catch'].includes(e[0])){
+ const c=e[0]==='shatter'?0xff1736:blue;
+ burst(e[2],c,e[0]==='shatter'?38:6);pulseAt(e[2],c,.44,.17)
+ }
+ if(e[0]==='returnRay')effects.push({from:e[2],to:e[3],life:.065,c:e[4]?0xff3956:ivory});
+ if(e[0]==='crucible'){
+ const b=e[1],at=[b.x,b.y,b.z];
+ if(b.open)eruptions.push({b,age:0});
+ fireball(at,b.open?12:7,b.power);burst(at,hot,48);pulseAt(at,hot,3,.44)
+ }
  if(e[0]==='bang'&&e[4]==='spear'&&e[6])vibratingSpears.set(e[5],0);
  if(e[0]==='kill'&&e[4]){
  let body=rig.death(world.players[e[2]],e,world.t);
@@ -3926,10 +4174,11 @@ function event(e,me){
  const at=e.slice(1,4);
  contact(at,e[0]);burst(at,e[0]==='slash'?red:ivory,e[0]==='clang'?7:5)
  }
- if(e[0]==='rail'){
+ if(e[0]==='rail'||e[0]==='railEcho'){
  let [_,id,o,end,marks,hits]=e,q=world.players[id],mine=id===me;
  let a=collector({...q,x:o[0],y:o[1]-(q.crouch?.94:1.58),z:o[2],yaw:Math.atan2(end[0]-o[0],o[2]-end[2]),pitch:Math.atan2(end[1]-o[1],Math.hypot(end[0]-o[0],end[2]-o[2]))},mine);
- if(mine){discharge();flashAge=.125;flash.intensity=8}
+ if(e[0]==='railEcho')a=o;
+ else if(mine){discharge();flashAge=.125;flash.intensity=8}
  ionWake(a,end);
  spall.strike(o,end,camera.position);
  for(let point of [a,...marks,end]){burst(point,glowColors[4],24);burst(point,0xffffff,12)}
@@ -4136,6 +4385,7 @@ function frame(p,dt,u){
  part(x,b.y+.38,b.z,1.42,.74,.98,iron,panel);
  for(let a of [-.48,0,.48])glow(x+a,b.y+.42,b.z,.13,.64,1.01,0xffbf5c)
  }}
+ stirStandards(dt);
  fireRoot.position.y=deckHeight.value=w.baseY;
  fireRoot.visible=!god&&Math.abs(p.y-w.baseY)<60;
  pixelHeight.value=canvas.height;ash.visible=!god;
@@ -4328,11 +4578,13 @@ function frame(p,dt,u){
  }
  if(!p.dead)lastDeath=null;
  else if(p.dead<=Sim.reverseSeconds&&lastDeath)fatalView(p.dead);
+ drawFields(dt);
  camera.updateProjectionMatrix();flush();renderer.clear();wasKeeper=god;
  if(cities.length){
  camera.updateMatrixWorld();
  cityFrustum.setFromProjectionMatrix(cityProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
  cities[0].visible=!god&&cityFrustum.intersectsBox(breach);
+ reflectSea(cities[0]);
  cities[1].visible=!god
  }
  lava.material.uniforms.overview.value=god?1:0;shore.visible=!god&&p.y<100;sconceLights.visible=!god;
@@ -4397,6 +4649,7 @@ function dispose(){
  for(let g of effigyLevels)g.dispose();
  fossilMap.dispose();
  for(const city of cities)city.material.uniforms.vista.value.dispose();
+ if(seaTarget)seaTarget.dispose();
  for(let tex of [relicColor,relicNormal,relicMR])if(tex)tex.dispose();
  for(let g of garments.values())g.dispose();
  relicShell.dispose();biolight.dispose();bladeMat.dispose();dome.dispose();
@@ -4406,7 +4659,7 @@ function dispose(){
 renderer.compile?.(sampleFeast,camera,scene);
 renderer.compile?.(spall.mesh,camera,scene);
 function clearImpacts(){
- beams.length=effects.length=0;impactLight.intensity=0;spall.clear()
+ ripples.length=eruptions.length=beams.length=effects.length=0;impactLight.intensity=0;spall.clear()
 }
 return {adapt,fatal:()=>lastDeath?.shooter?'SHOT ORIGIN':lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard,clearImpacts}
 }

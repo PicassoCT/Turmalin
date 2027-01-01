@@ -25,11 +25,15 @@ Press **F8** during play or while paused to download a PNG with the HUD and no m
 | Hold Space, aim and release | Huntjump up to 23.6 m after 1.5 seconds |
 | Hold Shift during a glancing Huntjump | Run along the wall. Tap Space to kick away or release Shift to drop. |
 | Space just before landing | Brake with a small hop, even with no charge |
-| 1, 2, 3 | Class gun, blade, Spiral |
+| 1, 2, 3 | Class gun, close combat, Spiral |
 | 4 as Trapper | Equip the harpoon, fire to hook and hold to reel |
 | 5 as Trapper | Place one sentry on solid ground for 45 rounds |
+| 6 as Trapper | Hold in a settled floating-core chamber, then release to arm a Crucible |
+| 2 as Medic | Hold right-click toward incoming fire to catch it. Left-click to return it. |
+| 6 as Medic | Raise, plant or recall the blue Aegis |
+| 7 as Medic | Plant a red mirror facing the direction you look |
 | 4, 5 as Warrior | Rocket launcher, grenade launcher |
-| V | Switch between the Fang or Trapper’s Lance and your last gun |
+| V | Switch between your close combat weapon and your last gun |
 | R, F, T | Reload, class ability, plant mine |
 | Tab, P, Esc, F8 | Scoreboard, menu, release or recapture mouse, save a PNG |
 | In the overhead view | WASD moves the placement, Q and E turn, R and Z tip on two axes, Space commits Fast Fall, left click throws a spear, X returns |
@@ -147,6 +151,22 @@ Trappers use a Lance in slot 2. Hold still and release to thrust. Drag and relea
 A tether ends when either fighter dies, when a blade strikes the cable or when a Railgun shot crosses it. Aim slightly down at the cable and swing with 2 equipped. Either fighter or another player can sever the line. A wall stops a blade. The Railgun can cut through ordinary cover and multiple lines, up to the base field. A severed cable sparks at the point of contact. Release the reel button before firing a fresh bolt.
 
 Press 5 to deploy a sentry away from lifts, bases and flags. One sentry per Trapper costs 45 rounds. It has 72 health, a 22 m range and a 42-second lifetime. A new target gets a short acquisition delay. Use gunfire, explosives or a melee strike to destroy a sentry.
+
+**Crucible.** Look for the suspended machine inside every seventh room. Inside a settled room with a machine, hold 6 for up to two seconds and release. A bomb costs 60 rounds. You can have one live at a time. Listen for six seconds of accelerating pulses. Leave the line of fire before the last one.
+
+The blast travels up, down, left, right, forward and back. Each arm covers a 3 × 3 square of rooms. Fire passes through ordinary walls. It damages enemies and the Trapper who placed it. Damage falls with distance. At full charge each arm reaches six rooms with all six hatches open. Sealing three hatches doubles the range of the remaining arms. A sealed hatch farther down a lane stops that lane.
+
+Use G to change the route before the last pulse. If **all six hatches** are shut when the fuse expires, the blast destroys the core room and drops the rooms above it one level. That demolition earns no layer points. If any hatch is open, the structure survives.
+
+### Medic equipment
+
+**Reflux** replaces the blade in slot 2. Face the shooter and hold right-click. Each bullet you catch lights one of eight ports. Left-click to fire the stored pellets in a spread. An empty Reflux can catch one incoming rocket or grenade instead. Its original fuse keeps running, even if you switch weapons. Throw it before it detonates in your hands. Rail beams and melee attacks go through your guard.
+
+**Aegis** is the crystalline blue shield. Tap 6 to carry it in front of you, tap again on clear ground to plant it, and tap again to recall it. It has 300 HP. Your squad can fire through it. If it breaks, a new shield is ready after 18 seconds.
+
+**Mirror** is the blood-red shield. Face the angle you want and press 7 on clear ground. It reflects shots from both teams, including Railgun beams. Watch the ripples to spot impacts. A melee strike or a charged rocket shatters it. Each Medic can have one Aegis and one mirror. Planted shields block both teams. Huntjump over the top or go around the edge.
+
+**Shelter from a Crucible.** Turn the broad face of either shield into a horizontal blast. It stops one of the nine lanes, even if it breaks. The blue shield takes one hit scaled by distance. A fully charged Aegis survives a single bomb. The mirror ripples and stays intact. The other lanes and vertical jets remain dangerous.
 
 ## Navigating the shaft
 
