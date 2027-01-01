@@ -509,32 +509,103 @@ function settings(exit){
  save();if(arena&&materials){arena.dispose();arena=Arena(view,w,opts)}else if(arena)arena.resize();if(exit)exit();else panel.close()
  }}
 $('settings').onclick=()=>settings();
-$('multi').onclick=()=>{
- click();modal('Multiplayer','<p>Join with a room code or create a room by entering a new one. Bots fill vacant slots. Choose your class from your callsign or press L during play.</p><label>Room code <input id="room" type="text" maxlength="8" value="RIFT"></label>'+
- select('cap','New room size',sizes.map(n=>n/2+' vs '+n/2),4)+
- '<label>Match server <input id="host" type="text" style="text-transform:none;width:62%;font-size:14px" placeholder="wss://host/match"></label><p id="connectInfo">Run the included Node server for LAN play. Everyone uses the same server and code.</p>'+button('join','Join or create'));
- $('host').value=location.protocol==='file:'?'ws://localhost:8080/match':(location.protocol==='https:'?'wss://':'ws://')+location.host+'/match';
- $('join').onclick=()=>{
- let room=$('room').value.trim().toUpperCase(),url=$('host').value.trim(),info=$('connectInfo');
- if(!/^[A-Z0-9]{3,8}$/.test(room)||!/^wss?:\/\//i.test(url)){info.textContent='Use 3–8 letters or digits and a WebSocket address.';return}
- click();let socket;
- try{socket=new WebSocket(url)}catch{info.textContent='Check your match server URL.';return}
- $('join').disabled=true;info.textContent='Connecting to '+room+'…';
- socket.binaryType='arraybuffer';net=socket;
- back=$('close').onclick=()=>{net=null;socket.close();panel.close()};
- socket.onopen=()=>socket.send(JSON.stringify({asset:Net.version,name:opts.name,form:opts.form,role:opts.role,room,count:sizes[+$('cap').value]}));
- socket.onmessage=e=>{
- if(net!==socket)return;
- if(typeof e.data==='string'){let hello=JSON.parse(e.data);id=hello.id;start(hello.count,room);return}
- if(!w||ending)return;
- receive(new DataView(e.data).getInt32(0,true),Net.unpack(e.data.slice(4)))
- };
- socket.onclose=e=>{
- if(socket!==net)return;net=null;
- if(w&&!ending){menu();modal('Disconnected','<p>Connection to the match server ended.</p>')}
- else if(!w){$('join').disabled=false;info.className='notice';info.textContent=e.code===4001?'Use the game files served by this host so the game and room versions match.':e.code===1013?'Match full or complete. Try another code.':'Server unavailable. Start the included server or enter its WebSocket URL.'}
+const publicSite=document.documentElement.dataset.public==='1';
+const roomCode=x=>typeof x==='string'&&/^[A-Z0-9]{3,8}$/.test(x);
+const invited=(new URLSearchParams(location.search).get('room')||'').trim().toUpperCase();
+const sameServer=location.protocol==='file:'?'':(location.protocol==='https:'?'wss://':'ws://')+location.host+'/match';
+if(publicSite){
+ const play=$('multi'),solo=$('quick');
+ play.className='primary';solo.className='';
+ play.innerHTML=icon('team')+'Play online<span class="hatch"></span>';
+ solo.innerHTML=icon('play')+'Bot match';
+ solo.before(play)
+}
+$('multi').onclick=()=>{click();multiplayer()};
+function multiplayer(invite=''){
+ const serverField=publicSite?'':'<label>Match server <input id="host" type="text" style="text-transform:none;width:62%;font-size:14px" placeholder="wss://host/match"></label>';
+ const coded='<label>Room code <input id="room" type="text" maxlength="8" autocomplete="off" placeholder="3–8 letters or digits"></label>'+
+ select('cap','New room size',sizes.map(n=>n/2+' vs '+n/2),publicSite?0:4)+
+ button('join','Join or create',publicSite);
+ modal(invite?'Join '+invite:publicSite?'Play online':'Multiplayer',
+ '<label>Callsign <input type="text" id="netNick" maxlength="14"></label>'+select('netRole','Class',roles,opts.role)+
+ serverField+'<p id="connectInfo" role="status" aria-live="polite"></p>'+
+ (invite?button('accept','Join match')+button('other','Other matches',true):
+ publicSite?button('publicJoin','Find a match')+'<details class="coded"><summary>Use a room code</summary><p>New codes create unlisted matches. Anyone with the code can join.</p>'+coded+'</details>':coded));
+ $('netNick').value=opts.name;
+ if($('host'))$('host').value=sameServer;
+ const info=$('connectInfo');
+ if(invite){
+  info.textContent='You have an invitation to room '+invite+'.';
+  $('other').onclick=()=>multiplayer();
+  $('accept').onclick=()=>connect({room:invite,invite:true})
+ }else{
+  $('join').onclick=()=>{
+   const room=$('room').value.trim().toUpperCase();
+   if(!roomCode(room)){info.textContent='Enter a room code of 3–8 letters or digits.';return}
+   connect({room,count:sizes[+$('cap').value]})
+  };
+  if(publicSite){
+   info.textContent='Bots fill open slots until more players arrive.';
+   $('publicJoin').onclick=()=>connect({quick:true});
+   fetch('/api/lobby',{cache:'no-store'}).then(r=>r.json()).then(({players,slots})=>{
+    if(!info.isConnected||net||$('room').value||info.classList.contains('notice'))return;
+    info.textContent=slots/2+' vs '+slots/2+'  ·  '+(players?players+' online. Bots fill open slots.':'Start the first public match. Bots fill open slots.')
+   }).catch(()=>{})
+  }else info.textContent=sameServer?'Enter a shared room code. A new code creates an unlisted match.':'For online play, open the game at its public web address or enter a compatible server URL.'
  }
- }}
+ function connect(request){
+  const url=publicSite?sameServer:$('host').value.trim();
+  if(net)return;
+  if(!/^wss?:\/\//i.test(url)){info.textContent='Enter a WebSocket address.';return}
+  opts.name=Net.safeName($('netNick').value);opts.role=+$('netRole').value;save();click();
+  let socket;
+  try{socket=new WebSocket(url)}catch{info.textContent='Check your match server URL.';return}
+  const controls=panel.querySelectorAll('input,select,.cta');
+  controls.forEach(e=>e.disabled=true);info.className='';
+  info.textContent=request.quick?'Finding a match…':'Connecting to '+request.room+'…';
+  socket.binaryType='arraybuffer';net=socket;
+  const cancel=()=>{net=null;socket.close();panel.close()};
+  back=$('close').onclick=cancel;
+  const timeout=setTimeout(()=>{if(net===socket&&!w)socket.close()},20000);
+  socket.onopen=()=>{if(net===socket)socket.send(JSON.stringify({asset:Net.version,name:opts.name,form:opts.form,role:opts.role,...request}))};
+  socket.onmessage=e=>{
+   if(net!==socket)return;
+   if(typeof e.data==='string'){
+    clearTimeout(timeout);
+    const hello=JSON.parse(e.data),code=hello.room||request.room;
+    if(w||!roomCode(code)||!sizes.includes(hello.count)||!Number.isInteger(hello.id)||hello.id<0||hello.id>=hello.count){socket.close();return}
+    id=hello.id;start(hello.count,code);return
+   }
+   if(!w||ending)return;
+   receive(new DataView(e.data).getInt32(0,true),Net.unpack(e.data.slice(4)))
+  };
+  socket.onclose=e=>{
+   clearTimeout(timeout);
+   if(socket!==net)return;net=null;
+   if(w&&!ending){menu();modal('Disconnected','<p>Connection to the match server ended.</p>')}
+   else if(!w){
+    controls.forEach(e=>e.disabled=false);
+    info.className='notice';
+    info.textContent=e.code===4001?'Refresh the page to match the server version.':
+     e.code===4004?'This match has ended. Choose another match.':
+     e.code===1013?(e.reason==='Host at capacity'?'No room available. Try again shortly.':'Match full. Try another room.'):
+     e.code===1008?'Open the game on the match server’s website.':'Could not reach the match server. Try again shortly.'
+   }
+  }
+ }
+}
+function copyInvite(){
+ const link=new URL('/',location.origin);link.searchParams.set('room',roomName);
+ const btn=$('invite');
+ if(navigator.clipboard?.writeText)navigator.clipboard.writeText(link.href).then(()=>{btn.textContent='Link copied'}).catch(fallback);
+ else fallback();
+ function fallback(){
+  if(!btn.isConnected)return;
+  const input=document.createElement('input');input.type='text';input.readOnly=true;
+  input.className='inviteUrl';input.value=link.href;input.setAttribute('aria-label','Match invitation');
+  btn.replaceWith(input);input.select()
+ }
+}
 function say(text,seconds=2){notice=text;noticeEnd=performance.now()+seconds*1000}
 // Filtered air crosses the listener as the cutting edge picks up speed.
 // Align the pressure peak to the contact frames, rather than mouse-up.
@@ -921,7 +992,8 @@ function pause(){
  if(!w||ending)return;
  ungrabbed=false;paused=true;clear();
  if(document.pointerLockElement)document.exitPointerLock();
- modal(online?'Match live':'Paused','<p>1 &nbsp; '+guns[w.players[id].role]+' &nbsp; · &nbsp; 2 &nbsp; '+bladeName(w.players[id])+' &nbsp; · &nbsp; 3 &nbsp; Spiral</p>'+button('resume','Resume')+(lesson?'':button('classes','Change class  ·  L',true))+button('snap','Save screenshot  ·  F8',true)+button('read','Field manual',true)+button('tune','Settings',true)+button('leave','Leave match',true),resume);
+ modal(online?'Match live':'Paused','<p>1 &nbsp; '+guns[w.players[id].role]+' &nbsp; · &nbsp; 2 &nbsp; '+bladeName(w.players[id])+' &nbsp; · &nbsp; 3 &nbsp; Spiral</p>'+button('resume','Resume')+(online&&net&&net.url===sameServer?button('invite','Copy invite link  ·  '+roomName,true):'')+(lesson?'':button('classes','Change class  ·  L',true))+button('snap','Save screenshot  ·  F8',true)+button('read','Field manual',true)+button('tune','Settings',true)+button('leave','Leave match',true),resume);
+ if($('invite'))$('invite').onclick=copyInvite;
  if(!lesson)$('classes').onclick=()=>classMenu(pause);
  $('resume').onclick=resume;$('snap').onclick=()=>{shotPending=true};$('read').onclick=()=>manual(pause);$('tune').onclick=()=>settings(pause);$('leave').onclick=menu
 }
@@ -1649,5 +1721,6 @@ function loop(now){
  }
  requestAnimationFrame(loop)
 }
+if(sameServer&&roomCode(invited))multiplayer(invited);
 requestAnimationFrame(loop)
 })();

@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>A first-person team shooter where you build the map mid-match.</strong><br>
-  Desktop browser · 5v5 to 25v25 · Solo with bots or self-hosted multiplayer
+  Desktop browser · 5v5 to 25v25 · Public matchmaking, invite links or solo with bots
 </p>
 
 <p align="center">
@@ -27,18 +27,15 @@ Open `exports/builds/Turmalin-public.html`. This single file works offline and i
 
 ## Play with friends
 
-**Joining a game?** Open the address your host sent you, choose **Multiplayer**, enter the shared room code and select **Join or create**. Bots fill open slots, so two friends can start a match straight away.
+On a public Turmalin server, choose **Play online**, set your callsign and class, then select **Find a match**. You can start on your own. Bots give up their places as other players arrive.
 
-**Hosting on your network?** With Node.js 20+ and npm installed, run these commands from the repository root.
+- Press **P → Copy invite link** to bring a friend into your match. They open the link and choose **Join match**.
+- For an unlisted match, choose **Use a room code**. The first player sets the size. Share the code or invite link with your group. Anyone with the code can join.
+- Press **Tab** to see the room and teams. Press **L** to change class.
 
-```sh
-npm --prefix Turmalin install
-npm --prefix Turmalin start
-```
+### Run a public server
 
-Open [localhost:8080](http://localhost:8080) on the host. Give friends on the same network the host's LAN address, for example `http://192.168.1.20:8080`. The first player to enter a new code of 3–8 letters or digits chooses the match size.
-
-Use this setup with people you trust. Anyone with the address and room code can join an open slot. For internet play, see [hosting and access controls](docs/development.md#host-a-match).
+[Deploy Turmalin on Render](https://render.com/deploy?repo=https://github.com/PicassoCT/Turmalin) to create a cloud playtest server. This is the setup link for the host. Players use the HTTPS address Render assigns after deployment. See [server settings and limits](docs/development.md#host-a-match).
 
 ## Your first match
 

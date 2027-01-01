@@ -17,6 +17,11 @@ dialog:has(.reports) h2{margin:8px 0;font-size:clamp(28px,4vh,46px)}
 .results table{width:100%;border-collapse:collapse;font:16px ops;text-align:right}.results th,.results td{padding:8px 11px;white-space:nowrap;border-bottom:1px solid #ffffff14}
 .results th{position:sticky;top:0;background:#17252e;color:#b8cbd2}.results .mine{background:#ff762322}.results th:first-child,.results td:first-child{text-align:left}
 dialog:has(.reports) .cta{display:inline-flex;width:47%;height:46px;margin-right:2%;justify-content:center}
+.coded{margin-top:24px;padding-top:16px;border-top:1px solid #516066}
+.coded summary{cursor:pointer;font:20px ops;text-transform:uppercase;letter-spacing:.08em;color:#d4e4eb}
+.coded summary:hover,.coded summary::marker{color:var(--fire)}
+.cta:disabled{opacity:.55;cursor:wait}
+input.inviteUrl{width:100%;margin-top:12px;text-transform:none;font:15px monospace}
 
 #classList button{padding:0 6%;justify-content:space-between;gap:8px}
 #classList small{font:14px ops;letter-spacing:.06em}

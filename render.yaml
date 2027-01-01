@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: turmalin
+    runtime: node
+    region: frankfurt
+    plan: free
+    rootDir: Turmalin
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: TURMALIN_PUBLIC
+        value: "1"
+      - key: TURMALIN_PUBLIC_SLOTS
+        value: "10"
+      - key: TURMALIN_MAX_ROOMS
+        value: "2"

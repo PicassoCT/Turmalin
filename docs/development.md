@@ -47,31 +47,41 @@ The personal standalone build and direct localhost sessions load the optional bo
 
 ## Host a match
 
-Run these commands with Node.js 20 or later and npm. The host needs only the Turmalin folder and its installed dependencies.
+### Public playtest
+
+[Deploy the Blueprint](https://render.com/deploy?repo=https://github.com/PicassoCT/Turmalin) in a Render workspace. Review the single free web service in [render.yaml](../render.yaml). Once the deployment is live, open the assigned HTTPS address and select **Play online → Find a match**. Share that address with players. No player needs a separate server or a port opened on their router.
+
+The service runs one Node process in Frankfurt. It serves the client, accepts secure WebSockets at `/match` and keeps rooms in memory. Keep the instance count at one. A restart loses active matches. Automatic deploys are disabled so a push mid-round won't disconnect players. Deploy new commits between matches. A [free instance](https://render.com/docs/free) can sleep after 15 idle minutes. Allow about a minute for the first visit to wake it up. Monitor outbound bandwidth and CPU before increasing capacity.
+
+| Setting | Blueprint value | Purpose |
+| --- | --- | --- |
+| `TURMALIN_PUBLIC` | `1` | Enables the online menu and excludes optional local artwork. Browser connections must come from the game site or the explicitly configured `GAME_ORIGIN`. |
+| `TURMALIN_PUBLIC_SLOTS` | `10` | Public match size, including bots. Supports 10, 20, 30, 40 or 50. |
+| `TURMALIN_MAX_ROOMS` | `2` | Total concurrent rooms, up to 8. Public mode reserves space for at least one public room. |
+
+`GET /healthz` checks the HTTP process. `GET /api/lobby` returns the number of human players in public matches, the number of public matches and the configured public match size. It omits callsigns and room codes. Unlisted codes keep matches out of matchmaking. Anyone with the code can join. Invite links expire when the match ends or the last person leaves.
+
+### Other Node hosts
+
+Use Node.js 20 or later. Set `TURMALIN_PUBLIC=1` in the service environment for a public game. Configure HTTPS and [WebSocket upgrades](https://render.com/docs/websocket) on the same origin. The process listens on `PORT` or 8080. The host needs only the Turmalin folder and its installed dependencies.
 
 ```sh
 cd Turmalin
-npm install
+npm ci --omit=dev --ignore-scripts
 npm start
 ```
 
-Open [http://localhost:8080](http://localhost:8080) on the host. On other machines use the host's LAN address and the same port. Choose Multiplayer, enter the same 3–8 character room code, and join. First arrival sets capacity from 10 to 50. Bots fill vacant slots. When a match ends, leave to free the room or use a new code. The optional `PORT` environment variable changes the listen port.
-
-Open the game through the host’s HTTP address to fill in **Match server** automatically. If you open a local HTML file, its default is `ws://localhost:8080/match`. Replace `localhost` with the host address on other machines.
-
-For a separate frontend, set `GAME_ORIGIN` to its exact origin, including the scheme and any non-default port. An HTTPS page needs a secure WebSocket URL such as `wss://game.example.org/match`. Forward the WebSocket upgrade to the Node process. The server binds to all IPv4 interfaces. Use a trusted network or restrict access at the proxy. Room codes identify sessions and provide no authentication.
-
-Set `TURMALIN_PUBLIC=1` before starting the server when hosting behind a proxy or sharing the server. This disables optional local artwork on every request. A static host serves the game files and bot matches. Network rooms require a separate running match server.
+With public mode off, **Multiplayer** accepts codes and lets you set the match server manually. A separately hosted frontend needs its exact origin, including scheme and any non-default port, set in `GAME_ORIGIN`. Use the host’s HTTPS site to join from a browser. Static HTML on its own supports bot play.
 
 Use the same build for the host and all clients. The host validates inputs, advances at 60 ticks per second and sends quantized player states and events at 20 Hz. Clients predict movement, replay unacknowledged input, and interpolate remote actors. A short position history supports hit checks. The simulated 50-client tests cover tick execution, packets and WebSocket framing in memory. They do not measure WAN latency, packet loss, browser frame rates or real host capacity.
 
 ### Check a room with two browsers
 
-1. Start the server and open its address in two browser profiles. Pick a different callsign in each.
-2. Create a 5v5 room in the first profile and enter the same code in the second. Hold **Tab** to check for two human names and eight AI slots.
+1. Open the public HTTPS address in two browser profiles. Pick a different callsign in each.
+2. Select **Find a match** in the first profile. Press **P → Copy invite link**. Open the link in the second profile and join. In an otherwise empty 5v5 room, **Tab** should show two people and eight bots.
 3. Switch class on the base deck, move and fire in one window. Check the other window for the same action. Close the second window and check that a bot takes the empty slot.
 
-If the menu loads but joining fails, check **Match server** first. A remote player using `localhost` will try to join their own machine. If the browser reports a room asset mismatch, refresh both clients from the same host and rebuild any standalone copy.
+If the menu loads but joining fails, check the WebSocket upgrade request to `/match` and the origin of the page. If the browser reports a room asset mismatch, refresh both clients from the same host and rebuild any standalone copy.
 
 ## Audio
 
