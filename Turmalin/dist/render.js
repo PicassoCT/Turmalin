@@ -2137,16 +2137,17 @@ function reflux(p,local){
  orb(...point(0,0,.073),.126,.126,.136,red,plume)
  }else if(open)orb(...point(0,0,.1),.115,.115,.15,0x33b8ff,plume)
 }
-function fang(p,local,ceremony){
+function fang(p,local,ceremony,lodged=false){
+ if(!lodged&&!ceremony&&world.fangs.some(f=>f.owner===p.id))return;
  if(p.role===2)return reflux(p,local);
  const firstPart=stash.length;
- const heading=Sim.fangYaw(p);
+ const heading=lodged?Math.atan2(ceremony.b.x-ceremony.a.x,ceremony.a.z-ceremony.b.z):Sim.fangYaw(p);
  let {a,b,active}=ceremony||Sim.bladePose(p),h=new V(a.x,a.y,a.z),tip=new V(b.x,b.y,b.z);
  let v=tip.clone().sub(h).normalize(),right=new V(Math.cos(heading),0,Math.sin(heading)),edge=new V().crossVectors(v,right).normalize();
  edge.cross(v).normalize();
  let normal=new V().crossVectors(v,edge).normalize();
  let pt=(t,w=0,z=0)=>h.clone().addScaledVector(v,t).addScaledVector(edge,w).addScaledVector(normal,z).toArray();
- bladeLight(p,pt,active);
+ if(!lodged)bladeLight(p,pt,active);
  let steel=0x9ca6a8,c=p.brace>0?0xb7ecff:local?0xff9f50:team(p.team);
  let start=[p.x+right.x*.32,p.y+(p.crouch?.43:1.04),p.z+right.z*.32];
  if(local){rod(start,pt(0),.162,iron);orb(...pt(-.035),.163,.165,.19,p.form===2?0xa9bbc0:black)}
@@ -2439,7 +2440,7 @@ function distantFighter(p){
  orb(...tip.toArray(),.088,.088,.088,glowColors[type],flat)
 }
 function fighter(p,doll=null,unarmed=false,exportRig=null){
- const j=doll?doll.j:rig.pose(p,world.t),dead=!!doll,android=p.form===1,sea=p.form===2;
+ const j=doll?doll.j:rig.pose(p.blade&&world.fangs.some(f=>f.owner===p.id)?{...p,blade:false}:p,world.t),dead=!!doll,android=p.form===1,sea=p.form===2;
  const bow=doll?.bow,role=p.role,c=dead&&!bow?0x423629:team(p.team),shell=role===2?0xeeddb9:android?0xd5c8ae:0x41404a;
  const detail=Sim.dist(camera.position,p)<32||unarmed,accent=android?0x7f5730:brassEdge;
  const split=doll&&doll.split,cuts=split&&split.cuts,waist=cuts&&cuts[1];
@@ -3637,6 +3638,7 @@ const ash=new T.Points(embers,new T.ShaderMaterial({
 }));
 ash.frustumCulled=false;scene.add(ash);
 const ceremony=ArenaEmbers(T,scene,world);
+const crushDrips=[];
 let effects=[],kick=0,hit=0,hitRoll=0,hitPitch=0,ads=0,zoom=0,fall=0,lastVy=0,model='',sway=0,bank=0;
 const aura=new T.MeshBasicMaterial({transparent:true,opacity:.26,blending:T.AdditiveBlending,depthWrite:false,fog:false});
 const railLamp=light(scene,glowColors[4],0,0,0,0,11);
@@ -4460,6 +4462,12 @@ function event(e,me){
  pulseAt(at,form===1?0x8febff:0xffb768,hook?.23:.39,.105)
  }
  }
+ if(e[0]==='fangLodge')pulseAt(e[2],ivory,.27,.12)
+ if(e[0]==='crushDrip'){
+ const [,cell,x,z,form]=e;
+ if(crushDrips.length>=24)crushDrips.shift();
+ crushDrips.push({cell,x,z,form,age:0,next:0})
+ }
  if(e[0]==='clang'||e[0]==='chip'){
  const at=e.slice(1,4);
  contact(at,e[0]);burst(at,ivory,e[0]==='clang'?7:5)
@@ -4812,6 +4820,13 @@ function frame(p,dt,u,cinematic=false){
  let tip=along(1),base=along(Math.max(.04,1-.77/Math.max(.01,len)));
  rod(base,tip,.123,ivory,mat,spike);orb(...base,.097,.097,.097,c,flat)
  }
+ // The lodged sword is a world-space render, independent of the owner
+ // and their view. Reuse the actual Fang mesh and keep distant instances cheap.
+ for(const f of w.fangs){
+ if(Math.hypot(p.x-f.a.x,p.y-f.a.y,p.z-f.a.z)>75)continue;
+ const owner=w.players[f.owner];
+ if(owner)fang({...owner,role:0,brace:0,strike:0},false,{a:f.a,b:f.b,active:false},true)
+ }
  for(let s of w.sentries){
  const tint=team(s.team),base=new T.Matrix4().makeRotationX(Math.PI/2).setPosition(s.x,s.y,s.z);
  const head=new T.Matrix4().makeTranslation(s.x,s.y+.92,s.z).multiply(new T.Matrix4().makeRotationY(-s.yaw)).multiply(new T.Matrix4().makeRotationX(Math.PI/2+s.pitch)).multiply(new T.Matrix4().makeTranslation(0,0,.92));
@@ -4834,7 +4849,21 @@ function frame(p,dt,u,cinematic=false){
  }
  for(let m of clouds)if(m.visible&&(m.material.uniforms.age.value+=dt*m.userData.rate)>1)m.visible=false;
  drawStream(dt);wake(p,dt);muzzleLamp.intensity*=Math.exp(-20*dt);drawRails(p,dt);
- spall.advance(dt,god);spray.advance(dt,god);
+ spall.advance(dt,god);
+ // A short, irregular leak from under the hatch rim. Attach to the cell
+ // so a layer collapse never leaves an emitter hanging in empty space.
+ for(let i=crushDrips.length-1;i>=0;i--){
+ const d=crushDrips[i],cell=w.cellById.get(d.cell);
+ d.age+=dt;
+ if(!cell||d.age>4.2){crushDrips.splice(i,1);continue}
+ const y=(cell[2]+1)*Sim.H-Sim.Room.cross.T-.025;
+ if(god||Math.hypot(p.x-d.x,p.y-y,p.z-d.z)>38){d.next=d.age;continue}
+ if(d.age>=d.next){
+ spray.drip([d.x+(rand()-.5)*.11,y,d.z+(rand()-.5)*.11],d.form,y-Sim.H+.52);
+ d.next=d.age+.07+.14*rand()+d.age*.035
+ }
+ }
+ spray.advance(dt,god);
  if(effects.length>480)effects.splice(0,effects.length-480);
  for(let f of effects){
  if(f.from){
@@ -5017,7 +5046,7 @@ function finishTitle(){
 }
 function clearImpacts(){
  stream.length=sparks.length=0;muzzleLamp.intensity=0;
- ripples.length=eruptions.length=beams.length=effects.length=flashes.length=0;impactLight.intensity=0;spall.clear();spray.clear()
+ crushDrips.length=ripples.length=eruptions.length=beams.length=effects.length=flashes.length=0;impactLight.intensity=0;spall.clear();spray.clear()
 }
 return {adapt,finale,title,finishTitle,memory:()=>CaptureMemory(T,renderer,settings.motion,relicColor,relicNormal),fatal:()=>lastDeath?.shooter?'SHOT ORIGIN':lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard,clearImpacts}
 }
@@ -5313,14 +5342,22 @@ function bladeSpray(T,scene,rand,vertexShader,screenH,fleck){
     tint:spark?(machine&&i%2?0x8be9ff:0xffac39):machine?0x172531:alien?(i%2?0x30ebbf:0x0883a9):(i%3?0xcb0c1e:0x740512)})
   }
  }
+ function drip(at,form,floor){
+ if(motes.length>=limit)motes.shift();
+ motes.push({x:at[0],y:at[1],z:at[2],age:0,spark:false,
+ vx:(rand()-.5)*.12,vy:-.16-rand()*.4,vz:(rand()-.5)*.12,
+ size:.018+rand()*.026,life:1.04,floor,
+ tint:form===1?0x172531:form===2?0x088b93:rand()<.5?0x980b17:0x590812})
+ }
  function advance(dt,overview){
   if(!motes.length)return;
   let live=0,count=0;
   for(const s of motes){
    s.age+=dt;
    if(s.age>=s.life)continue;
-   motes[live++]=s;
    s.x+=dt*s.vx;s.z+=dt*s.vz;s.y+=dt*(s.vy-12*dt);s.vy-=24*dt;
+   if(s.floor!==undefined&&s.y<s.floor)continue;
+   motes[live++]=s;
    if(overview)continue;
    const age=s.age/s.life,fade=1-age*age,size=s.size*fade;
    if(s.spark){
@@ -5335,7 +5372,7 @@ function bladeSpray(T,scene,rand,vertexShader,screenH,fleck){
   if(count)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
  }
  function clear(){motes.length=mesh.count=0;mesh.visible=false}
- return {mesh,strike,advance,clear}
+ return {mesh,strike,drip,advance,clear}
 }
 function skyspearMotion(t){
  const ease=n=>{const x=Math.min(1,Math.max(0,n));return x*x*(3-2*x)};

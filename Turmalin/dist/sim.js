@@ -255,8 +255,8 @@ const fangTicks=24;
 // Sign is the live guard, magnitude is the six-frame blend into or out of it.
 // Guard is sampled before anyone fires so the first frame works in either slot.
 const braceTicks=6,blockCos=Math.cos(55*Math.PI/180);
-function updateBrace(p,u){
- const raised=u&&u.blade&&u.block&&p.role!==1&&!p.strike&&!u.draw&&!u.cut;
+function updateBrace(p,u,lodged=false){
+ const raised=!lodged&&u&&u.blade&&u.block&&p.role!==1&&!p.strike&&!u.draw&&!u.cut;
  const t=Math.abs(p.brace||0);
  p.brace=raised?Math.min(t+1,braceTicks):Math.min(0,1-t);
  if(raised){p.yaw=u.yaw;p.pitch=u.pitch}
@@ -449,7 +449,7 @@ function blades(w){
  eye={x:p.x,y:p.y+(p.crouch?.94:1.58),z:p.z};
  // Sweep the blade in substeps as the attacker moves. A blocked wrist cannot reach through a wall.
  let arm=unit(eye,a);if(w.blockRay(eye,arm,arm.l)<arm.l)continue;
- let v=unit(a,b),len=w.blockRay(a,v,v.l),blocked=false;
+ let v=unit(a,b),stoneHit={},len=w.blockRay(a,v,v.l,false,stoneHit),blocked=false;
  const field=w.wardHit(a,v,len,p.team);
  if(field&&!p.hitSet.has(field.m)){
  p.hitSet.add(field.m);
@@ -486,6 +486,9 @@ function blades(w){
  m.life=0;w.event('bang',m.x,m.y,m.z,'mine')
  }
  if(blocked){stopBlade(p);w.event('clang',end.x,end.y,end.z);break}
+ // Only an actual thrust into a settled cube's vertical face can lodge.
+ // The existing guard, field and arm traces retain precedence.
+ if(!field&&len<v.l&&w.lodgeFang(p,end,v,stoneHit))break
  }
  }
 }
@@ -532,6 +535,7 @@ class World{
  constructor(count=10,skill=1){
  this.court=new Verdict.Court();this.verdict=null;this.exile=null;
  this.serial=0;this.gates=new Map();this.lowest=null;
+ this.fangs=[];this.fangWalls=new Map();this.cellById=new Map();
  this.cores=new Map();this.bombs=[];this.bombRevision=-1;this.wards=[];this.fireRoutes=new WeakMap();
  this.tower=null;this.drops=[];this.previousPoses=new WeakMap();this.reignDrops=0;
  this.runners=new Set();this.baseY=0;this.baseSpeed=0;this.highest=null;this.t=0;this.revision=0;this.boxes=[];this.grid={};this.bands={};this.floors={};this.lifts=[];this.levels=new Map();this.cells=[];this.roundId=0;this.rounds=[];this.spears=[];this.sentries=[];this.hooks=[];this.items=[];this.mines=[];this.events=[];this.score=[0,0];this.time=matchDuration;this.control=-1;this.cursor=null;this.piece=0;this.ammo=[0,0];this.wave=0;this.topOut=null;this.over=false;this.players=[];
@@ -598,7 +602,7 @@ class World{
  this.roster(count,skill)
  }
  roster(count,skill){
- this.skill=skill;this.goal=Math.max(100,count*7);this.players.length=0;
+ this.skill=skill;this.goal=Math.max(100,count*7);this.fangs.length=0;this.players.length=0;
  for(let i=0;i<count;i++){let p=actor(i);this.players.push(p);this.spawn(p)}
  }
  add(b){
@@ -626,10 +630,11 @@ class World{
  near(p){return this.grid[Math.floor(p.x/8)*32+Math.floor(p.z/8)]||[]}
  // Each boundary is shared by its adjoining cells. A seal latches both sides.
  bindChamber(cell){
- let [i,j,l,team,,shape,id]=cell,center=[i*S,l*H+4,j*S];
+ let [i,j,l,team,,shape,id]=cell,center=[i*S,l*H+4,j*S],part=0;
  const add=b=>{
  let [x,y,z]=b.c.map((n,k)=>center[k]+n),[w,h,d]=b.d;
  let o=box(x,y+h/2,z,w,h,d,b.kind,team);o.interior=true;o.shape=shape;
+ this.bindFangWall(o,id,part++);
  return this.add(o)
  };
  const boundaries=[];
@@ -731,7 +736,7 @@ class World{
  }
  room(i,j,l,team,turn=0,shape=-1,id=this.serial+1,mask=0){
  this.serial=Math.max(id,this.serial);let cell=[i,j,l,team,turn,shape,id,mask];
- this.levels.set(i*20+j,Math.max(this.height(i,j),l+1));this.cells.push(cell);this.revision++;
+ this.levels.set(i*20+j,Math.max(this.height(i,j),l+1));this.cells.push(cell);this.cellById.set(id,cell);this.revision++;
  let x=S*i,z=S*j,y=H*l;
  // DropOut stays on the first floor of the lowest surviving layer, even
  // when the column is buried. The corner clears every hatch and the engine.
@@ -745,9 +750,10 @@ class World{
  }
  if(!l)this.add(box(x,0,z,8,.45,8,'floor',team));
  this.add(box(x,y+H,z,8,.38,8,'roof',team)).shape=shape;
+ let part=0;
  for(let [kind,dx,top,dz,w,h,d] of Room.boxes){
  for(let a=0;a<turn;a++){[dx,dz]=[-dz,dx];[w,d]=[d,w]}
- let b=this.add(box(x+dx,y+top,z+dz,w,h,d,kind,team));b.interior=true
+ let b=this.add(box(x+dx,y+top,z+dz,w,h,d,kind,team));b.interior=true;this.bindFangWall(b,id,part++)
  }
  }
  get baseTarget(){return Math.max(0,this.entry.y-H)}
@@ -840,7 +846,7 @@ class World{
  p.nextRole=-1;
  if(role===p.role)return;
  if(!this.canSwitchClass(p)){p.nextRole=role;return}
- stopUnseal(p);stopRig(p);this.removeWard(p.id);p.pellets=0;
+ stopUnseal(p);stopRig(p);this.removeWard(p.id);this.releaseFang(p.id);p.pellets=0;
  // Keep the ammo pool, reload, cooldowns, health, energy and deployed devices.
  Object.assign(p,{role,blade:false,brace:0,draw:0,strike:0,cut:0,spin:0,rail:0,heavy:0,launcher:0,spiral:false,releaseReel:false,guard:0,scan:0});
  for(let h of this.hooks)if(h.owner===p.id)h.reel=false
@@ -852,7 +858,7 @@ class World{
  p.nextRole=-1;
  p.releaseReel=false;
  let side=sign(p.team),slot=Math.floor(p.id/2);
- Object.assign(p,{x:((slot+2)%5-2)*3,y:this.lifts[p.team].y,z:side*(50+Math.floor(slot/5)*1.05),yaw:p.team?Math.PI:0,pitch:-.035,kx:0,kz:0,vx:0,vy:0,vz:0,hp:100,mag:30,res:60,launcher:0,compact:0,guide:null,hop:null,spiral:false,spin:0,rail:0,heavy:0,cd:0,load:0,dead:0,blade:false,draw:0,cut:0,strike:0,recovery:0,sxCut:0,syCut:0,ground:true,lift:p.team,jet:huntTicks,charge:0,dash:0,wall:0,wallFace:0,braked:0,safeFall:0,crouch:false,slide:0,shield:2.5,hurt:0,boost:0,air:0,blocked:0,leaping:false,plan:null,ascent:null,watch:null,railMark:null,tubeReady:0,post:0,perch:null,takeoff:null,routeLift:null,patrol:slot%2?(p.team?2:3):p.team,direction:(slot%2?-1:1)*side,brain:null,node:null,seen:0,delay:0,goal:null,skillCD:0,scan:0,guard:0,ride:null,step:0,lock:0,still:0,sx:0,sz:0})
+ Object.assign(p,{x:((slot+2)%5-2)*3,y:this.lifts[p.team].y,z:side*(50+Math.floor(slot/5)*1.05),yaw:p.team?Math.PI:0,pitch:-.035,kx:0,kz:0,vx:0,vy:0,vz:0,hp:100,mag:30,res:60,launcher:0,compact:0,guide:null,hop:null,spiral:false,spin:0,rail:0,heavy:0,cd:0,load:0,dead:0,blade:false,draw:0,cut:0,strike:0,recovery:0,sxCut:0,syCut:0,ground:true,lift:p.team,fangFoot:-1,jet:huntTicks,charge:0,dash:0,wall:0,wallFace:0,braked:0,safeFall:0,crouch:false,slide:0,shield:2.5,hurt:0,boost:0,air:0,blocked:0,leaping:false,plan:null,ascent:null,watch:null,railMark:null,tubeReady:0,post:0,perch:null,takeoff:null,routeLift:null,patrol:slot%2?(p.team?2:3):p.team,direction:(slot%2?-1:1)*side,brain:null,node:null,seen:0,delay:0,goal:null,skillCD:0,scan:0,guard:0,ride:null,step:0,lock:0,still:0,sx:0,sz:0})
  }
  event(k,...a){this.events.push([k,...a])}
  rain(n=3){
@@ -956,7 +962,7 @@ class World{
  }
  enter(p){
  if(p.dead||p.held||this.defending(p))return false;
- stopUnseal(p);stopRig(p);this.removeWard(p.id);
+ stopUnseal(p);stopRig(p);this.removeWard(p.id);this.releaseFang(p.id);p.fangFoot=-1;
  if(this.control>=0)this.exit(true);
  leaveWall(p);this.reignDrops=0;p.stats.caps++;p.charge=p.spin=p.rail=p.heavy=0;this.control=p.id;this.end=this.t+25;if(!this.cursor)this.next();this.event('in',p.id);return true
  }
@@ -1135,7 +1141,7 @@ class World{
  rebuild(cells){
  // A collapse can replace a gate at the very same coordinates.
  for(const p of this.players)stopUnseal(p);
- this.cores.clear();
+ this.cores.clear();this.fangWalls.clear();this.cellById.clear();
  let fixed=this.boxes.slice(0,this.fixedCount);
  this.grid={};this.bands={};this.floors={};this.boxes=[];this.cells=[];this.levels.clear();this.gates.clear();this.highest=this.lowest=null;this.layout++;
  for(let b of fixed)this.add(b);
@@ -1147,7 +1153,7 @@ class World{
  if(!c)return false;
  b.y=(c[2]+.5)*H;return true
  });
- this.updateFlag();this.revision++
+ this.updateFlag();this.revision++;this.syncFangs()
  }
  syncRooms(cells){
  if(this.cells.length>cells.length||this.cells.some((c,i)=>c.some((n,k)=>cells[i][k]!==n)))this.rebuild(cells);
@@ -1217,7 +1223,26 @@ class World{
  owner.stats.crushes++;owner.spearCount++;
  this.event('earned',owner.id,owner.spearCount)
  }
- this.event('crush',p.id);this.event('bang',p.x,p.y+1,p.z)
+ this.event('crush',p.id);this.crushDrip(p);this.event('bang',p.x,p.y+1,p.z)
+ }
+ // Emit only into the roof hatch of a nearby settled chamber. No effect
+ // through the solid roof or over empty lava. The cell ID survives collapse.
+ crushDrip(p){
+ if(!Room.cross)return;
+ const i=Math.floor(p.x/S)+.5,j=Math.floor(p.z/S)+.5;
+ const cells=this.cells.filter(c=>c[0]===i&&c[1]===j);
+ let cell=null,near=Infinity;
+ for(const c of cells){
+ const dy=(c[2]+1)*H-p.y;
+ if(dy>=-1.6&&dy<=2.25&&Math.abs(dy)<near){cell=c;near=Math.abs(dy)}
+ }
+ if(!cell)return;
+ const edge=Room.cross.A-.18;
+ let x=clamp(p.x-i*S,-edge,edge),z=clamp(p.z-j*S,-edge,edge);
+ // Collect along the closest inside edge of the opening, not its center.
+ if(Math.abs(x)>=Math.abs(z))x=(Math.sign(x)||1)*edge;
+ else z=(Math.sign(z)||1)*edge;
+ this.event('crushDrip',cell[6],i*S+x,j*S+z,p.form)
  }
  spearHeight(){
  let top=this.entry.y;
@@ -1539,9 +1564,80 @@ class World{
  return
  }
  }
+ bindFangWall(b,cell,part){
+ if(b.k!=='wall'&&b.k!=='seal')return;
+ b.fangKey=cell+'/'+part;this.fangWalls.set(b.fangKey,b)
+ }
+ // One physical Fang per owner. The visual pose and foothold share its
+ // exact exposed segment; the tip sits .22 m into the struck wall.
+ lodgeFang(p,at,v,hit){
+ const b=hit.b,n=hit.normal;
+ if(p.dead||p.id===this.control||p.role===1||p.role===2||p.cut!==1||
+    !p.strike||hit.stone||!b?.fangKey||b.off||!n||n.y||
+    -(v.x*n.x+v.z*n.z)<.45||this.fangs.some(f=>f.owner===p.id))return false;
+ const a={x:at.x-v.x*1.45,y:at.y-v.y*1.45,z:at.z-v.z*1.45};
+ const tip={x:at.x+v.x*.22,y:at.y+v.y*.22,z:at.z+v.z*.22};
+ this.fangs.push({owner:p.id,key:b.fangKey,top:b.y,a,b:tip});
+ stopBlade(p);p.brace=0;
+ this.event('fangLodge',p.id,[at.x,at.y,at.z]);return true
+ }
+ clearFangFeet(owner){
+ for(const p of this.players)if(p.fangFoot===owner){p.fangFoot=-1;p.ground=false}
+ }
+ releaseFang(owner,predict=false){
+ const index=this.fangs.findIndex(f=>f.owner===owner);
+ if(index<0)return false;
+ const [f]=this.fangs.splice(index,1);
+ this.clearFangFeet(owner);
+ if(!predict)this.event('fangRelease',owner,[f.a.x,f.a.y,f.a.z]);
+ return true
+ }
+ syncFangs(){
+ if(!this.fangs.length)return;
+ for(const f of this.fangs.slice()){
+ const wall=this.fangWalls.get(f.key);
+ if(!wall||wall.off){this.releaseFang(f.owner);continue}
+ const dy=wall.y-f.top;
+ if(dy){f.a.y+=dy;f.b.y+=dy;f.top=wall.y;this.clearFangFeet(f.owner)}
+ }
+ }
+ // Descending feet can land on the exposed blade, never collide with its
+ // sides. Sample the swept movement as well as standing contact.
+ fangLanding(p,prev,endY,footX,footZ,vertical,oldFoot,predict){
+ if(vertical>0||p.dead||!this.fangs.length)return;
+ let best=null,top=p.ground?p.y+.01:p.y-.02;
+ const airborne=!p.ground&&oldFoot<0;
+ for(const f of this.fangs){
+ const wall=this.fangWalls.get(f.key);if(!wall||wall.off)continue;
+ const {a,b}=f,dx=b.x-a.x,dz=b.z-a.z,d=dx*dx+dz*dz;
+ if(d<.05||Math.abs(footX-a.x)>3||Math.abs(footZ-a.z)>3||Math.abs(prev-a.y)>3)continue;
+ // Only the blade outside the wall, excluding the embedded tip.
+ // Prefer end-of-tick feet; swept samples catch a fast Huntjump.
+ const steps=airborne?Math.max(1,Math.ceil(Math.hypot(p.x-footX,p.z-footZ)/.12)):1;
+ for(let j=steps;j>=(airborne?0:1);j--){
+ const t=j/steps,x=footX+(p.x-footX)*t,z=footZ+(p.z-footZ)*t;
+ const u=clamp(((x-a.x)*dx+(z-a.z)*dz)/d,0,.78);
+ if(Math.hypot(x-a.x-u*dx,z-a.z-u*dz)>.285)continue;
+ const y=a.y+(b.y-a.y)*u+.085;
+ if(y<=top||prev<y-.065||endY>y+.001)continue;
+ const at={x,y,z};
+ if(this.around(at).some(w=>w.y>y+.01&&w.y-w.h<y+(p.crouch?1.12:1.82)-.01&&overlap(at,w,.359)))continue;
+ best={f,x,y,z};top=y;break
+ }
+ }
+ if(!best)return;
+ const {f,x,y,z}=best;
+ p.x=x;p.y=y;p.z=z;p.vy=0;p.ground=true;p.lift=-1;p.ride=null;p.fangFoot=f.owner;
+ if(oldFoot!==f.owner){
+ p.jet=huntTicks;
+ if(p.dash){p.vx=p.vz=p.kx=p.kz=0}
+ if(!predict)this.event('fangLand',p.id,f.owner)
+ }
+ }
  move(p,u,predict=false){
  if(p.strike&&p.role!==1&&!p.dead)p.previousGrip={x:p.x,y:p.y,z:p.z};
  else p.previousGrip=null;
+ const oldFoot=p.fangFoot??-1;p.fangFoot=-1;
  let start=(this.cursor||this.drops.length||this.tower)&&{x:p.x,y:p.y,z:p.z};
  this.ride(p,u);
  let yaw=p.yaw=u.yaw,pitch=p.pitch=u.pitch;
@@ -1719,8 +1815,10 @@ class World{
  if(Math.abs(x-b.x)>=b.w/2+.27||Math.abs(z-b.z)>=b.d/2+.27)continue;
  p.y=b.y;p.vy=0;p.ground=true;p.lift=i
  }
+ this.fangLanding(p,prev,endY,footX,footZ,vertical,oldFoot,predict);
  this.flightContact(p,start,predict);
  if(p.ground){
+ if(p.ride||p.lift>=0)p.fangFoot=-1;
  if(!predict&&!p.safeFall&&impact>22&&!(p.ground&&Math.abs(p.z)>=45&&Math.abs(p.x)<9.5&&(p.y===rimY||p.lift>this.flagLift))){
  this.hurt(p,p,Math.ceil((impact-22)*6),false,null,false,null,true);this.event('impact',p.id)
  }
@@ -2340,7 +2438,7 @@ class World{
  this.hurt(p,target,10,false,null,false,[1,from,to],false,true,true);return true
  }
  disarm(owner){
- this.players[owner].held=null;this.players[owner].pellets=0;
+ this.players[owner].held=null;this.players[owner].pellets=0;this.releaseFang(owner);
  stopUnseal(this.players[owner]);stopRig(this.players[owner]);this.removeWard(owner);
  for(let r of this.rounds)if(r.sticky&&r.owner===owner)r.spent=true;
  for(let m of this.mines)if(m.sticky&&m.owner===owner)m.life=0;
@@ -3242,6 +3340,16 @@ class World{
  if(p.load>0){p.load=Math.max(0,p.load-dt);if(!p.load){let r=Math.min(p.res,30-p.mag);p.mag+=r;p.res-=r}}
  }
  trigger(p,u,predict=false){
+ const lodged=this.fangs.some(f=>f.owner===p.id);
+ if(lodged){
+ if(u.blade!==undefined)p.blade=!!u.blade;
+ p.draw=p.strike=p.brace=0;
+ if(p.blade){
+ if(p.recovery)p.recovery--;
+ if(u.cut){this.releaseFang(p.id,predict);p.recovery=0;p.cd=0}
+ return
+ }
+ }
  if(bladeInput(p,u)&&!predict){
  this.court.threat(this,p,aim(p.yaw,p.pitch),3.6,true);
  this.event('cut',p.id,p.cut)
@@ -3286,7 +3394,7 @@ class World{
  // Replay against the same timed lift positions as the host. A snapshot
  // resets deckTime before unacknowledged inputs are applied again.
  this.moveDecks(this.deckTime+dt);
- updateBrace(p,u);
+ updateBrace(p,u,this.fangs.some(f=>f.owner===p.id));
  p.jet=Math.min(huntTicks,p.jet+1);
  this.weaponTimers(p);this.move(p,u,true);
  if(u.hatch||p.unseal)this.toggleHatch(p,u,true);
@@ -3298,7 +3406,7 @@ class World{
  step(inputs={}){
  if(this.over)return;
  this.pushes=[];if(this.control>=0)this.players[this.control].stats.control++;
- this.tick=(this.tick||0)+1;this.t=this.tick*dt;this.time=matchDuration-this.t;this.updateLifts();
+ this.tick=(this.tick||0)+1;this.t=this.tick*dt;this.time=matchDuration-this.t;this.updateLifts();this.syncFangs();
  this.court.tick(this,inputs);
  if(this.tick%30===1)this.deployBots();
  for(let p of this.players)if(!p.dead)p.jet=Math.min(huntTicks,p.jet+1);
@@ -3319,7 +3427,7 @@ class World{
  this.command(p,this.control<0?{}:p.bot?this.bot(p):inputs[p.id]||{});
  if(this.cursor&&this.cursor.hard)this.dispatch(p)
  }}
- for(let p of this.players)if(!p.dead&&p.id!==this.control)updateBrace(p,p.bot?null:inputs[p.id]);
+ for(let p of this.players)if(!p.dead&&p.id!==this.control)updateBrace(p,p.bot?null:inputs[p.id],this.fangs.some(f=>f.owner===p.id));
  // Apply the latest look before any shooter resolves a hit this tick,
  // including shooters that precede the Medic in player order.
  for(const m of this.wards)if(m.carried){
@@ -3405,7 +3513,7 @@ class World{
  blades(this);
  if(this.tower?.locked)this.landTower();
  for(const c of this.drops.slice())if(c.locked&&!this.over)this.settle(c);
- this.stepBombs();
+ this.stepBombs();this.syncFangs();
  for(let s of this.spears){
  if(s.parried){this.rebound(s);continue}
  if(s.owner!==undefined){this.stepSpear(s);continue}

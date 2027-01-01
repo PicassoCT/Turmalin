@@ -1,14 +1,14 @@
 'use strict';
 const Net=(()=>{
 const game=typeof module==='undefined'?Sim:require('./sim.js');
-const fields={pellets:1,wardCD:100,x:100,y:100,z:100,vx:100,vy:100,vz:100,kx:100,kz:100,yaw:4000,pitch:4000,hp:10,dead:100,shield:100,mag:1,spiral:1,spin:1,rail:1,heavy:1,res:1,cd:10000,load:1000,slide:100,crouch:1,ground:1,jet:1,charge:1,dash:1,wall:1,wallFace:1,flight:1,skim:10000,safeFall:1,braked:1,lift:1,kills:1,deaths:1,spearCount:1,skillCD:100,guard:100,scan:100,boost:100,hurt:100,step:10,role:1,nextRole:1,form:1,blade:1,brace:1,compact:1,launcher:1,draw:1,strike:1,cut:1,sxCut:1000,syCut:1000,recovery:1,releaseReel:1,strikeYaw:4000,strikePitch:4000};
+const fields={pellets:1,wardCD:100,x:100,y:100,z:100,vx:100,vy:100,vz:100,kx:100,kz:100,yaw:4000,pitch:4000,hp:10,dead:100,shield:100,mag:1,spiral:1,spin:1,rail:1,heavy:1,res:1,cd:10000,load:1000,slide:100,crouch:1,ground:1,fangFoot:1,jet:1,charge:1,dash:1,wall:1,wallFace:1,flight:1,skim:10000,safeFall:1,braked:1,lift:1,kills:1,deaths:1,spearCount:1,skillCD:100,guard:100,scan:100,boost:100,hurt:100,step:10,role:1,nextRole:1,form:1,blade:1,brace:1,compact:1,launcher:1,draw:1,strike:1,cut:1,sxCut:1000,syCut:1000,recovery:1,releaseReel:1,strikeYaw:4000,strikePitch:4000};
 const keys=Object.keys(fields),encode=new TextEncoder(),decode=new TextDecoder();
 function pack(w,full){
  let arr=new Int16Array(2+w.players.length*keys.length);
  arr[0]=w.players.length;arr[1]=w.revision;
  let i=2;
  for(let p of w.players)for(let k of keys)arr[i++]=Math.round((k==='step'?p.step%3000:p[k])*fields[k]);
- let extra={caught:w.players.filter(p=>p.held).map(p=>[p.id,p.held]),bombs:w.bombs,wards:w.wards,guides:w.players.filter(p=>p.guide).map(p=>[p.id,p.guide]),riders:w.players.filter(p=>p.ride).map(p=>[p.id,p.ride]),t:w.t,doors:w.doors.map(d=>d.open),baseY:w.baseY,returns:w.returns.map(b=>b.y),time:w.time,score:w.score,goal:w.goal,over:w.over,topOut:w.topOut,control:w.control,cursor:w.cursor,drops:w.drops,tower:w.tower,end:w.end,items:w.items,mines:w.mines,hooks:w.hooks,sentries:w.sentries,rounds:w.rounds,spears:w.spears,ammo:w.ammo,events:w.events};
+ let extra={fangs:w.fangs,caught:w.players.filter(p=>p.held).map(p=>[p.id,p.held]),bombs:w.bombs,wards:w.wards,guides:w.players.filter(p=>p.guide).map(p=>[p.id,p.guide]),riders:w.players.filter(p=>p.ride).map(p=>[p.id,p.ride]),t:w.t,doors:w.doors.map(d=>d.open),baseY:w.baseY,returns:w.returns.map(b=>b.y),time:w.time,score:w.score,goal:w.goal,over:w.over,topOut:w.topOut,control:w.control,cursor:w.cursor,drops:w.drops,tower:w.tower,end:w.end,items:w.items,mines:w.mines,hooks:w.hooks,sentries:w.sentries,rounds:w.rounds,spears:w.spears,ammo:w.ammo,events:w.events};
  for(const p of w.players)if(p.unseal)(extra.unseals??=[]).push([p.id,p.unsealKey,p.unseal]);
  for(const p of w.players)if(p.rigTicks)(extra.rigs??=[]).push([p.id,p.rigId,p.rigTicks]);
  if(w.verdict)extra.verdict=w.verdict;
@@ -104,7 +104,7 @@ class Host{
  w.events.length=0;this.finished=w.over
  }}
 }
-return {Host,pack,unpack,setup,safeName,version:'28/'+game.Room.version}
+return {Host,pack,unpack,setup,safeName,version:'29/'+game.Room.version}
 })();
 if(typeof module!=='undefined')module.exports=Net;
 

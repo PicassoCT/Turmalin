@@ -479,7 +479,7 @@ function manual(exit){
  <dl><dt>W A S D</dt><dd>Move</dd><dt>Mouse / LMB</dt><dd>Look / fire</dd><dt>RMB / R</dt><dd>Aim or use secondary fire / reload</dd><dt>Shift / C</dt><dd>Sprint / crouch or slide</dd><dt>Space</dt><dd>Tap to jump / hold to charge</dd><dt>F / T</dt><dd>Class ability / lay mine</dd><dt>Tab / P</dt><dd>Scores / menu</dd></dl>
  <p>Tap Space for a normal jump. Hold to charge Huntjump, then release to launch where you aim. Full charge takes 1.5 seconds. Full range is 23.6 m. The line under health shows energy. Shorter launches use less. Energy refills in eight seconds or instantly on a kill. Steer with WASD in the air. Huntjump protects your next landing. Even at zero charge, tap Space just before touching down to brake and avoid all fall damage.</p>
  <p>Wall run • Huntjump at a shallow angle along a shaft wall or a settled cube. Hold Shift as you make contact. Keep aiming and firing while you run. Tap Space to kick away, even with no energy. Release Shift to drop. A full jump gives up to 1.6 seconds on the wall. Gaps, corners and landing end the run.</p>
- <p>V switches to slot 2 and back. Warriors and Snipers have the Fang. Trappers have the Lance. Both thrust, sweep and parry. With the Fang drawn, look at least 60° up to knock a Skyspear aside. For gunfire, hold right-click to deflect incoming bullets while facing the shooter. A block stops a blade mid-swing. Attacking opens your guard. Rails and explosives get through. A charged sweep can kill teammates. Use 1 for your class gun, 2 for close combat and 3 for Spiral. Hold fire with Spiral to ramp from 240 to 900 rounds per minute. Body hits rise from 10 to 22 damage. Release to reset. All guns draw from your ammunition pool. Tap primary fire with the Fang to thrust one cube along your aim. Walls stop the lunge. Hold for 0.4 seconds until the meter fills and release for one complete 360° swing. You can turn while charging. With the Trapper’s Lance, hold still for a thrust or drag to sweep. The swing pulls you forward. Leave space near ledges. A blade can intercept another active blade.</p>
+ <p>V switches to slot 2 and back. Warriors and Snipers have the Fang. Trappers have the Lance. Both thrust, sweep and parry. Stab a settled cube wall with the Fang to lodge the blade; click again with the Fang selected to recall it. Anyone can land on the exposed steel and recharge their Huntjump. With the Fang drawn, look at least 60° up to knock a Skyspear aside. For gunfire, hold right-click to deflect incoming bullets while facing the shooter. A block stops a blade mid-swing. Attacking opens your guard. Rails and explosives get through. A charged sweep can kill teammates. Use 1 for your class gun, 2 for close combat and 3 for Spiral. Hold fire with Spiral to ramp from 240 to 900 rounds per minute. Body hits rise from 10 to 22 damage. Release to reset. All guns draw from your ammunition pool. Tap primary fire with the Fang to thrust one cube along your aim. Walls stop the lunge. Hold for 0.4 seconds until the meter fills and release for one complete 360° swing. You can turn while charging. With the Trapper’s Lance, hold still for a thrust or drag to sweep. The swing pulls you forward. Leave space near ledges. A blade can intercept another active blade.</p>
  <p>Gunfire pushes you back and hits push enemies along the shot. Crouch or aim down sights to brace. Spiral kicks harder as it spins up. Watch your footing near open hatches.</p>
  <p>Choose Sniper in Class for the Railgun. Hold fire for ${Sim.railSeconds} seconds. It fires automatically through cover and every enemy in line. Release early to cancel. Right click for magnification. Press F for a two-second Echo scan out to 80 m. Particle trails draw attention from 16 m around the muzzle. Keep moving to avoid the spear.</p>
  <p>Medic 2 equips Reflux. Face incoming fire and hold right-click to catch up to eight bullets or one rocket or grenade. Left-click to throw the load down the sightline. Explosives keep ticking even if you swap weapons. Rail shots pierce the catcher.</p>
@@ -680,6 +680,10 @@ function playEvent(e){
  fx(b?142:330,g,.33);sample(b?'bolt':'return',g*2,.72);
  if(mine)say(b?'HATCH SEALED':'HATCH OPEN',1.2)
  }else if(k==='obstructed'&&mine)say('PASSAGE OCCUPIED',1.2);
+ else if(k==='fangLodge'||k==='fangRelease'){
+ const d=Math.hypot(p.x-b[0],p.y-b[1],p.z-b[2]);
+ sample(k==='fangLodge'?'bolt':'return',.55/(1+.2*d),k==='fangLodge'?.72:.85);
+ }else if(k==='fangLand'&&mine){sample('bolt',.35,.96);say('FANG FOOTHOLD   /   HUNTJUMP READY',.85)}
  else if(k==='wallKick'){
  sample('return',.42*vol,.71);sample('bolt',.31*vol,.62);
  if(mine){fx(0,.27,.25,1400);fx(150,.14,.18)}
@@ -836,7 +840,7 @@ function stage(n){
  clear();emptyFilm();noticeEnd=0;
  let [p,q]=w.players;
  if(w.control>=0)w.exit();
- w.cursor=null;w.drops=[];w.tower=null;w.rebuild([]);w.items=[];w.rounds=[];w.spears=[];w.mines=[];w.hooks=[];w.sentries=[];w.bombs=[];w.wards=[];w.events=[];
+ w.cursor=null;w.drops=[];w.tower=null;w.rebuild([]);w.items=[];w.rounds=[];w.spears=[];w.mines=[];w.hooks=[];w.sentries=[];w.bombs=[];w.wards=[];w.fangs=[];w.events=[];
  w.baseY=0;w.baseSpeed=0;w.updateLifts();
  for(let a of w.players){w.spawn(a);a.bot=false;a.shield=0;a.role=0}
  lesson={step:n,time:w.t,done:0};
@@ -946,7 +950,7 @@ function receive(ack,s){
  let prev=w.players[id],time=performance.now(),p=s.players[id],reset=!!prev.dead!==!!p.dead||s.control!==w.control;
  if(s.cells)w.syncRooms(s.cells);
  if(s.roster)s.roster.forEach(([name,bot],i)=>Object.assign(w.players[i],{name:Net.safeName(name),bot}));
- for(let k of ['verdict','exile','t','time','score','goal','over','topOut','control','cursor','drops','tower','end','items','mines','hooks','sentries','bombs','wards','rounds','spears','ammo'])w[k]=s[k];
+ for(let k of ['verdict','exile','t','time','score','goal','over','topOut','control','cursor','drops','tower','end','items','mines','hooks','sentries','bombs','wards','fangs','rounds','spears','ammo'])w[k]=s[k];
  w.updateLifts(s.baseY,s.returns,s.doors);
  for(let b of w.lifts)b.dy=b.dx=b.dz=0;
  pending=pending.filter(u=>u.seq>ack);
@@ -1170,7 +1174,7 @@ view.onmousedown=e=>{if(bench||memory)return;if(ungrabbed&&w&&!ending){resume();
  }
  return
  }
- if(!locked){capture();drag=true}if(e.button===0&&blade&&w.control!==id&&!w.players[id].dead&&w.players[id].role===2){
+ if(!locked){capture();drag=true}if(e.button===0&&blade&&w.control!==id&&!w.players[id].dead&&(w.players[id].role===2||w.fangs.some(f=>f.owner===id))){
  release={cut:1}
  }else if(e.button===0&&blade&&w.control!==id&&!w.players[id].dead){
  stroke={x:0,y:0,side:0,lance:w.players[id].role===1}
@@ -1593,14 +1597,16 @@ function combatHud(p,X,Y,now){
  text('Wall run',L,y,15,c,'left');
  text('Space  /  Kick',L+width,y,14,white,'right');
  segments(L,y+12,p.wall/Sim.wallLimit(p),c,1,2)
- }else if(!winding&&p.safeFall)text('Safe landing',L,base-55,15,c,'left');
+ }else if(!winding&&p.fangFoot>=0)text('Fang foothold   /   Hold Space',L,base-55,15,c,'left');
+ else if(!winding&&p.safeFall)text('Safe landing',L,base-55,15,c,'left');
  else if(!winding&&!ready)text('Huntjump   '+Math.ceil((Sim.huntTicks-p.jet)/60)+'s',L,base-55,15,c,'left');
  else if(!winding)text('Hold Space   /   Huntjump',L,base-55,14,c,'left');
  if(p.blade){
  if(p.role===2){
  const load=p.held?'LIVE   '+p.held.life.toFixed(1)+' S':p.pellets+' / 8';
  text(load+(p.held||p.pellets?'    LMB   RETURN':p.brace>0?'    CATCHING':'    RMB   CATCH'),R,base-59,15,p.held?orange:c,'right')
- }else if(p.role!==1&&!stroke&&!p.strike)text(p.brace>0?'GUARD':'RMB   BLOCK',R,base-59,15,p.brace>0?c:white,'right');
+ }else if(w.fangs.some(f=>f.owner===p.id))text('LODGED   /   LMB RECALL',R,base-59,15,orange,'right');
+ else if(p.role!==1&&!stroke&&!p.strike)text(p.brace>0?'GUARD':'RMB   BLOCK',R,base-59,15,p.brace>0?c:white,'right');
  text(bladeName(p).toUpperCase(),R,base-20,29,white,'right');
  if(p.role===2)segments(R-width,base,p.held?1:p.pellets/8,p.held?orange:c,8,3);
  else segments(R-width,base,1-p.recovery/(p.cut===2?63:51),orange,1,3)

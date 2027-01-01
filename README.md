@@ -46,7 +46,7 @@ On a public Turmalin server, choose **Play online**, set your callsign and class
 | [![DropIn view with a falling piece and its projected landing](docs/images/keeper.jpg)](docs/images/keeper.jpg) | [![A passage through two joined rooms with a hatch in the floor](docs/images/cell.jpg)](docs/images/cell.jpg) |
 | Land on **DropIn** to build. Move with `WASD`, turn with `Q` / `E` and press `Space` to drop. | If a teammate has the flag, guard the approaches. Watch the highest roof. The flag moves there as the map grows. |
 
-**Cross the gap.** Hold `Space`, aim at a roof and release to Huntjump. Tap `Space` just before landing to survive a long fall.
+**Cross the gap.** Hold `Space`, aim at a roof and release to Huntjump. Tap `Space` just before landing to survive a long fall. Stab a settled cube wall with the Fang to leave a foothold; land on any lodged Fang to restore Huntjump energy, and click again with your Fang selected to recall your blade.
 
 **Why is my score negative?** A kill earns one point. Placing a piece costs ten, unless it completes a 10 × 10 layer. Whoever fills the last gap wins 2,000 points for their team, even if the other side built most of it.
 
