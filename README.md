@@ -128,6 +128,14 @@ The included host is for trusted sessions. It serves both the game and /match. F
 
 Use the same build for the host and all clients. The host validates inputs, advances at 60 ticks per second and sends quantized player states and events at 20 Hz. Clients predict movement, replay unacknowledged input, and interpolate remote actors. A short position history supports hit checks. The simulated 50-client tests cover tick execution, packets and WebSocket framing in memory. They do not measure WAN latency, packet loss, browser frame rates or real host capacity.
 
+## The shaft choir
+
+Black rose petals drift down at kickoff. Rising embers can ignite a petal's edge until rooms divide the two streams. A settled roof catches petals from above and the lowest floor stops sparks from below. Taking DropIn hides the particles for a clear view of the board.
+
+The camera follows the local result. Victors climb in a spiral from the lava to the highest settled roof. Defeated players make the slower descent, even when a top out decided the match against a higher score. After a complete clear, the camera follows the remaining flag platform. Turn off Camera motion for a shorter arc. Esc or Show results skips to the report. Draws go straight to the report.
+
+[The Mouth of Stone](design/audio/choir/README.md) contains the three hymns, translations and audio import instructions. With the recordings installed, the first song starts at match time zero. It stays silent inside both bases and fades in as you cross the five-metre gallery into the shaft. A late join hears the current passage. The choir recedes under Herald calls. Each ending follows its recording's duration. Sound effects mutes all audio, and Shaft choir controls just the songs. Tutorial and benchmark runs omit the music.
+
 ## Arena commentator
 
 [The Herald](design/audio/herald/README.md) announces changes of team at DropIn, Fast Fall and the collapse of one or more layers. Each event has a distinctive sequence of machine tones and alien syllables. Switch it off independently in Settings under Arena commentator. The tutorial keeps the channel clear for the Cradle.
