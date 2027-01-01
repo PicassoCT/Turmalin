@@ -5,13 +5,40 @@ const {World,lavaY,H,S}=require('../Turmalin/dist/sim.js');
 const {ArenaEmbers}=require('../Turmalin/dist/embers.js');
 
 const w=new World(2),scene=new T.Scene(),fx=ArenaEmbers(T,scene,w);
-const [roses,sparks]=scene.children;
+const [roses,sparks,cinders]=scene.children;
 const {flight,turn,roof}=roses.geometry.attributes;
 const {position,drift,cap}=sparks.geometry.attributes;
 fx.update(0,720,1,true);
 assert(roses.visible&&sparks.visible);
 assert(roses.geometry.isInstancedBufferGeometry&&sparks.isPoints);
 const initial=roses.geometry.instanceCount;
+assert(cinders.visible&&cinders.isPoints&&cinders.geometry.isInstancedBufferGeometry);
+assert.equal(cinders.geometry.instanceCount,initial);
+assert.equal(cinders.geometry.attributes.position.count,2);
+const points=()=>sparks.geometry.drawRange.count+cinders.geometry.drawRange.count*cinders.geometry.instanceCount;
+assert(points()<=3000,'even unculled, both effects stay inside the original point budget');
+for(const key of ['flight','turn','roof'])assert.equal(cinders.geometry.attributes[key],roses.geometry.attributes[key]);
+const {kindle,spent,lifetime}=cinders.material.uniforms;
+assert(kindle.value>spent.value&&spent.value>0);
+const intervals=[];
+for(let n=0;n<2;n++){
+ const start=spent.value+1.67-1.08*n;
+ assert(start>spent.value&&start<kindle.value);
+ assert(start-.88**2/(4*(1.5+.43*n))>0,'even the dip before the updraft clears the lava');
+ assert(lifetime.value>start/3.7);
+ for(let i=0;i<flight.count;i++){
+  const t=flight.getW(i)-start/flight.getZ(i);
+  intervals.push([t,1],[t+lifetime.value,-1])
+ }
+}
+// Worst case over the whole opening shower with no roofs blocking
+// any of the fragments, even those behind us and out of range.
+let active=0,peak=0;
+for(const [,change] of intervals.sort((a,b)=>a[0]-b[0])){
+ active+=change;peak=Math.max(peak,active)
+}
+assert(peak<75);
+console.log('Petal fragment peak over the full shaft before distance culling:',peak);
 const column=(x,z)=>Math.floor(x/S)+5+10*(Math.floor(z/S)+5);
 
 // Cross-check the contact solver against the trajectories sent to the
@@ -43,6 +70,13 @@ const revision=cap.version;
 fx.update(7,480,.6,true);
 assert.equal(cap.version,revision,'no per-frame collision uploads');
 assert(roses.geometry.instanceCount<initial);
+assert.equal(cinders.geometry.instanceCount,roses.geometry.instanceCount);
+assert(points()<=900);
+assert.equal(cinders.geometry.drawRange.count,1);
+fx.update(7,720,1,true,34);
+assert(!cinders.visible&&roses.visible);
+fx.update(7,720,1,true,120);
+assert(!cinders.visible&&!sparks.visible&&roses.visible);
 w.room(-4.5,-4.5,2,1);
 w.room(-4.5,-4.5,4,0);
 fx.update(8,720,1,true);
@@ -52,7 +86,7 @@ w.rebuild([[4.5,4.5,0,1],[4.5,4.5,1,1]]);
 fx.update(9,720,1,true);
 assert(cap.getX(0)>32*H&&cap.getX(99)<0&&roof.getX(99)===2*H);
 fx.update(10,720,1,false);
-assert(!roses.visible&&!sparks.visible,'hide the shower on the tactical board');
+assert(!roses.visible&&!sparks.visible&&!cinders.visible,'hide the shower on the tactical board');
 assert(target>=0);
 const empty=new World(2),testScene=new T.Scene(),clipped=ArenaEmbers(T,testScene,empty);
 const angle=testScene.children[0].geometry.attributes.turn;
@@ -68,5 +102,7 @@ empty.room(x,z,0,1);
 clipped.update(hit+.2,720,1,true);
 assert.equal(angle.getZ(target),hit,'a new block cannot put out a burning petal above it');
 fx.update(100,720,1,true);
-assert(!roses.visible&&sparks.visible,'late matches retain only embers');
-console.log('Pass: opening petals, ember contacts, coverage, layer changes and late joins');
+assert(!roses.visible&&!cinders.visible&&sparks.visible,'late matches retain only embers');
+empty.rebuild([]);clipped.reset();clipped.update(0,720,1,true);
+assert.ok(testScene.children[2].geometry.attributes.roof.array.every(y=>y===Math.fround(lavaY)));
+console.log('Pass: opening petals, airborne cinders, ember contacts, coverage, layer changes and late joins');

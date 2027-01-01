@@ -788,7 +788,7 @@ const lessons=[
  ['Wall run','Hold Shift and Space. Release Space at full charge. Tap it on the wall.'],
  ['DropIn','Walk forward and jump onto the orange flag. E also takes it.'],
  ['Build','WASD moves. Q/E turn. R/Z tip. Space drops. First contact stops the whole stone.'],
- ['Scoring','A stone costs 10. A full 10 × 10 layer pays 2,000. Press X to return.'],
+ ['Scoring','A stone costs 10 unless it clears a 10 × 10 layer for 2,000. X returns you to battle.'],
  ['Ready','F8 saves a screenshot. Press Enter to return to the main menu.']
 ];
 $('tutorial').onclick=()=>{
@@ -1316,51 +1316,41 @@ function verdictHud(){
  if(!v)return;
  const X=innerWidth,Y=innerHeight,choice=v.result||ballot()?.motion.choice||0;
  const green='#64f8b1',red='#ff665a',ink=choice>0?green:choice<0?red:'#ebc58b';
+ // Only the defeated player needs a personal result. Other fighters
+ // see the winning gesture briefly, then the rim fades with the hologram.
+ if(v.result&&v.loser===id){
+  const result=v.result>0?'YOU LIVE':'YOU DIED   /   SPECTATE 60 S';
+  text(result+'     ·     '+v.life+' LIFE    /    '+v.death+' DEATH',X/2,80,16,ink)
+ }
+ const alpha=v.result?clamp((ArenaVerdict.showSeconds-(w.t-v.rite.start))/.95,0,1):1;
+ if(!alpha)return;
+ g.save();g.globalAlpha=alpha;
  if(choice){
-  const reach=Math.min(74,Y*.1);
+  const reach=Math.min(62,Y*.08);
   for(const [x,y,a,b] of [[0,0,reach,0],[X,0,X-reach,0],[0,0,0,reach],[0,Y,0,Y-reach]]){
    const fade=g.createLinearGradient(x,y,a,b);
-   fade.addColorStop(0,ink+'6a');fade.addColorStop(.33,ink+'21');fade.addColorStop(1,ink+'00');
+   fade.addColorStop(0,ink+'4d');fade.addColorStop(.33,ink+'19');fade.addColorStop(1,ink+'00');
    rect(Math.min(x,a),Math.min(y,b),x===a?X:reach,y===b?Y:reach,fade)
   }
  }
- const remain=clamp((v.until-w.t)/ArenaVerdict.windowSeconds,0,1);
- g.save();g.translate(X/2,58);
- const k=Math.min(1,(X-18)/412,Y/530);g.scale(k,k);
- // Keep the crosshair, weapon and lower Huntjump bar clear.
- const bg=g.createLinearGradient(-206,0,206,0);
- for(const [s,c] of [[0,'#03090c00'],[.11,'#03090ce8'],[.89,'#03090ce8'],[1,'#03090c00']])bg.addColorStop(s,c);
- rect(-206,0,412,62,bg);
- const name=Net.safeName(v.name);
- if(v.result){
-  const result=v.loser===id?(v.result>0?'YOU LIVE   /   RETURNED TO BATTLE':'YOU DIED   /   SPECTATE 60 S'):
-   name+(v.result>0?'   /   LIVES':'   /   DIES   ·   60 S');
-  text(result,0,20,20,ink);
-  text(v.life+'  LIFE      /      '+v.death+'  DEATH',0,43,15,white)
-  if(v.winner===id&&v.rite.guardUntil>w.t){
-   rect(-112,65,224,28,'#0c1016e0');
-   text('PROTECTED     /     '+Math.min(ArenaVerdict.protection,v.rite.guardUntil-w.t).toFixed(1)+' S',0,79,16,'#ffcb83')
-  }
- }else{
-  const title=v.loser===id?'THE ARENA JUDGES YOU':'JUDGE   /   '+name;
-  text(title+'     ·     '+Math.ceil(remain*ArenaVerdict.windowSeconds)+' S',0,16,17,'#f2dfbe');
-  if(v.winner===id){
-   rect(-164,65,328,28,'#0c1016e0');
-   text('DUEL WON     +'+ArenaVerdict.bonusPoints+' TEAM POINTS    /    +'+ArenaVerdict.hasteSeconds+' S HASTE',0,79,16,'#ffcb83')
-  }
-  if(choice===1)rect(-148,31,136,23,'#214b41');
-  if(choice===-1)rect(12,31,136,23,'#5a2527');
-  text('SHAKE   /   LIFE',-80,42,16,green);
-  text('NOD   /   DEATH',80,42,16,red);
-  // Draw arrows explicitly because the condensed display font lacks them.
-  for(const [x,angle,color] of [[-158,0,green],[158,Math.PI/2,red]]){
-   g.save();g.translate(x,42);g.rotate(angle);g.strokeStyle=color;g.lineWidth=1.6;
-   g.beginPath();g.moveTo(-9,0);g.lineTo(9,0);
-   for(const a of [-1,1]){g.moveTo(5*a,-4);g.lineTo(9*a,0);g.lineTo(5*a,4)}
-   g.stroke();g.restore()
-  }
+ // Flank the home label below the score. No panel or interaction target.
+ g.translate(X/2,58);g.lineCap='round';g.lineJoin='round';
+ g.shadowColor='#03070c';g.shadowBlur=3;
+ for(const dir of [1,-1]){
+  if(v.result&&v.result!==dir)continue;
+  const selected=choice===dir;
+  g.save();g.translate(-dir*70,0);if(dir<0)g.rotate(Math.PI/2);
+  g.globalAlpha*=selected?1:choice?.38:.77;
+  g.strokeStyle=dir>0?green:red;g.lineWidth=selected?2:1.55;
+  g.beginPath();g.moveTo(-8,0);g.lineTo(8,0);
+  for(const a of [-1,1]){g.moveTo(4*a,-3.6);g.lineTo(8*a,0);g.lineTo(4*a,3.6)}
+  g.stroke();g.restore()
  }
- rect(-162,60,324,2,'#b3a5814d');rect(-162,60,324*(v.result?1:remain),2,ink);
+ if(!v.result){
+  const remaining=clamp((v.until-w.t)/ArenaVerdict.windowSeconds,0,1);
+  rect(-70,12,140,1,'#e7ebf148');
+  rect(-70,12,140*remaining,1,ink)
+ }
  g.restore()
 }
 function input(){
@@ -1662,7 +1652,12 @@ function combatHud(p,X,Y,now){
  }
  g.restore();
  if(p.load&&!p.blade)text('RELOADING',X/2,Y/2+54,16);
- if(p.shield||p.guard||p.scan||p.boost)text(p.shield?'SHIELD':p.guard?'CARAPACE':p.scan?(p.role===3?'ECHO':'SCAN'):'HASTE',X/2,base-(winding?62:41),15,c);
+ const duel=w.verdict?.winner===p.id?w.verdict:null;
+ const guard=duel?.rite?.guardUntil-w.t;
+ const status=guard>0?'PROTECTED   '+Math.min(ArenaVerdict.protection,guard).toFixed(1)+' S':
+  p.shield?'SHIELD':p.guard?'CARAPACE':p.scan?(p.role===3?'ECHO':'SCAN'):
+  p.boost?(duel&&!duel.result?'HASTE   /   +'+ArenaVerdict.bonusPoints+' TEAM':'HASTE'):'';
+ if(status)text(status,X/2,base-(winding?62:41),15,c);
  if(stroke&&p.blade&&p.role!==2&&!p.strike){
  if(stroke.lance)text(stroke.side?'SWEEP':'THRUST',R,base-56,15,orange,'right');
  else{
@@ -1712,10 +1707,10 @@ function display(now,dt){
  marker(w.entry.x,w.entry.y+4.7,w.entry.z,defend?'Defend DropIn':'DropIn',defend?c:orange);marker(w.outlet.x,w.outlet.y+4.7,w.outlet.z,'DropOut',colors[0]);
  for(let lift of w.lifts.slice(2,w.flagLift))if((p.y<0||Sim.dist(p,lift)<16)&&Math.abs(p.y-lift.y)<28)marker(lift.x,lift.y+1,lift.z,lift.k==='express'?'Express':'Local',white);
  for(let b of w.returns)if(Math.abs(p.z)>37&&b.z*p.z>0&&p.y<w.baseY-1){
- if(p.lift===b.index)text('RETURNING TO BASE',cx,w.verdict?137:89,17,colors[b.team]);
+ if(p.lift===b.index)text('RETURNING TO BASE',cx,89,17,colors[b.team]);
  else marker(b.x,b.y+1,b.z,'Return lift',colors[b.team])
  }
- if(p.lift>=2&&p.lift<w.flagLift)text((w.lifts[p.lift].k==='express'?'EXPRESS':'LOCAL')+'   /   '+Math.max(0,Math.round(p.y/8))+' OF 32',cx,w.verdict?137:89,17,white);
+ if(p.lift>=2&&p.lift<w.flagLift)text((w.lifts[p.lift].k==='express'?'EXPRESS':'LOCAL')+'   /   '+Math.max(0,Math.round(p.y/8))+' OF 32',cx,89,17,white);
  if(Sim.dist(p,w.entry)<2.6&&Math.abs(p.y-w.entry.y)<2)say(defend?'DEFEND DROPIN':'E   /   TAKE DROPIN',.15);
  if(!p.dead){
  g.save();g.translate(cx,cy);let gap=ads?3:6+kick*7;
@@ -1872,8 +1867,8 @@ function killcam(p){
   rect(-X/k/2,-132,X/k,132,fade);
   text(victor+' WON YOUR '+vote.duration.toFixed(1)+' S DUEL',0,-81,23,'#fbd197');
   text('A prolonged duel puts your fate to a vote. You can vote too.',0,-52,17,white);
-  text('LIFE    /    RESPAWN',-123,-23,16,'#64f8b1');
-  text('DEATH    /    SPECTATE 60 S',104,-23,16,'#ff8377');
+  text('SHAKE    /    LIFE    /    RESPAWN',-146,-23,16,'#64f8b1');
+  text('NOD    /    DEATH    /    SPECTATE 60 S',132,-23,16,'#ff8377');
   g.restore();return
  }
  rect(0,0,X,54,'#040a12d9');rect(0,Y-54,X,54,'#040a12d9');

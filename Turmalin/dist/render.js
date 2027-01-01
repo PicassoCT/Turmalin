@@ -4900,7 +4900,7 @@ function frame(p,dt,u,cinematic=false){
  sceneryLOD(god?topView:camera,god);
  const elevation=god?topView.position.y:camera.position.y;
  lava.geometry=god||elevation>100*detailRange.value?lavaFlat:elevation>40*detailRange.value?lavaMid:lavaClose;
- ceremony.update(t,canvas.height,settings.quality*qualityFactor,!god);
+ ceremony.update(t,canvas.height,settings.quality*qualityFactor,!god,elevation);
  const drawing=profile?performance.now():0;
  renderer.render(scene,god?topView:camera);
  if(profile){
@@ -5013,7 +5013,7 @@ function finishTitle(){
  camera.clearViewOffset();camera.fov=settings.fov;camera.near=.099;
  qualityFactor=settings.adaptive&&world.players.length>30?.8:1;
  roomFocus=null;hatchMotion.clear();settledLeaves=-1;shown=[];
- wakes.clear();roundPaths.clear();clearImpacts();resize()
+ wakes.clear();roundPaths.clear();ceremony.reset();clearImpacts();resize()
 }
 function clearImpacts(){
  stream.length=sparks.length=0;muzzleLamp.intensity=0;
