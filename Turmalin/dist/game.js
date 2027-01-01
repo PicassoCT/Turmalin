@@ -39,7 +39,7 @@ function loadSamples(){
  if(typeof ShotAudio==='undefined')return;
  mix=ac.createDynamicsCompressor();mix.threshold.value=-12;mix.ratio.value=5;mix.connect(ac.destination);
  for(let [key,data] of Object.entries(ShotAudio))samples[key]=pcmBuffer(data,32000);
- choir=ArenaChoir(ac,mix);
+ if(typeof ChoirBank!=='undefined')choir=ArenaChoir(ac,mix,ChoirBank,pcmBuffer);
  if(typeof HeraldBank!=='undefined'&&typeof ArenaHerald!=='undefined')herald=ArenaHerald(ac,mix,HeraldBank,pcmBuffer);
  if(typeof PodBank!=='undefined'&&typeof ElevatorPods!=='undefined')pods=ElevatorPods(ac,mix,PodBank,pcmBuffer);
  // Bake a short flexing shaft once. Its higher modes die before the low
@@ -858,7 +858,9 @@ function finish(){
  g.clearRect(0,0,innerWidth,innerHeight);
  if(score===0)return showResults(score);
  const cue=score>0?'win':'loss';
- outro={score,cue,elapsed:0,progress:0,previous:null};
+ // Use the exact take length, even when the final blow lands in a base.
+ const duration=opts.sound&&opts.music&&choir?choir.duration(cue):(score>0?12:16);
+ outro={score,cue,elapsed:0,duration,previous:null};
  $('verdictTeam').textContent=(p.team?'Ember':'Tide')+'   /   '+w.score[p.team]+' – '+w.score[1-p.team]+(w.topOut==null?'':'   /   TOP OUT');
  $('verdict').textContent=score>0?'Victory':'Defeat';
  $('finale').style.setProperty('--team',colors[p.team]);
@@ -870,12 +872,9 @@ function flyout(now,dt){
  if(previous!==null)outro.elapsed+=(now-previous)/1000;
  outro.previous=now;
  if(musicEnabled())choir?.play(cue,outro.elapsed,1,herald?.active());
- // Use the decoded take's length. Muted clients still get the fly-through.
- const duration=(musicEnabled()&&choir?.duration(cue))||(score>0?12:16);
- // A late decode can lengthen the shot. Never send the camera backwards.
- outro.progress=clamp(outro.elapsed/duration,outro.progress,1);
- arena.finale(score>0,outro.progress,dt);
- if(outro.progress===1)showResults(score)
+ const progress=Math.min(1,outro.elapsed/outro.duration);
+ arena.finale(score>0,progress,dt);
+ if(progress===1)showResults(score)
 }
 function showResults(score){
  outro=null;$('finale').hidden=true;choir?.stop();

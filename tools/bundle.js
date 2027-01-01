@@ -4,14 +4,8 @@ const root=path.resolve(__dirname,'..'),dist=path.join(root,'Turmalin','dist');
 const file=path=>fs.readFileSync(dist+'/'+path,'utf8');
 const asset=(path,type)=>'data:'+type+';base64,'+fs.readFileSync(dist+'/'+path).toString('base64');
 const css=file('style.css').replace('cond.ttf',asset('cond.ttf','font/ttf')).replace('ritual.jpg',asset('ritual.jpg','image/jpeg'));
-function script(src){
- return file(src)
-  .replace(/'(choir-(?:intro|win|loss)\.ogg)'/g,(_,name)=>fs.existsSync(path.join(dist,name))?"'"+asset(name,'audio/ogg')+"'":"''")
-  .replace(/'((?:idol|basalt|vault|caldera|pier|relic)(?:-normal|-mr)?)\.jpg'/g,(_,name)=>"'"+asset(name+'.jpg','image/jpeg')+"'")
-  .replace(/<\/script/gi,'<\\/script')
-}
 const doc=file('index.html').replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+css+'</style>')
- .replace(/<script src="([a-z.]+)"><\/script>/g,(_,src)=>'<script>'+script(src)+'</script>')
+ .replace(/<script src="([a-z.]+)"><\/script>/g,(_,src)=>'<script>'+file(src).replace(/'((?:idol|basalt|vault|caldera|pier|relic)(?:-normal|-mr)?)\.jpg'/g,(_,name)=>"'"+asset(name+'.jpg','image/jpeg')+"'").replace(/<\/script/gi,'<\\/script')+'</script>')
  .replace('</body>',()=>'<!--\n'+file('Three.txt')+'\n'+file('Font.txt')+'\n'+file('Sound.txt')+'\n--></body>');
 const local=root+'/boughtModels/work/local-art.js';
 const art=fs.existsSync(local)&&!process.argv.includes('--public')?fs.readFileSync(local,'utf8'):'';

@@ -134,7 +134,7 @@ Black rose petals drift down at kickoff. Rising embers can ignite a petal's edge
 
 The camera follows the local result. Victors climb in a spiral from the lava to the highest settled roof. Defeated players make the slower descent, even when a top out decided the match against a higher score. After a complete clear, the camera follows the remaining flag platform. Turn off Camera motion for a shorter arc. Esc or Show results skips to the report. Draws go straight to the report.
 
-[The Mouth of Stone](design/audio/choir/README.md) contains the three hymns, translations and audio import instructions. With the recordings installed, the first song starts at match time zero. It stays silent inside both bases and fades in as you cross the five-metre gallery into the shaft. A late join hears the current passage. The choir recedes under Herald calls. Each ending follows its recording's duration. Sound effects mutes all audio, and Shaft choir controls just the songs. Tutorial and benchmark runs omit the music.
+[The Mouth of Stone](design/audio/choir/README.md) contains the three hymns, translations and audio import instructions. The first song starts at match time zero. It stays silent inside both bases and fades in as you cross the five-metre gallery into the shaft. A late join hears the current passage. The choir recedes under Herald calls. Each ending follows its recording's duration. Like the Herald, all three songs play from a local 16 kHz mono PCM bank. Sound effects mutes all audio, and Shaft choir controls just the songs. Tutorial and benchmark runs omit the music.
 
 ## Arena commentator
 

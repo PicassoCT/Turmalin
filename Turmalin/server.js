@@ -1,7 +1,7 @@
 'use strict';
 const {performance}=require('perf_hooks');
 const http=require('http'),fs=require('fs'),path=require('path'),WS=require('ws'),Net=require('./dist/net.js');
-const root=path.join(__dirname,'dist'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf','.jpg':'image/jpeg','.ogg':'audio/ogg','.txt':'text/plain'};
+const root=path.join(__dirname,'dist'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf','.jpg':'image/jpeg','.txt':'text/plain'};
 const rooms=new Map();
 // Never expose the development folder as a static route. Only direct
 // localhost requests can get the owner's optional models in the start page.
@@ -18,8 +18,6 @@ const server=http.createServer((req,res)=>{
  const file=req.url.split('?')[0].slice(1)||'index.html';
  if(!/^[a-zA-Z0-9._-]+$/.test(file)||!types[path.extname(file)]){res.writeHead(404);return res.end()}
  fs.readFile(path.join(root,file),(err,data)=>{
- // A dev build can run before the choir takes have been imported.
- if(err?.code==='ENOENT'&&/^choir-(intro|win|loss)\.ogg$/.test(file)){res.writeHead(204,{'Cache-Control':'no-store'});return res.end()}
  if(err){res.writeHead(404);return res.end()}
  res.setHeader('Content-Type',types[path.extname(file)]);
  if(file!=='index.html')return res.end(data);

@@ -164,15 +164,25 @@ Stretch doubled vowels, roll r, and let kh rasp at the back of the throat. The l
 | thal · va · siir · aa | thought · they meant · song · open |
 | aru · luu · uun · ava · khaar · al | fire · wash clean · hush · mother · stand · already |
 
-## Installing a set of takes
+## Game recordings
 
-Use three local vocal renders in the order entrance, victory, defeat. The importer requires Python 3, NumPy, SciPy and FFmpeg with libvorbis and loudnorm. From the repository root run
+Suno performed these three texts. The [editable mixes](../snippets/choir/) are mono 48 kHz WAV files. The opening and defeat begin with a single voice rising out of the choir. The victory mix uses the second vocal separation. Much of the answering choir landed in the backing stem, so the mix restores those voices with a high-pass filter on that stem, reduces the bright attack on “Tek” and gives the last “Vei” room to peak.
+
+| Cue | Source | Length | Camera |
+| --- | --- | ---: | --- |
+| [Entrance](../snippets/choir/intro.wav) | How Beautiful My Number | 37.20 s | The player crosses the gallery |
+| [Victory](../snippets/choir/win.wav) | They Meant the Fight | 24.92 s | Up from the lava to the highest roof |
+| [Defeat](../snippets/choir/loss.wav) | Already on Its Feet | 27.76 s | Down from the roof to the lava |
+
+## Rebuilding the bank
+
+Run these commands from the repository root with Python 3, NumPy, SciPy, FFmpeg with loudnorm, and Node.js installed.
 
 ```sh
-python3 tools/import-choir.py intro.wav victory.wav defeat.wav
+python3 tools/import-choir.py design/audio/snippets/choir/intro.wav design/audio/snippets/choir/win.wav design/audio/snippets/choir/loss.wav
 node tools/bundle.js --public
 ```
 
-The importer measures the shared resonances of the nine Herald recordings after the relay pulses. It adds that colour to the middle of the stereo mix while leaving the sides intact. This is a subtle timbral match. No announcements are spliced into the choir. A constant gain targets −18 LUFS with a true peak ceiling of −1 dBTP. Each take keeps its own duration.
+The importer measures shared resonances in the nine Herald recordings after the relay pulses and applies a subtle filter to the singers. It keeps the original duration and tapers the cut points. A constant gain targets −18 LUFS while leaving 2.5 dB of true peak headroom. The final readings for entrance, victory and defeat are −18.0, −19.7 and −18.0 LUFS.
 
-The game server serves `choir-intro.ogg`, `choir-win.ogg` and `choir-loss.ogg` from `Turmalin/dist/`. The standalone build embeds those same 48 kHz stereo Vorbis files and plays offline. Without a recording, the camera still runs and the game leaves its channel silent.
+The importer replaces `Turmalin/dist/choirbank.js` only after all three recordings pass validation. It uses the same base64-encoded, signed 16-bit little-endian mono PCM at 16 kHz as the Herald. The standalone build includes the bank, so all three hymns work offline. The client decodes each cue on first use and reuses it on replay.

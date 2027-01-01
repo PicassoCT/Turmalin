@@ -9,23 +9,13 @@ function shaftGain(w,id){
  return t*t*(3-2*t)
 }
 
-function ArenaChoir(ac,mix){
- const files={intro:'choir-intro.ogg',win:'choir-win.ogg',loss:'choir-loss.ogg'};
+function ArenaChoir(ac,mix,bank,decode){
+ // Same signed mono PCM as the Herald. Decode on first use and keep the
+ // two mutually exclusive endings out of memory until a player hears them.
  const buffers={};
- let loading=false,track=null;
- function prepare(){
-  if(loading)return;
-  loading=true;
-  // Preload both endings with the intro. A failed cue must never stall a match.
-  for(const [cue,url] of Object.entries(files)){
-   if(!url)continue;
-   fetch(url).then(async response=>{
-    if(response.status===204)return;
-    if(!response.ok)throw Error(response.status);
-    buffers[cue]=await ac.decodeAudioData(await response.arrayBuffer())
-   })
-    .catch(e=>console.warn('Cannot load choir '+cue,e))
-  }
+ let track=null;
+ function bufferFor(cue){
+  return buffers[cue]||(buffers[cue]=decode(bank[cue],16000))
  }
  function stop(){
   if(!track)return;
@@ -35,9 +25,7 @@ function ArenaChoir(ac,mix){
  }
  function play(cue,offset,amount,announcing){
   if(track&&track.cue!==cue)stop();
-  prepare();
-  const buffer=buffers[cue];
-  if(!buffer)return;
+  const buffer=bufferFor(cue);
   if(offset>=buffer.duration){stop();return}
   if(!track){
    const source=ac.createBufferSource(),volume=ac.createGain();
@@ -53,6 +41,6 @@ function ArenaChoir(ac,mix){
    track.level=level
   }
  }
- return {play,stop,duration:cue=>buffers[cue]?.duration}
+ return {play,stop,duration:cue=>bufferFor(cue).duration}
 }
 if(typeof module!=='undefined')module.exports={ArenaChoir,shaftGain};

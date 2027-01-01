@@ -1,14 +1,15 @@
 """Master three vocal renders for Turmalin with Python 3, NumPy, SciPy and FFmpeg.
 
 Run python3 tools/import-choir.py INTRO WIN LOSS [--output DIR].
-Each argument is a local audio file. FFmpeg needs loudnorm and libvorbis.
+Each argument is a local audio file. FFmpeg needs loudnorm. This produces
+choirbank.js in the same 16 kHz mono PCM16LE format as the Herald.
 """
 
 import argparse
+import base64
 import json
 import math
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 
@@ -19,7 +20,7 @@ from scipy.ndimage import gaussian_filter1d
 
 ROOT = Path(__file__).resolve().parents[1]
 RATE = 48000
-RAW = ["-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", "pipe:0"]
+BANK_RATE = 16000
 
 
 def throat_filter():
@@ -53,9 +54,10 @@ def ffmpeg(*args, pcm=None):
     return run
 
 
-def measure(source, pcm=None):
+def measure(pcm, sample_format):
     # Only read the meter. One constant gain keeps the full dynamic range.
-    run = ffmpeg(*source, "-af", "loudnorm=print_format=json", "-f", "null", "-", pcm=pcm)
+    run = ffmpeg("-f", sample_format, "-ar", str(BANK_RATE), "-ac", "1", "-i", "pipe:0",
+                 "-af", "loudnorm=print_format=json", "-f", "null", "-", pcm=pcm)
     log = run.stderr.decode(errors="replace")
     stats, _ = json.JSONDecoder().raw_decode(log[log.rfind("\n{") + 1:])
     level, peak = float(stats["input_i"]), float(stats["input_tp"])
@@ -64,29 +66,30 @@ def measure(source, pcm=None):
     return level, peak
 
 
-def master(source, target, throat):
-    data = ffmpeg("-i", source, "-map", "0:a:0", "-ac", "2", "-ar", str(RATE),
+def master(cue, source, throat):
+    data = ffmpeg("-i", source, "-map", "0:a:0", "-ac", "1", "-ar", str(RATE),
                   "-f", "f32le", "-").stdout
-    audio = np.frombuffer(data, dtype="<f4").reshape(-1, 2).copy()
-    if not audio.size or not np.isfinite(audio).all():
+    audio = np.frombuffer(data, dtype="<f4").copy()
+    if len(audio) < RATE // 2 or not np.isfinite(audio).all():
         raise ValueError(f"Invalid audio in {source}")
     # Center the odd-length filter on the original samples to preserve sync.
-    # Add the same voice to both channels, leaving the stereo difference intact.
-    layer = signal.oaconvolve(audio.mean(axis=1), throat, mode="same")
-    audio += layer[:, None]
-    pcm = audio.tobytes()
-    level, peak = measure(RAW, pcm)
+    audio += signal.oaconvolve(audio, throat, mode="same")
+    audio = signal.resample_poly(audio, 1, RATE // BANK_RATE, window=("kaiser", 8.6))
+    # Smooth both cut points without moving a syllable or extending the cue.
+    attack, release = BANK_RATE // 100, round(BANK_RATE * 0.30)
+    audio[:attack] *= 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, attack))
+    audio[-release:] *= 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, release))
+    level, peak = measure(audio.astype("<f4").tobytes(), "f32le")
     gain = min(-18 - level, -2.5 - peak)
-    for _ in range(2):
-        ffmpeg(*RAW, "-af", f"volume={gain:.3f}dB", "-c:a", "libvorbis",
-               "-q:a", "6", target, pcm=pcm)
-        level, peak = measure(["-i", target])
-        if peak <= -1:
-            print(f"{target.name}  {len(audio)/RATE:.2f} s  {level:.1f} LUFS  {peak:.1f} dBTP")
-            return
-        # Account for any overshoot introduced by the Vorbis codec.
-        gain -= peak + 2.5
-    raise ValueError(f"Encoded peak too high in {target.name}")
+    samples = np.rint(audio * (32768 * 10 ** (gain / 20)))
+    if np.abs(samples).max() >= 32768:
+        raise ValueError(f"PCM would clip in {source}")
+    pcm = samples.astype("<i2").tobytes()
+    level, peak = measure(pcm, "s16le")
+    if peak > -2:
+        raise ValueError(f"True peak too high in {source}")
+    print(f"{cue}  {len(samples)/BANK_RATE:.3f} s  {level:.1f} LUFS  {peak:.1f} dBTP")
+    return base64.b64encode(pcm).decode("ascii")
 
 
 def main():
@@ -100,29 +103,14 @@ def main():
         if not path.is_file():
             parser.error(f"No input file at {path}")
     throat = throat_filter()
+    bank = {cue: master(cue, path.resolve(), throat) for cue, path in sources.items()}
     args.output.mkdir(parents=True, exist_ok=True)
+    # Replace the whole bank in one rename only after validating all cues.
     with tempfile.TemporaryDirectory(dir=args.output) as folder:
-        stage = Path(folder)
-        targets = {cue: args.output / f"choir-{cue}.ogg" for cue in sources}
-        for cue, target in targets.items():
-            master(sources[cue].resolve(), stage / target.name, throat)
-            if target.exists():
-                shutil.copy2(target, stage / ("old-" + target.name))
-        # Publish only a fully validated set. Roll back earlier replacements
-        # if a later file is locked or the destination becomes unwritable.
-        changed = []
-        try:
-            for target in targets.values():
-                (stage / target.name).replace(target)
-                changed.append(target)
-        except OSError:
-            for target in changed:
-                old = stage / ("old-" + target.name)
-                if old.exists():
-                    old.replace(target)
-                else:
-                    target.unlink()
-            raise
+        stage = Path(folder) / "choirbank.js"
+        stage.write_text("// The Mouth of Stone. Mono 16 kHz PCM16LE. See design/audio/choir.\n"
+                         "const ChoirBank = " + json.dumps(bank, indent=2) + ";\n", encoding="utf8")
+        stage.replace(args.output / stage.name)
 
 
 if __name__ == "__main__":
