@@ -1,5 +1,6 @@
 'use strict';
 const Sim=(()=>{
+const Verdict=typeof module==='undefined'?ArenaVerdict:require('./verdict.js');
 const Room=typeof module==='undefined'?RoomAsset:require('./room.js');
 const dt=1/60, H=8, S=8, R=40, clamp=(n,a,b)=>Math.max(a,Math.min(n,b)),dist=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z), sign=t=>t?-1:1;
 const names='Vector Ash Slate Cinder Onyx Helix Pike Haze Ion Fuse Lyra Kestrel Echo Talon Moss Rift Dune Axel Storm Clay Jinx Cipher Mica Scar Nova Delta Vale Steel Trace Halo Sage Fox Quartz Ashen Torch Aero Bolt Orion Knox Vesper Ghost Flint River Apex Geo Havoc Sky Wolf Jet Gale'.split(' ');
@@ -405,7 +406,8 @@ function sever(w,a,b,weapon){
 }
 // Clip a single swept blade segment to the first facing guard. This is
 // independent of roster order, including targets along the same radius.
-function bladeContacts(p,players,control,a,v,len,contacts){
+function bladeContacts(p,players,control,a,v,len,contacts,w=null){
+ let parry;
  const cleave=fullSweep(p),limit=len;
  contacts.length=0;
  for(let q of players){
@@ -414,10 +416,11 @@ function bladeContacts(p,players,control,a,v,len,contacts){
  if(d>=len)continue;
  if(q.brace>0){
  const toAttacker=unit(q,p);
- if(q.role!==2&&facingGuard(q,toAttacker.x,toAttacker.y,toAttacker.z)){len=d;continue}
+ if(q.role!==2&&facingGuard(q,toAttacker.x,toAttacker.y,toAttacker.z)){len=d;parry=q;continue}
  }
  contacts.push({q,d})
  }
+ if(w&&parry)w.court.clash(w,p,parry);
  if(len<limit)for(let k=contacts.length-1;k>=0;k--)if(contacts[k].d>=len)contacts.splice(k,1);
  return len
 }
@@ -434,7 +437,7 @@ function blades(w){
  for(let i=0;i<attacks.length;i++)for(let j=i+1;j<attacks.length;j++){
  let a=attacks[i],b=attacks[j];if(a.p.team===b.p.team||!a.p.strike||!b.p.strike||dist(a.p,b.p)>5)continue;
  let contact=intersects(a.pose,b.pose);
- if(contact){stopBlade(a.p);stopBlade(b.p);w.event('clang',contact.x,contact.y,contact.z)}
+ if(contact){w.court.clash(w,a.p,b.p);stopBlade(a.p);stopBlade(b.p);w.event('clang',contact.x,contact.y,contact.z)}
  }
  for(let {p,pose,last} of attacks){
  if(!p.strike||p.dead)continue;
@@ -452,7 +455,7 @@ function blades(w){
  p.hitSet.add(field.m);
  if(field.m.mirror){w.transmit(field,8);w.shatter(field)}else w.soak(field,100,8)
  }
- const stop=bladeContacts(p,w.players,w.control,a,v,len,contacts);
+ const stop=bladeContacts(p,w.players,w.control,a,v,len,contacts,w);
  blocked=stop<len;len=stop;
  const end=lerpPoint(a,b,len/v.l);
  if(w.hooks.length&&len>0)sever(w,a,end,'blade');
@@ -527,6 +530,7 @@ function unit(a,b){let x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,l=Math.hypot(x,y,z)||.0001;
 const traction=Symbol('traction');
 class World{
  constructor(count=10,skill=1){
+ this.court=new Verdict.Court();this.verdict=null;this.exile=null;
  this.serial=0;this.gates=new Map();this.lowest=null;
  this.cores=new Map();this.bombs=[];this.bombRevision=-1;this.wards=[];this.fireRoutes=new WeakMap();
  this.drops=[];this.previousPoses=new WeakMap();this.reignDrops=0;
@@ -1705,7 +1709,7 @@ class World{
  p.step+=Math.hypot(p.vx,p.vz)*dt;
  p.air=p.ground?0:p.air+dt
  }
- hurt(p,q,d,head=false,push=null,crushing=false,impact=null,fall=false,shot=impact&&impact[0]>=0){
+ hurt(p,q,d,head=false,push=null,crushing=false,impact=null,fall=false,shot=impact&&impact[0]>=0,automated=false){
  if(q.dead||q.id===this.control||!crushing&&q.shield>0&&p!==q)return;
  // Give a Trapper credit when the tether pulls an opponent into the lava
  // or a fatal fall. Other self-inflicted damage stays self-inflicted.
@@ -1718,6 +1722,9 @@ class World{
  // itself fatal. Clear the charge first so its own blast cannot recurse.
  const interrupted=shot&&actual>0&&p.team!==q.team&&q.heavy>0?q.heavy:0;
  if(interrupted){q.heavy=0;q.mag=Math.max(0,q.mag-warhead.ammo)}
+ const direct=actual>0&&!automated&&!crushing&&!fall&&p.team!==q.team&&
+  (shot||impact?.[0]===-2||impact?.[0]===-3);
+ if(direct)this.court.contest(this,p,q);
  q.stats.taken+=actual;
  if(p.team!==q.team){p.stats.damage+=actual;if(head)p.stats.heads++;if(!q.wounds)q.wounds={};q.wounds[p.id]=this.t}
  q.hp=Math.max(0,q.hp-d);q.hurt=4;
@@ -1740,6 +1747,7 @@ class World{
  }
  if(p.team!==q.team){p.stats.best=Math.max(p.stats.best,++p.stats.streak);p.kills++;p.jet=huntTicks;this.score[p.team]++}
  // Send a single launch pose. Physics and draw cost stay on the client.
+ this.court.fallen(this,p,q,direct);
  this.event('kill',p.id,q.id,head,[q.x,q.y,q.z,q.yaw,q.pitch,q.step,q.crouch,q.vx,q.vy,q.vz,q.form,q.role,push,crushing],loot,impact)
  }
  if(interrupted){
@@ -2172,7 +2180,7 @@ class World{
  }
  this.event('sentryShot',p.id,from,to);
  p.stats.sentryHits++;
- this.hurt(p,target,10,false,null,false,[1,from,to]);return true
+ this.hurt(p,target,10,false,null,false,[1,from,to],false,true,true);return true
  }
  disarm(owner){
  this.players[owner].held=null;this.players[owner].pellets=0;
@@ -2447,7 +2455,9 @@ class World{
  near=field.t;victim=null
  }
  let pt=[o.x+v.x*near,o.y+v.y*near,o.z+v.z*near];
+ if(!victim&&!field)this.court.threat(this,p,v,near,false);
  if(victim&&victim.id!==undefined&&this.deflect(victim,v,pt)){
+ this.court.clash(this,p,victim);
  p.stats.shots++;
  this.event('shot',p.id,...pt,false,u.seq||0,p.spiral?3:p.role,p.spin,o.x,o.y,o.z,false);
  return
@@ -3075,7 +3085,10 @@ class World{
  if(p.load>0){p.load=Math.max(0,p.load-dt);if(!p.load){let r=Math.min(p.res,30-p.mag);p.mag+=r;p.res-=r}}
  }
  trigger(p,u,predict=false){
- if(bladeInput(p,u)&&!predict)this.event('cut',p.id,p.cut);
+ if(bladeInput(p,u)&&!predict){
+ this.court.threat(this,p,aim(p.yaw,p.pitch),3.6,true);
+ this.event('cut',p.id,p.cut)
+ }
  if(p.role===2&&p.blade){
  p.spin=0;
  if(!predict&&u.cut&&!p.cd)this.throwShots(p);
@@ -3129,6 +3142,7 @@ class World{
  if(this.over)return;
  this.pushes=[];if(this.control>=0)this.players[this.control].stats.control++;
  this.tick=(this.tick||0)+1;this.t=this.tick*dt;this.time=matchDuration-this.t;this.updateLifts();
+ this.court.tick(this,inputs);
  if(this.tick%30===1)this.deployBots();
  for(let p of this.players)if(!p.dead)p.jet=Math.min(huntTicks,p.jet+1);
  for(const c of this.drops)this.advanceStone(c);
@@ -3147,8 +3161,8 @@ class World{
  for(let p of this.players){
  if(p.dead){
  // Carry the fallen view a short distance through the same wall checks.
- if(p.dead>2.96&&(p.kx||p.kz))this.move(p,{yaw:p.yaw,pitch:p.pitch,crouch:p.crouch},true);
- p.dead=Math.max(0,p.dead-dt);if(!p.dead)this.spawn(p);continue
+ if(p.dead>2.96&&this.exile?.id!==p.id&&(p.kx||p.kz))this.move(p,{yaw:p.yaw,pitch:p.pitch,crouch:p.crouch},true);
+ if(!this.court.wait(this,p,dt))this.spawn(p);continue
  }
  if(this.control===p.id)continue;
  let u=p.bot?this.bot(p):inputs[p.id]||{yaw:p.yaw,pitch:p.pitch};

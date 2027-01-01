@@ -85,6 +85,14 @@ For an automated deployment check, run `node tools/check-public.cjs https://YOUR
 
 If the menu loads but joining fails, check the WebSocket upgrade request to `/match` and the origin of the page. If the browser reports a room asset mismatch, refresh both clients from the same host and rebuild any standalone copy.
 
+### Duel verdicts
+
+[verdict.js](../Turmalin/dist/verdict.js) owns pair tracking, the six-second ballot and the spectator clock. The host tracks reciprocal attacks within 8 m. A gap over 2.1 s, leaving reach, death or entering DropIn breaks the exchange. At least two distinct attack ticks per side and a direct finishing hit are required. The initial qualifying duration is 5 s. Early and repeated contenders raise the threshold, while quiet stretches lower it to a minimum of 3 s. A separate 180 s lockout limits the frequency even in a crowded room.
+
+The client sends bounded manual view deltas with the active ballot number. They are never repeated as held input. The host scores paired travel in opposite directions and keeps one mutable vote per human slot. The local edge colour previews that choice. Snapshots contain totals, the outcome and the spectator deadline. Connection loss drops that vote and the affected slot remains unavailable until the verdict or penalty ends. Rooms have no persistent identity across reconnects.
+
+Run `node tests/verdict.cjs` to check the timing, motion filter, network snapshots and eventual spawn. The [Herald brief](../design/audio/verdict/REQUEST.md) lists the optional recordings. Existing calls play when a key is missing.
+
 ## Audio
 
 Falling stones push air through their vents. The low rumble and metallic scrape follow the moving formation, growing as it accelerates and passes nearby. A bass impact and three returning echoes mark contact. The controller hears the drop in the center of the stereo field. The Sound effects setting controls both phases.

@@ -11,6 +11,8 @@ function pack(w,full){
  let extra={caught:w.players.filter(p=>p.held).map(p=>[p.id,p.held]),bombs:w.bombs,wards:w.wards,guides:w.players.filter(p=>p.guide).map(p=>[p.id,p.guide]),riders:w.players.filter(p=>p.ride).map(p=>[p.id,p.ride]),t:w.t,doors:w.doors.map(d=>d.open),baseY:w.baseY,returns:w.returns.map(b=>b.y),time:w.time,score:w.score,goal:w.goal,over:w.over,topOut:w.topOut,control:w.control,cursor:w.cursor,drops:w.drops,end:w.end,items:w.items,mines:w.mines,hooks:w.hooks,sentries:w.sentries,rounds:w.rounds,spears:w.spears,ammo:w.ammo,events:w.events};
  for(const p of w.players)if(p.unseal)(extra.unseals??=[]).push([p.id,p.unsealKey,p.unseal]);
  for(const p of w.players)if(p.rigTicks)(extra.rigs??=[]).push([p.id,p.rigId,p.rigTicks]);
+ if(w.verdict)extra.verdict=w.verdict;
+ if(w.exile)extra.exile=w.exile;
  if(w.over)extra.stats=w.players.map(p=>p.stats);
  if(full){extra.cells=w.cells;extra.roster=w.players.map(p=>[p.name,p.bot])}
  let body=encode.encode(JSON.stringify(extra,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v));
@@ -41,6 +43,9 @@ function sanitize(u){
  for(let k of ['x','z','dx','dz','rot'])v[k]=[-1,1].includes(u[k])?u[k]:0;
  for(let k of flags)v[k]=!!u[k];
  if(Array.isArray(u.spear)&&u.spear.length===2&&u.spear.every(n=>Number.isFinite(n)&&Math.abs(n)<=game.R))v.spear=u.spear.slice();
+ // Ballots use fresh manual look samples only. Held inputs cannot repeat them.
+ if(Array.isArray(u.look)&&u.look.length===3&&Number.isSafeInteger(u.look[0])&&
+    u.look.every(Number.isFinite)&&Math.max(Math.abs(u.look[1]),Math.abs(u.look[2]))<=.32)v.look=u.look.slice();
  v.launcher=[5,6,7].includes(u.launcher)?u.launcher:0;
  v.cut=u.cut===1||u.cut===2?u.cut:0;
  for(let k of ['sxCut','syCut'])v[k]=Number.isFinite(u[k])?game.clamp(u[k],-1,1):0;
@@ -50,16 +55,22 @@ class Host{
  constructor(count=50,skill=1){
  this.w=new game.World(count,skill);this.clients=new Map();this.history=[];this.dirty=true;this.lastRev=-1;this.finished=false
  }
+ available(p){
+ const w=this.w;
+ return p.bot&&w.exile?.id!==p.id&&!(w.verdict?.loser===p.id&&!w.verdict.result)
+ }
+ hasSpace(){return !this.finished&&this.w.players.some(p=>this.available(p))}
  join(id,conf){
  if(this.clients.has(id)||this.finished)return null;
- let w=this.w,slots=w.players.filter(p=>p.bot);
+ let w=this.w,slots=w.players.filter(p=>this.available(p));
  if(!slots.length)return null;
  let balance=slots.reduce((a,p)=>a+(p.team?1:-1),0);
- let p=slots.find(p=>p.team===(balance>0?1:0))||slots[0];setup(p,conf);w.spawn(p);this.dirty=true;
+ let p=slots.find(p=>p.team===(balance>0?1:0))||slots[0];w.court.forget(p.id);setup(p,conf);w.spawn(p);this.dirty=true;
  this.clients.set(id,{p,queue:[],ack:-1,last:-1});return p.id
  }
  leave(id){
  let c=this.clients.get(id);if(!c)return;
+ this.w.court.forget(c.p.id);this.w.court.ballots.delete(c.p.id);
  if(this.w.control===c.p.id)this.w.exit();
  this.w.bombs=this.w.bombs.filter(b=>b.owner!==c.p.id);
  this.w.disarm(c.p.id);c.p.spearCount=0;c.p.nextRole=-1;c.p.bot=true;c.p.name=game.actor(c.p.id).name;this.clients.delete(id);this.dirty=true
@@ -92,7 +103,7 @@ class Host{
  w.events.length=0;this.finished=w.over
  }}
 }
-return {Host,pack,unpack,setup,safeName,version:'25/'+game.Room.version}
+return {Host,pack,unpack,setup,safeName,version:'26/'+game.Room.version}
 })();
 if(typeof module!=='undefined')module.exports=Net;
 

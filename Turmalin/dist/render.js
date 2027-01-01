@@ -4613,7 +4613,7 @@ function frame(p,dt,u){
  renderer.render(scene,god?topView:camera);
  if(!god)refract();
  if(god){renderer.clippingPlanes=[];scene.fog.density=.0108;scene.background.set(sky)}
- if(!god&&!p.dead&&!p.blade&&!settings.hideWeapon){
+ if(!god&&!p.dead&&!p.blade&&!p.observer&&!settings.hideWeapon){
  let type=Sim.gunType(p);
  if(model!==p.form+':'+type){model=p.form+':'+type;weapon(p.form,type)}
  if(type===7&&w.hooks.some(h=>h.owner===p.id&&h.reel))rotor.rotation.z+=dt*8;

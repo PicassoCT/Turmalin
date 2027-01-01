@@ -484,6 +484,7 @@ function manual(exit){
  <p>Trapper 4 fires a four-round harpoon. Hold fire to reel. Move or drop to drag your catch. The line stays attached until either fighter dies, a blade (2) cuts the cable or a Railgun hits it. Cover and shields pause the pull. A hooked fighter can still shoot. Press 5 on firm ground to build a sentry for 45 rounds. One per Trapper, 42 seconds, 22 m range. Shots can destroy it.</p>
  <p>Trappers can aim at the center opening of any settled face within 6.5 m and press G to seal it. To reopen it, keep your feet on a surface and aim at the same hatch while holding G for ${Sim.unsealTicks*Sim.dt} seconds. Releasing G, losing your footing or aiming away cancels the attempt. Both sides lock together. A seal requires a clear doorway. Every seventh cube carries a floating mechanism. The central floor opening goes straight through.</p>
  <p>Warriors select rockets with 4 or bouncing grenades with 5. Hold right-click on 4 to charge a heavy rocket. Release to fire at any charge, or hold for ten seconds to fire automatically. Each shot uses 30 rounds. A direct hit while charging detonates it on you. The first second carries a normal payload. Damage and blast width then increase until launch. The primary rocket leads the stack. Four sections lock in behind it as you charge. Watch for a red nose flare. Shoot down incoming heavy rockets before the 24 m wide blast reaches you. The shockwave can fling survivors off a ledge. Right-click on 5 fires a sticky charge (15 rounds). It arms after 0.75 seconds, triggers on nearby enemies and expires when you die. Shoot incoming projectiles to detonate them. Cover blocks the blast. Kills recover enemy ammo into reserve up to 90 rounds total. Walk toward your team's gate to open it. Its field blocks shots both ways. Ride your base for ammo. Mines cost 60 rounds, or 50 for trappers. Shoot enemy mines to disarm them. Green drops heal, blue protects, gold boosts speed. Check inside rooms for buried drops.</p>
+ <p>After a long duel the arena can judge the fallen. Shake your view left and right for life, or nod up and down for death. The green or red rim shows your vote. Keep moving to change it before time runs out. A tie grants life. Death means watching your team for 60 seconds. Click to follow another ally.</p>
  <p>The shaft starts empty. Race to the orange DropIn platform to start building. DropIn moves to the highest settled roof. Both bases follow one storey below that roof, starting at the lowest gallery. Use a Huntjump through an open ceiling hatch to reach the flag. Cyan express lifts stop every fourth level. Orange locals stop on every gallery. The blue DropOut flag sits inside the lowest settled room. While the shaft is empty, hold W during the return launch to reach the east gallery. A teammate can defend DropIn without replacing you. An enemy capture sends you to the blue DropOut flag. Each reign lasts up to 25 seconds.</p>
  <dl><dt>Arrow keys</dt><dd>Orbit and tilt the view</dd><dt>Wheel</dt><dd>Zoom toward the stone</dd><dt>W A S D</dt><dd>Position rooms</dd><dt>Q E / R Z</dt><dd>Turn / tip on two axes</dd><dt>Space / X</dt><dd>Fast Fall / relinquish</dd></dl>
  <p>Each enemy crushed beneath your falling stone earns you one spear. While controlling DropIn, aim with the mouse and left-click to throw. Lead moving targets. Roofs, hatches and falling stones can intercept the spear. Unspent spears stay yours for the match.</p>
@@ -640,7 +641,7 @@ function playEvent(e){
  if(e[0]==='shot'&&id===e[1]&&online&&predictions.delete(e[6]))e.predicted=true;
  arena.event(e,id);
  let [k,a,b,n,head]=e,p=w.players[id],mine=a===id;
- if(opts.sound&&!paused&&!ending&&!document.hidden)combat?.event(e,p,w.players);
+ if(opts.sound&&!paused&&!ending&&!document.hidden)combat?.event(e,watching()?watchTarget():p,w.players);
  let vol=k==='bang'?1/(1+Math.hypot(p.x-a,p.z-n)*.12):w.players[a]?1/(1+Sim.dist(p,w.players[a])*.2):0;
  if(k==='rigDenied'&&mine)say({core:'ENTER A FLOATING-CORE CHAMBER',ammo:'CRUCIBLE   /   NEED 60 ROUNDS AND A READY WEAPON',busy:'CRUCIBLE ALREADY ARMED'}[b],1.45);
  else if(k==='armed'&&mine){say('CRUCIBLE ARMED   /   6 S',1.1);sample('bolt',.58,.63)}
@@ -844,7 +845,7 @@ let cradleGlance=false,glancePhase=0;
 let acc=0,roomName='',startTime=0;
 function start(count,room){
  online=!!count;if(!online)id=0;
- roomName=room||'';w=new Sim.World(lesson?2:count||opts.count,opts.skill);w.remote=online;
+ roomName=room||'';w=new Sim.World(lesson?2:count||opts.count,opts.skill);w.remote=online;w.noVerdicts=!!lesson;preview=null;watchId=-1;
  Net.setup(w.players[id],opts);
  launcher=0;spiral=blade=false;predictions.clear();seq=0;pending=[];outbox=[];frames=[];lastSnap=0;acc=0;feed=[];lastLayer=null;damage=hit=kick=frag=0;startTime=performance.now();
  // A single waking glance in solo play. Use the actual aim direction so
@@ -865,7 +866,7 @@ function receive(ack,s){
  let prev=w.players[id],time=performance.now(),p=s.players[id],reset=!!prev.dead!==!!p.dead||s.control!==w.control;
  if(s.cells)w.syncRooms(s.cells);
  if(s.roster)s.roster.forEach(([name,bot],i)=>Object.assign(w.players[i],{name:Net.safeName(name),bot}));
- for(let k of ['t','time','score','goal','over','topOut','control','cursor','drops','end','items','mines','hooks','sentries','bombs','wards','rounds','spears','ammo'])w[k]=s[k];
+ for(let k of ['verdict','exile','t','time','score','goal','over','topOut','control','cursor','drops','end','items','mines','hooks','sentries','bombs','wards','rounds','spears','ammo'])w[k]=s[k];
  w.updateLifts(s.baseY,s.returns,s.doors);
  for(let b of w.lifts)b.dy=b.dx=b.dz=0;
  pending=pending.filter(u=>u.seq>ack);
@@ -1046,6 +1047,11 @@ window.addEventListener('wheel',e=>{
 },{passive:false});
 let pointerX=0,pointerY=0;
 view.onmousedown=e=>{if(bench)return;if(ungrabbed&&w&&!ending){resume();return}if(!w||paused||ending)return;pointerX=e.clientX;pointerY=e.clientY;audio();
+ if(watching()){
+  if(!locked){capture();drag=true}
+  if(e.button===0)watchTarget(true);
+  return
+ }
  if(id===w.control){
  if(!locked)pointerAim={x:e.clientX,y:e.clientY};
  if(e.button===0&&w.players[id].spearCount){
@@ -1072,6 +1078,7 @@ document.addEventListener('mousemove',e=>{
  if(!w||paused||ending)return;
  if(id===w.control){
  let aim=keeperAim();
+ castLook((e.movementX||0)*.0021,(e.movementY||0)*.0021);
  aim.x=clamp(locked?aim.x+(e.movementX||0):e.clientX,0,innerWidth);
  aim.y=clamp(locked?aim.y+(e.movementY||0):e.clientY,0,innerHeight);
  return
@@ -1087,6 +1094,7 @@ document.addEventListener('mousemove',e=>{
  return
  }
  let scale=.0021*opts.sens*(blade?1:ads?(Sim.gunType(w.players[id])===4?.31:.64):1);
+ castLook(dx*.0021*opts.sens,dy*.0021*opts.sens);
  yaw=(yaw+dx*scale)%(2*Math.PI);pitch=clamp(pitch-dy*scale,-1.52,1.52)
 });
 window.addEventListener('keydown',e=>{
@@ -1130,7 +1138,105 @@ window.addEventListener('keyup',e=>{
  if(e.code==='Space'&&keys.Space&&w&&!paused&&!ending&&w.control!==id)edge.launch=1;
  if(e.code==='Digit6'&&keys.Digit6&&!paused)edge.arm=1;
  delete keys[e.code];if(e.code==='Tab')tab=false});
+// Collect voluntary camera motion before recoil, camera shake, killcam and
+// spectator tracking. Only compact deltas from an active poll leave the client.
+let preview=null,watchId=-1;
+function ballot(){
+ const v=w.verdict;
+ if(!ArenaVerdict.open(v,w.t))return null;
+ if(!preview||preview.id!==v.id)preview={id:v.id,motion:new ArenaVerdict.Motion(),x:0,y:0};
+ return preview
+}
+function castLook(dx,dy){
+ if(!w.verdict||paused||document.hidden)return;
+ const b=ballot();
+ if(b){b.x+=dx;b.y+=dy}
+}
+function takeLook(){
+ const b=ballot();
+ if(!b||(!b.x&&!b.y))return;
+ const k=.32/Math.max(.32,Math.abs(b.x),Math.abs(b.y));
+ const x=clamp(b.x*k,-.32,.32),y=clamp(b.y*k,-.32,.32);
+ b.x=b.y=0;b.motion.add(x,y);
+ return [b.id,x,y]
+}
+function watching(){
+ const v=w.verdict;
+ return w.exile?.id===id||v?.loser===id&&!v.result&&w.t>=v.until-ArenaVerdict.windowSeconds+Sim.respawnTime
+}
+function watchTarget(next=false){
+ const me=w.players[id],n=w.players.length;
+ if(watchId<0)watchId=id;
+ for(let i=0;i<n;i++){
+  const q=w.players[(watchId+i+(next?1:0))%n];
+  if(q!==me&&q.team===me.team&&!q.dead&&q.id!==w.control){watchId=q.id;return q}
+ }
+ // No living ally at present. The only other vantage is a fixed home camera.
+ const b=w.lifts[me.team];
+ return {...me,x:b.x,y:b.y+1,z:b.z,yaw:me.team?Math.PI:0,pitch:-.16,
+  vx:0,vy:0,vz:0,dead:0,crouch:false,wall:0,blade:false,strike:0,observer:true}
+}
+function watchView(dt){
+ const X=innerWidth,Y=innerHeight,q=watchTarget();
+ combat?.update(w,q,opts.sound&&!paused&&!document.hidden);
+ arena.frame(q,dt,{x:0,z:0});
+ g.clearRect(0,0,X,Y);
+ const until=w.exile?.until;
+ rect(0,Y-66,X,66,'rgba(3,10,14,.86)');
+ rect(0,Y-66,X*(until?clamp((until-w.t)/ArenaVerdict.penalty,0,1):1),2,until?'#ff5445':orange);
+ text(until?'SPECTATING   /   '+Math.ceil(until-w.t)+' S':'AWAITING VERDICT',24,Y-33,19,white,'left');
+ text(q.observer?'HOME BASE':q.name,X/2,Y-33,21,colors[q.team]);
+ if(X>680)text('CLICK   /   NEXT ALLY',X-24,Y-33,16,white,'right');
+ if(tab)board(X,Y)
+}
+function verdictHud(){
+ const v=w.verdict;
+ if(!v)return;
+ const X=innerWidth,Y=innerHeight,choice=v.result||ballot()?.motion.choice||0;
+ const green='#64f8b1',red='#ff665a',ink=choice>0?green:choice<0?red:'#ebc58b';
+ if(choice){
+  const reach=Math.min(74,Y*.1);
+  for(const [x,y,a,b] of [[0,0,reach,0],[X,0,X-reach,0],[0,0,0,reach],[0,Y,0,Y-reach]]){
+   const fade=g.createLinearGradient(x,y,a,b);
+   fade.addColorStop(0,ink+'6a');fade.addColorStop(.33,ink+'21');fade.addColorStop(1,ink+'00');
+   rect(Math.min(x,a),Math.min(y,b),x===a?X:reach,y===b?Y:reach,fade)
+  }
+ }
+ const remain=clamp((v.until-w.t)/ArenaVerdict.windowSeconds,0,1);
+ g.save();g.translate(X/2,58);
+ const k=Math.min(1,(X-18)/412,Y/530);g.scale(k,k);
+ // Keep the crosshair, weapon and lower Huntjump bar clear.
+ const bg=g.createLinearGradient(-206,0,206,0);
+ for(const [s,c] of [[0,'#03090c00'],[.11,'#03090ce8'],[.89,'#03090ce8'],[1,'#03090c00']])bg.addColorStop(s,c);
+ rect(-206,0,412,62,bg);
+ const name=Net.safeName(v.name);
+ if(v.result){
+  text(name+(v.result>0?'   /   LIVES':'   /   DIES   ·   60 S'),0,20,20,ink);
+  text(v.life+'  LIFE      /      '+v.death+'  DEATH',0,43,15,white)
+ }else{
+  text('JUDGE   /   '+name+'     ·     '+Math.ceil(remain*ArenaVerdict.windowSeconds)+' S',0,16,17,'#f2dfbe');
+  if(choice===1)rect(-148,31,136,23,'#214b41');
+  if(choice===-1)rect(12,31,136,23,'#5a2527');
+  text('SHAKE   /   LIFE',-80,42,16,green);
+  text('NOD   /   DEATH',80,42,16,red);
+  // Draw arrows explicitly because the condensed display font lacks them.
+  for(const [x,angle,color] of [[-158,0,green],[158,Math.PI/2,red]]){
+   g.save();g.translate(x,42);g.rotate(angle);g.strokeStyle=color;g.lineWidth=1.6;
+   g.beginPath();g.moveTo(-9,0);g.lineTo(9,0);
+   for(const a of [-1,1]){g.moveTo(5*a,-4);g.lineTo(9*a,0);g.lineTo(5*a,4)}
+   g.stroke();g.restore()
+  }
+ }
+ rect(-162,60,324,2,'#b3a5814d');rect(-162,60,324*(v.result?1:remain),2,ink);
+ g.restore()
+}
 function input(){
+ if(w.verdict)castLook(((keys.ArrowRight||0)-(keys.ArrowLeft||0))*.044,((keys.ArrowDown||0)-(keys.ArrowUp||0))*.033);
+ const look=w.verdict?takeLook():undefined;
+ if(watching()){
+  edge={};stroke=release=null;fire=heavyHeld=ads=false;
+  return {yaw,pitch,seq:++seq,x:0,z:0,look}
+ }
  if(cradleGlance){
   if(fire||heavyHeld||edge.heavy||ads||stroke||keys.ArrowUp||keys.ArrowDown||!opts.motion)cradleGlance=false;
   else{
@@ -1142,7 +1248,7 @@ function input(){
  }
  if(!paused&&w.control!==id){yaw+=((keys.ArrowRight||0)-(keys.ArrowLeft||0))*.044;pitch=clamp(pitch+((keys.ArrowUp||0)-(keys.ArrowDown||0))*.033,-1.52,1.52)}
  let a=edge,attack=release;edge={};release=null;
- return {yaw,pitch,blade,spiral,launcher,heavy:heavyHeld||!!a.heavy,sticky:!!a.sticky,mirror:!!a.Digit7,rig:!!a.Digit6,prime:!!keys.Digit6,arm:!!a.arm,sentry:!!a.sentry,spear:a.spear,draw:!!stroke,...attack,seq:++seq,x:(keys.KeyD||0)-(keys.KeyA||0),z:(keys.KeyW||0)-(keys.KeyS||0),run:!!(keys.ShiftLeft||keys.ShiftRight),wind:!!keys.Space&&w.control!==id,launch:!!a.launch,ads:ads&&!blade,block:ads&&blade,crouch:!!(keys.KeyC||keys.ControlLeft),reload:!!a.KeyR,fire:fire&&!blade,trap:!!a.KeyT,hatch:!!a.KeyG,unseal:!!keys.KeyG,skill:!!a.KeyF,use:!!a.KeyE,
+ return {yaw,pitch,look,blade,spiral,launcher,heavy:heavyHeld||!!a.heavy,sticky:!!a.sticky,mirror:!!a.Digit7,rig:!!a.Digit6,prime:!!keys.Digit6,arm:!!a.arm,sentry:!!a.sentry,spear:a.spear,draw:!!stroke,...attack,seq:++seq,x:(keys.KeyD||0)-(keys.KeyA||0),z:(keys.KeyW||0)-(keys.KeyS||0),run:!!(keys.ShiftLeft||keys.ShiftRight),wind:!!keys.Space&&w.control!==id,launch:!!a.launch,ads:ads&&!blade,block:ads&&blade,crouch:!!(keys.KeyC||keys.ControlLeft),reload:!!a.KeyR,fire:fire&&!blade,trap:!!a.KeyT,hatch:!!a.KeyG,unseal:!!keys.KeyG,skill:!!a.KeyF,use:!!a.KeyE,
  orbit:(keys.ArrowRight||0)-(keys.ArrowLeft||0),tiltView:(keys.ArrowUp||0)-(keys.ArrowDown||0),
  dx:(a.KeyD||0)-(a.KeyA||0),dz:(a.KeyS||0)-(a.KeyW||0),rot:(a.KeyE||0)-(a.KeyQ||0),tilt:!!a.KeyR,roll:!!a.KeyZ,exit:!!a.KeyX,drop:!!a.Space}
 }
@@ -1437,7 +1543,11 @@ function combatHud(p,X,Y,now){
 function display(now,dt){
  let X=innerWidth,Y=innerHeight,cx=X/2,cy=Y/2,p=w.players[id],god=w.control===id,c=colors[p.team];
  g.clearRect(0,0,X,Y);
- let vignette=g.createRadialGradient(cx,cy,Y*.29,cx,cy,Math.max(X,Y)*.61);vignette.addColorStop(0,'#0000');vignette.addColorStop(1,damage>.08?'rgba(181,9,3,'+Math.min(.95,damage+.22)+')':p.hp<30?'#780400bd':'#04080a97');rect(0,0,X,Y,vignette);
+ let vignette=g.createRadialGradient(cx,cy,Y*.29,cx,cy,Math.max(X,Y)*.61);vignette.addColorStop(0,'#0000');// Keep hit feedback visible without borrowing the opposite ballot colour.
+ if(w.verdict){
+  vignette.addColorStop(1,damage>.08||p.hp<30?'rgba(181,99,29,'+Math.min(.4,damage*.28+.13)+')':'#04080a97')
+ }else vignette.addColorStop(1,damage>.08?'rgba(181,9,3,'+Math.min(.95,damage+.22)+')':p.hp<30?'#780400bd':'#04080a97');
+ rect(0,0,X,Y,vignette);
  damage*=Math.exp(-dt*3);hit*=Math.exp(-dt*7);kick*=Math.exp(-dt*12);frag*=Math.exp(-dt*3);
  if(!god){
 
@@ -1469,10 +1579,10 @@ function display(now,dt){
  marker(w.entry.x,w.entry.y+4.7,w.entry.z,defend?'Defend DropIn':'DropIn',defend?c:orange);marker(w.outlet.x,w.outlet.y+4.7,w.outlet.z,'DropOut',colors[0]);
  for(let lift of w.lifts.slice(2,w.flagLift))if((p.y<0||Sim.dist(p,lift)<16)&&Math.abs(p.y-lift.y)<28)marker(lift.x,lift.y+1,lift.z,lift.k==='express'?'Express':'Local',white);
  for(let b of w.returns)if(Math.abs(p.z)>37&&b.z*p.z>0&&p.y<w.baseY-1){
- if(p.lift===b.index)text('RETURNING TO BASE',cx,89,17,colors[b.team]);
+ if(p.lift===b.index)text('RETURNING TO BASE',cx,w.verdict?137:89,17,colors[b.team]);
  else marker(b.x,b.y+1,b.z,'Return lift',colors[b.team])
  }
- if(p.lift>=2&&p.lift<w.flagLift)text((w.lifts[p.lift].k==='express'?'EXPRESS':'LOCAL')+'   /   '+Math.max(0,Math.round(p.y/8))+' OF 32',cx,89,17,white);
+ if(p.lift>=2&&p.lift<w.flagLift)text((w.lifts[p.lift].k==='express'?'EXPRESS':'LOCAL')+'   /   '+Math.max(0,Math.round(p.y/8))+' OF 32',cx,w.verdict?137:89,17,white);
  if(Sim.dist(p,w.entry)<2.6&&Math.abs(p.y-w.entry.y)<2)say(defend?'DEFEND DROPIN':'E   /   TAKE DROPIN',.15);
  if(!p.dead){
  g.save();g.translate(cx,cy);let gap=ads?3:6+kick*7;
@@ -1516,10 +1626,10 @@ function display(now,dt){
  }else if(hatch)text('G   /   SEAL HATCH',cx,cy-57,16,white);
  else if(X>680)text('G  HATCH',X*.5,Y-114,13,'#c7eaea')
  }
- if(!lesson&&!w.cells.length&&!w.cursor&&!w.drops.length&&now-startTime<14000)text('FOLLOW THE GALLERY   /   JUMP ON DROPIN TO BUILD',cx,86,16,orange);
- else if(!lesson&&p.lift>=0&&p.lift<2&&now-startTime<5500)text('WASD   MOVE     HOLD SPACE   HUNTJUMP     V   BLADE     P   MENU     F8   SHOT',cx,86,16);
+ if(!lesson&&!w.verdict&&!w.cells.length&&!w.cursor&&!w.drops.length&&now-startTime<14000)text('FOLLOW THE GALLERY   /   JUMP ON DROPIN TO BUILD',cx,86,16,orange);
+ else if(!lesson&&!w.verdict&&p.lift>=0&&p.lift<2&&now-startTime<5500)text('WASD   MOVE     HOLD SPACE   HUNTJUMP     V   BLADE     P   MENU     F8   SHOT',cx,86,16);
  }else{
- rect(0,cy-66,X,132,dark);text('FALLEN',cx,cy-19,42,orange);text('RETURNING IN '+p.dead.toFixed(1),cx,cy+27,20)
+ rect(0,cy-66,X,132,dark);text('FALLEN',cx,cy-19,42,orange);text(w.verdict?.loser===id&&!w.verdict.result?'AWAITING VERDICT':'RETURNING IN '+p.dead.toFixed(1),cx,cy+27,20)
  }
  }else{
  let d=w.landing();blueprint(d);let c=d.valid?'#65ffe6':orange;
@@ -1602,7 +1712,7 @@ function killcam(p){
  }else g.clearRect(0,0,X,Y);
  rect(0,0,X,54,'#040a12d9');rect(0,Y-54,X,54,'#040a12d9');
  rect(27,22,9,9,orange);text(finish?'REPLAY   /   '+arena.fatal():'REPLAY   /   YOUR VIEW',46,27,17,white,'left');
- text('RETURNING  '+p.dead.toFixed(1)+' S',X-28,27,17,white,'right');
+ text(w.verdict?.loser===id&&!w.verdict.result?'AWAITING VERDICT':'RETURNING  '+p.dead.toFixed(1)+' S',X-28,27,17,white,'right');
  if(X>680)text('L    /    '+(p.nextRole>=0?'NEXT  '+roles[p.nextRole]:'CHANGE CLASS'),28,Y-27,15,white,'left');
  text(killer||'THE SHAFT',X*.5,Y-27,19,white);
  rect(0,Y-56,X,2,'#303439');rect(0,Y-56,X*progress,2,orange);
@@ -1610,7 +1720,7 @@ function killcam(p){
 let bench=null;
 function beginTest(){
  panel.close();home.hidden=true;
- w=new Sim.World(50,1);id=0;online=paused=ending=false;clear();
+ w=new Sim.World(50,1);w.noVerdicts=true;id=0;online=paused=ending=false;clear();
  bench={t:0,prev:0,frames:[],minScale:1,acc:0};
  try{
  for(let l=0;l<32;l++)for(let n=0;n<100;n++){
@@ -1693,6 +1803,13 @@ function loop(now){
  acc+=dt;
  while(acc>=Sim.dt&&!ending){u=advance();acc-=Sim.dt}
  if(online)interpolate(now);
+ if(watching()){
+  if(!replaying||film.length){emptyFilm();replaying=true}
+  watchView(dt);verdictHud();
+  if(shotPending){shotPending=false;saveFrame()}
+  requestAnimationFrame(loop);return
+ }
+ watchId=-1;
  railHum(w.players[id]);huntHum(w.players[id]);stoneMotion(w.players[id]);fallingSpears(w.players[id]);
  let p=w.players[id];if(!p.dead){p.yaw=yaw;p.pitch=pitch}
  if(!online||lastSnap){
@@ -1716,7 +1833,7 @@ function loop(now){
  }else{p.x+=p.vx*acc;p.z+=p.vz*acc;p.y+=p.vy*acc}
  }
  arena.frame(p,dt,u);p.x=x;p.y=y;p.z=z;p.strike=strike;display(now,dt);
- if(lesson)teachHud();else killcam(p);
+ if(lesson)teachHud();else{killcam(p);verdictHud()}
  if(shotPending){shotPending=false;saveFrame()}
  }
  requestAnimationFrame(loop)

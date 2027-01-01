@@ -8,6 +8,9 @@ const ArenaHerald=(()=>{
  };
  return function ArenaHerald(ac,mix,bank,decode){
   const buffers={},rotation={};
+  // Placeholders use the same arena voice until the three new takes land.
+  const calls={...phrases,verdict:[bank.verdict?'verdict':'fast1'],
+   mercy:[bank.mercy?'mercy':'tide1'],exile:[bank.exile?'exile':'ember1']};
   let team=-1,lastFall=-1,nextFast=0,voice=null;
   function stop(){
    if(!voice)return;
@@ -19,7 +22,7 @@ const ArenaHerald=(()=>{
    stop();team=lastFall=-1;nextFast=0
   }
   function play(kind){
-   const list=phrases[kind],index=rotation[kind]||0,key=list[index];
+   const list=calls[kind],index=rotation[kind]||0,key=list[index];
    rotation[kind]=(index+1)%list.length;
    const source=ac.createBufferSource(),level=ac.createGain();
    source.buffer=buffers[key]||(buffers[key]=decode(bank[key],16000));
@@ -33,7 +36,7 @@ const ArenaHerald=(()=>{
    return kind
   }
   function update(w,events,audible,initial=false){
-   let removed=0,changed=false,fast=false;
+   let removed=0,changed=false,fast=false,verdict;
    // Network packets may carry several captures. Only call the last team.
    // A neutral gap does not forget the team that last held DropIn.
    function observe(owner){
@@ -44,6 +47,7 @@ const ArenaHerald=(()=>{
    }
    for(const e of events){
     if(e[0]==='dissolve')removed+=e[2].length;
+    if(e[0]==='verdict')verdict=e[1];
     if(e[0]==='in')observe(e[1])
    }
    observe(w.control);
@@ -58,6 +62,8 @@ const ArenaHerald=(()=>{
    if(initial)return;
    if(removed)return play(removed>100?'multi':'layer');
    if(w.over||voice?.kind==='layer'||voice?.kind==='multi')return;
+   if(verdict!==undefined)return play(!verdict?'verdict':verdict>0?'mercy':'exile');
+   if(['verdict','mercy','exile'].includes(voice?.kind))return;
    if(changed)return play(team?'ember':'tide');
    if(fast&&!voice&&ac.currentTime>=nextFast){
     nextFast=ac.currentTime+16;

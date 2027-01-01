@@ -120,6 +120,21 @@ Every class also carries Spiral. Tracers overlap as it spins up, and solid impac
 
 **Block.** Hold right-click with the Fang. Face within 55° of the incoming shot or attacker. Normal bullets, including Spiral and sentry fire, glance off harmlessly. A successful melee block stops the entire attack, protecting everyone farther along the swing. Drawing or striking opens the guard. Railgun beams, explosives and attacks outside the guard angle still get through. Active blades can clash.
 
+### The arena judges
+
+A long close-range duel can put the fallen fighter’s fate to a six-second vote. The fight continues. Everyone at a keyboard can vote, including the duelists and the DropIn controller. Bots abstain.
+
+| Move the view | Rim | Outcome |
+| --- | --- | --- |
+| Shake left and right | Green | Life. The fighter returns when the vote closes. |
+| Nod up and down | Red | Death. The fighter spends the next 60 seconds watching allies. |
+
+Use the mouse or arrow keys. You need to reverse direction. A single turn or gun kick won’t count. A stronger gesture on the other axis can change your choice. The rim shows your own choice until the result appears. Only votes cast count. Ties and silence grant life.
+
+The usual killcam plays while the vote is open. If you have to watch, click to cycle through living teammates. **L** still lets you choose your next class. The original kill counts once either way.
+
+Only a sustained exchange between opponents within eight metres qualifies. At least one duelist must be human. The arena waits at least three minutes between votes. It asks for longer exchanges during frequent fights and relaxes that requirement during quiet periods.
+
 ### Classes
 
 The Warrior carries a Vesper rifle and can harden its armor. Use 4 for a rocket travelling at 16 m/s for up to seven seconds, or 5 for a bouncing grenade with a 2.35-second fuse. Each uses six or four rounds respectively. A direct hit or a bullet interception detonates either. Blast radii are 7.2 m and 6 m. Cover blocks damage, and an interceptor owns the resulting blast. Stay clear of your own splash damage.

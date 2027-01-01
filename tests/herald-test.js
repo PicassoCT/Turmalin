@@ -39,7 +39,8 @@ function check(t,expected,enabled=true,initial=false){
  assert.equal(started.length-before,expected?1:0,'one source per accepted cue at '+t);
  if(expected){
   assert(herald.active());
-  assert.equal(started.at(-1).buffer.key.replace(/\d+$/,''),expected)
+  const fallback={verdict:'fast',mercy:'tide',exile:'ember'};
+  assert.equal(started.at(-1).buffer.key.replace(/\d+$/,''),bank[expected]?expected:fallback[expected]||expected)
  }
  w.events.length=0
 }
@@ -109,5 +110,11 @@ for(const [index,layers] of [1,2,1].entries()){
  check(end-.05);assert(herald.active(),'leave a decisive clear audible until its last syllable');
  check(end+.05);assert(!herald.active())
 }
+begin();
+for(const [t,value,label] of [[185,0,'verdict'],[191,1,'mercy'],[374,0,'verdict'],[380,-1,'exile']]){
+ w.event('verdict',value);check(t,label)
+}
+w.event('verdict',0);check(461,undefined,false);
+w.event('verdict',0);check(462,undefined,true,true);
 assert.equal(new Set(started.map(s=>s.buffer.key)).size,keys.size,'all recorded variants should rotate into play');
 console.log('Pass: arena herald, team changes, first snapshots, Fast Fall cooldown, mute and decisive layer clears');

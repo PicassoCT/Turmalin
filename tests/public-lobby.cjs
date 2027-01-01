@@ -9,6 +9,7 @@ process.env.TURMALIN_PUBLIC_SLOTS='10';
 delete process.env.GAME_ORIGIN;
 class Host{
  constructor(count){this.clients=new Map();this.w={players:new Array(count)}}
+ hasSpace(){return this.clients.size<this.w.players.length}
  join(s){
   if(this.finished||this.clients.size>=this.w.players.length)return null;
   this.clients.set(s,{});return this.clients.size-1

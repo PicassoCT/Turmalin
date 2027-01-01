@@ -22,7 +22,7 @@ function findRoom(u){
   let best;
   for(const entry of rooms){
    const r=entry[1];
-   if(r.listed&&r.clients.size<r.w.players.length&&(!best||r.clients.size>best[1].clients.size))best=entry
+   if(r.listed&&r.hasSpace()&&(!best||r.clients.size>best[1].clients.size))best=entry
   }
   if(best)return best;
   do{key=randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(key))
