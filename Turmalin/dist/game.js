@@ -505,7 +505,7 @@ function settings(exit){
  <label>Adaptive detail · 30 FPS <input type="checkbox" id="adaptive" ${opts.adaptive?'checked':''}></label>
  <label>PBR shading <input type="checkbox" id="pbr" ${opts.pbr?'checked':''}></label>
  <label>Normal maps <input type="checkbox" id="normals" ${opts.normals?'checked':''}></label>
- <label>Ambient occlusion (SSAO) <input type="checkbox" id="ao" ${opts.ao?'checked':''}></label>
+ <label>Ambient occlusion (baked + SSAO) <input type="checkbox" id="ao" ${opts.ao?'checked':''}></label>
  <label>Camera motion <input type="checkbox" id="motion" ${opts.motion?'checked':''}></label>
  <label>Sound effects <input type="checkbox" id="audio" ${opts.sound?'checked':''}></label>
  <label>Menu &amp; shaft music <input type="checkbox" id="music" ${opts.music?'checked':''}></label>
@@ -1949,7 +1949,7 @@ function endTest(cancel=false){
  ['Frames at or below 30 FPS',fails+' / '+n],
  ['Final render size',size],['Lowest render scale',Math.round(b.minScale*opts.quality*100)+'%']
  ];
- modal(fails?'Below target':'Above 30 FPS','<p>50 players · 3,144 rooms · 15 seconds</p><dl>'+rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')+'</dl><p>'+(opts.pbr?'PBR':'Phong')+' · Normal maps '+(opts.normals?'on':'off')+' · AO '+(opts.ao?'SSAO':'off')+' · Adaptive detail '+(opts.adaptive?'on':'off')+'</p>'+button('repeatBench','Run again')+button('timings','Save frame report',true)+button('doneBench','Main menu',true),()=>panel.close(),'Performance   /   The Shaft');
+ modal(fails?'Below target':'Above 30 FPS','<p>50 players · 3,144 rooms · 15 seconds</p><dl>'+rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')+'</dl><p>'+(opts.pbr?'PBR':'Phong')+' · Normal maps '+(opts.normals?'on':'off')+' · AO '+(opts.ao?'baked + SSAO':'off')+' · Adaptive detail '+(opts.adaptive?'on':'off')+'</p>'+button('repeatBench','Run again')+button('timings','Save frame report',true)+button('doneBench','Main menu',true),()=>panel.close(),'Performance   /   The Shaft');
  const samples=b.frames;
  $('timings').onclick=()=>exportTimings(samples);
  $('doneBench').onclick=()=>panel.close();$('repeatBench').onclick=beginTest
