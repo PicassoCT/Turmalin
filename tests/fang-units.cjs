@@ -98,3 +98,42 @@ for(const type of ['standard','phong'])for(const normals of [true,false]){
  assert.equal(shader.fragmentShader.includes('roughnessFactor=mix(.94'),type==='standard')
 }
 console.log('Guard angles and order, friendly contact, blade length, release continuity, lunge distance, turn, cut constraints and shader variants passed');
+{
+ const v={kneelAt:11,facing:Math.PI*.57};
+ for(const form of [0,1,2]){
+  const p={id:1,form,x:3,y:8,z:5,pitch:-.2,yaw:-.23,vx:0,vz:0,ground:true,step:2,role:0};
+  const kneel=rig.kowtow(p,v,12),bow=rig.kowtow(p,v,14),floor=p.y;
+  for(let f=0;f<=180;f++){
+   const {j}=rig.kowtow(p,v,11+f/60);
+   assert(j.every(a=>Number.isFinite(a.x+a.y+a.z)&&a.y>=floor),'finite, above floor');
+   for(let i=0;i<2;i++){
+    assert(j[9+i].distanceTo(j[11+i])<.44);
+    assert(j[11+i].distanceTo(j[13+i])<.44)
+   }
+  }
+  for(const k of [11,12])assert(kneel.j[k].y<floor+.15);
+  for(const k of [7,8])assert(bow.j[k].y<floor+.09);
+  assert(kneel.j[2].y>floor+1.1);if(form===2)assert(bow.j[1].y>floor+.45&&bow.j[1].y<floor+.55,'bell clears the deck');
+  else assert(bow.j[2].y<floor+.24,'helmet near the ground');
+  const target=bow.j[2].clone().sub(bow.j[0]);
+  assert(target.dot(bow.ahead)>.62,'bow toward the duelist');
+  if(form===2)assert.equal(bow.j.length,43);
+  const d=rig.release(bow,14);
+  assert(d.j.every((a,i)=>a.distanceTo(bow.j[i])<.001),'no discontinuity at exile');
+  const saved=rig.topple(bow,.79,true);
+  assert(saved.j[0].y<floor+.2&&saved.j[1].y<floor+.2);
+  const champ={...p,yaw:0,x:0,z:0};
+  const kneeling=rig.kowtow({...champ,z:-1.63},{facing:Math.PI,kneelAt:0},.96);
+  for(const t of [-.54,-.3,0,.2,.29]){
+   const stroke=rig.sentence(champ,t);
+   assert(Math.abs(stroke.a.distanceTo(stroke.b)-1.67)<1e-5);
+   assert(stroke.j.every(q=>Number.isFinite(q.x+q.y+q.z)));
+   if(t===0){
+    const near=new T.Line3(stroke.a,stroke.b).closestPointToPoint(kneeling.j[1],true,new T.Vector3());
+    assert(near.distanceTo(kneeling.j[1])<.13)
+   }
+  }
+  assert.equal(p.yaw,-.23,'cosmetic pose leaves the player untouched')
+ }
+ console.log('Pass: three forms kneel, fold and release from the same joints')
+}

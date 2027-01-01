@@ -58,7 +58,10 @@ function CombatAudio(ac,mix,bank,decode){
  }
  function event(e,p,players){
   const [kind,a,b,c,d]=e;
-  if(kind==='slash'||kind==='clang'||kind==='chip'){
+  if(kind==='sentence'){
+   const pos=position(p,[a,b,c]);
+   play(pos,'mirror',.36,.63);play(pos,'rush',.72,.79,.085)
+  }else if(kind==='slash'||kind==='clang'||kind==='chip'){
    const pos=position(p,[a,b,c]);
    if(kind==='slash'){
     wound(pos,d,e[7]===1);

@@ -64,6 +64,78 @@ function CombatRig(T,Sim){
  }}
  return joints
  }
+ // A two-link bend in a pole plane. During the bow, soles and palms
+ // have fixed landing spots even while the weight moves back onto the shins.
+ function bend(root,tip,pole,upper,lower){
+  const axis=tip.clone().sub(root),len=Math.max(.001,axis.length());
+  axis.multiplyScalar(1/len);
+  const reach=clamp(len,Math.abs(upper-lower)+.002,upper+lower-.001);
+  const joint=(upper*upper-lower*lower+reach*reach)/(2*reach);
+  pole.addScaledVector(axis,-pole.dot(axis)).normalize();
+  return root.clone().addScaledVector(axis,joint).addScaledVector(pole,Math.sqrt(Math.max(0,upper*upper-joint*joint)))
+ }
+ function kowtow(q,verdict,t){
+  const age=verdict.kneelAt==null?0:Math.max(0,t-verdict.kneelAt);
+  const ease=(a,b)=>{let r=clamp((age-a)/(b-a),0,1);return r*r*(3-2*r)};
+  const sink=ease(.08,.89),bow=ease(1.02,2.38),hands=ease(.93,2.02),nod=ease(.74,1.28);
+  const settle=Math.sin(Math.PI*ease(.73,1.08));
+  const sway=Math.sin(Math.PI*ease(.09,.85));
+  const delta=verdict.facing-q.yaw,yaw=q.yaw+Math.atan2(Math.sin(delta),Math.cos(delta))*ease(0,.64);
+  const p={...q,yaw,blade:false,strike:0,wall:0,guard:0,dash:0,shield:0};
+  const j=pose(p,t),initial=ease(0,.36);
+  const squid=p.form===2,cs=Math.cos(yaw),sn=Math.sin(yaw);
+  const ahead=new V(sn,0,-cs),right=new V(cs,0,sn);
+  const place=(x,y,z)=>new V(p.x+x*cs+z*sn,p.y+y,p.z+x*sn-z*cs);
+  const offset=(v,y,z)=>v.clone().addScaledVector(ahead,z).addScaledVector(vertical,y);
+  const vertical=new V(0,1,0);
+  // A stagger into the first knee, a second knee, then an exhalation
+  // as the helmet descends between the two planted hands.
+  const recoil=Math.sin(Math.PI*ease(0,.37));
+  const start=p.crouch?.34:.886;
+  const pelvis=start+(.531-start)*sink-.024*settle-(squid?.08:.123)*bow+.004*bow*Math.sin(age*3);
+  const back=-.024*sink-.151*bow-.045*recoil;
+  const tilt=.08-.15*recoil+.19*sway+.076*settle+(squid?1.38:1.635)*bow;
+  const tuck=.33*nod+.085*bow;
+  const up=new V(0,Math.cos(tilt),0).addScaledVector(ahead,Math.sin(tilt));
+  const root=place(-.057*sway,pelvis,back);
+  const neck=root.clone().addScaledVector(up,.549);
+  const head=offset(neck,.212*Math.cos(tilt+tuck),.212*Math.sin(tilt+tuck));
+  j[0].lerp(root,initial);j[1].lerp(neck,initial);j[2].lerp(head,initial);
+  for(let k=0;k<2;k++){
+   const s=k*2-1,drop=ease(.09+.12*k,.69+.16*k);
+   const shoulder=neck.clone().addScaledVector(right,s*(squid?.265:p.form?.231:.245)).addScaledVector(up,-.045);
+   const hip=root.clone().addScaledVector(right,s*.12);hip.y-=.013;
+   const ankle=place(s*.155,.095+.07*Math.sin(Math.PI*drop),-.027-.263*drop);
+   const knee=bend(hip,ankle,ahead.clone().addScaledVector(right,.13*s),.414,.406);
+   knee.y=Math.max(p.y+.105,knee.y);
+   const plant=ease(.9+k*.09,1.99+k*.09);
+   const wrist=place(s*(.339-.086*plant),pelvis+.312-.482*sink+.12*Math.sin(Math.PI*plant),.18+.48*plant);
+   wrist.y+=(p.y+.067-wrist.y)*plant;
+   const span=wrist.clone().sub(shoulder);
+   if(span.length()>.65)wrist.copy(shoulder).addScaledVector(span.normalize(),.65);
+   const pole=right.clone().multiplyScalar(s).addScaledVector(vertical,-.56).addScaledVector(ahead,-.45);
+   const elbow=bend(shoulder,wrist,pole,.34,.316);
+   elbow.y=Math.max(p.y+.083,elbow.y);
+   j[3+k].lerp(shoulder,initial);j[5+k].lerp(elbow,initial);j[7+k].lerp(wrist,initial);
+   j[9+k].lerp(hip,initial);j[11+k].lerp(knee,initial);j[13+k].lerp(ankle,initial)
+  }
+  // The Galerta folds its bell and lays seven jointed tendrils out behind
+  // it. The tips settle last and retain a little lateral motion.
+  if(squid)for(let i=0;i<7;i++){
+   const angle=i*2*Math.PI/7;
+   const base=neck.clone().addScaledVector(up,-.16).addScaledVector(right,.18*Math.cos(angle));
+   base.addScaledVector(ahead,.16*Math.sin(angle)*Math.cos(tilt));
+   for(let n=0;n<4;n++){
+    const r=n/3,sweep=ease(.08+n*.08,1.17+n*.1);
+    const tip=place((.18+.39*r)*Math.cos(angle)+r*.024*Math.sin(i+age*2),
+     .071+.035*Math.sin(Math.PI*r),back-r*(.55-.31*Math.sin(angle)));
+    const joint=base.clone().lerp(tip,r);
+    joint.y=Math.max(p.y+.067,joint.y-.2*Math.sin(Math.PI*r));
+    j[15+4*i+n].lerp(joint,sweep)
+   }
+  }
+  return {p,j,bow:true,sink,tilt,tuck,hands,age,ahead,right}
+ }
  // Sever the actual anatomical tree. A second copy of each crossing
  // point closes the distal segment without a spring back to its parent.
  // Removing the extra bend/brace constraints matters as much as the bone.
@@ -234,6 +306,44 @@ function CombatRig(T,Sim){
  }
  return true
  }
- return {pose,death,advance}
+ // Exile releases the already folded joints into the ordinary simulation.
+ // Seed both Verlet positions together to avoid a second hit impulse.
+ // The ceremonial blade has its own joints. Its edge passes through the
+ // kneeling neck at t=0 without touching the live weapon or its hit tests.
+ function sentence(p,t){
+  const sn=Math.sin(p.yaw),cs=Math.cos(p.yaw);
+  const point=(x,y,z)=>new V(p.x+x*cs+z*sn,p.y+y,p.z+x*sn-z*cs);
+  const u=clamp(.5+t/.38,0,1),k=u*u*(3-2*u),side=2*k-1;
+  const ready=clamp(1+(t+.19)/.36,0,1);
+  const a=point(.32*side,1.34-.28*side-.46*(1-ready),.56-.25*side*side);
+  const dir=point(.95*side,-.26-.84*side-1.6*(1-ready),1-.76*side*side);
+  const b=dir.sub(new V(p.x,p.y,p.z)).normalize().multiplyScalar(1.67).add(a);
+  const j=pose(p,0);
+  for(let i=0;i<2;i++){
+   const hand=j[7+i]=a.clone().lerp(b,i?0:-.13);
+   j[5+i]=bend(j[3+i],hand,new V(cs*(i*2-1),-1,sn*(i*2-1)),.36,.37)
+  }
+  return {a,b,j,p,active:Math.abs(t)<.14}
+ }
+ // Deterministic collapse for the projection, which has no physical floor.
+ // Mercy rolls an already bowed figure onto its side with no blade impulse.
+ function topple(body,sec,mercy){
+  const {p,j,right}=body;
+  const u=clamp(sec/(mercy?.69:.52),0,1),k=u*u*(3-2*u);
+  for(let i=0;i<j.length;i++){
+   const v=j[i],h=v.y-p.y;
+   v.addScaledVector(right,(mercy?1:-1)*k*(.12+h*.58));
+   const floor=i===2?.18:i===1||i===0?.16:.083;
+   v.y=p.y+h+(floor-h)*k+Math.sin(k*Math.PI)*(mercy?.02:.08)
+  }
+  return body
+ }
+ function release(b,t){
+  const p=b.p,d=death(p,[null,null,null,false,[p.x,p.y,p.z,p.yaw,0,0,false,0,0,0,p.form,p.role]],t);
+  d.j=b.j.map(a=>a.clone());
+  d.prev=d.j.map((a,i)=>a.clone().addScaledVector(b.right,i<5?.023:0));
+  return d
+ }
+ return {pose,kowtow,sentence,topple,release,death,advance}
 }
 if(typeof module!=='undefined')module.exports=CombatRig;

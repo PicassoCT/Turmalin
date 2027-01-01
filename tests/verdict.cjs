@@ -51,7 +51,7 @@ for(const kind of ['short','distant','break','one-way','trap','bots','third','tu
   else if(kind==='third')tag(w,w.players[2],b,120);
   else tag(w,a,b,120)
  }
- assert.equal(w.verdict,null,kind)
+ assert.equal(w.verdict,null,kind);assert.equal(a.stats.duels,0);assert.equal(a.boost,0)
 }
 {
  const {w,a,b}=arena();setup(w,a,b);
@@ -85,7 +85,12 @@ function tick(host,n=1){
  for(let i=0;i<n;i++)host.step(()=>{})
 }
 for(const result of ['death','tie','none','life']){
- const {host,w,a,b}=arena();duel(w,a,b);w.spawn(a);
+ const {host,w,a,b}=arena();a.boost=3;duel(w,a,b);
+ assert.equal(w.score[a.team],3);assert.equal(a.stats.duels,1);assert.equal(a.boost,9);
+ assert.equal(w.verdict.duration,6);assert.equal(w.verdict.champion,a.name);
+ assert.equal(w.verdict.kneelAt,w.t);assert.equal(w.verdict.facing,Math.PI);
+ assert.equal(snap(w).players[a.id].boost,9);
+ w.spawn(a);
  assert.equal(w.verdict.loser,b.id);assert.equal(w.verdict.winner,a.id);
  assert.equal(b.deaths,1);assert.equal(a.kills,1);
  assert.equal(a.bot,false);assert.equal(b.bot,false);
@@ -106,6 +111,10 @@ for(const result of ['death','tie','none','life']){
  assert(b.dead&&v.result===0,'no early spawn while the verdict is open');
  tick(host);
  assert.equal(v.result,result==='death'?-1:1);
+ if(result!=='death'){
+  assert.equal(v.rite.guardUntil,undefined);assert.equal(w.exile,null);
+  assert(!w.events.some(e=>e[0]==='sentence'))
+ }
  if(result==='death'){
   assert.equal(w.exile.id,b.id);assert.equal(b.dead,60);
   assert.equal(snap(w).players[b.id].dead,60);
@@ -116,7 +125,39 @@ for(const result of ['death','tie','none','life']){
   assert.equal(snap(w).exile.id,b.id);
   tick(host);assert.equal(b.role,2);assert.equal(w.exile,null)
  }
- assert(!b.dead&&b.hp===100);assert.equal(a.kills,1);assert.equal(b.deaths,1)
+ assert(!b.dead&&b.hp===100);assert.equal(a.kills,1);assert.equal(b.deaths,1);
+ assert.equal(w.score[a.team],3,'the outcome never repeats or retracts the reward')
+}
+{
+ const {w,a,b}=arena();duel(w,a,b);
+ Object.assign(a,{x:43,y:16,z:-4,yaw:Math.PI/2,pitch:0,role:0,blade:false,shield:0});
+ const vote=dy=>w.court.tick(w,{[b.id]:{look:[1,0,dy]}});
+ vote(.2);vote(-.2);at(w,12);vote(0);
+ const v=w.verdict,r=v.rite,impact=r.start+Verdict.windup;
+ assert.equal(v.result,-1);assert.equal(b.x,r.x);assert.equal(b.y,a.y);
+ assert(b.x>a.x&&b.x<=a.x+1.64&&Math.abs(b.z-a.z)<1e-5,'teleport along the current heading');
+ assert.equal(r.guardUntil,impact+3);
+ assert.equal(snap(w).verdict.rite.guardUntil,r.guardUntil);
+ const hp=a.hp,mag=a.mag;
+ w.hurt(a,a,500,false,null,true);assert.equal(a.hp,hp);
+ w.step({[a.id]:{yaw:.72,pitch:.16,x:1,z:0,fire:true}});
+ assert.equal(a.mag,mag-1);assert.equal(a.yaw,.72);
+ assert(!a.blade&&!a.strike&&a.stats.shots===1);
+ assert(!w.events.some(e=>e[0]==='slash'));
+ at(w,impact);vote(0);vote(0);
+ assert.equal(w.events.filter(e=>e[0]==='slash').length,1);
+ assert.equal(a.kills,1);assert.equal(b.deaths,1);
+ at(w,impact+2.99);vote(0);tag(w,w.players[3],a,20);assert.equal(a.hp,hp);
+ at(w,impact+3);vote(0);tag(w,w.players[3],a,20);assert.equal(a.hp,hp-20)
+}
+{
+ const {host,w,a,b}=arena(2);duel(w,a,b);
+ for(const dy of [.2,-.2])w.court.tick(w,{[b.id]:{look:[1,0,dy]}});
+ host.leave(0);assert(!host.hasSpace());
+ at(w,12);w.court.tick(w,{});
+ assert.equal(w.verdict.result,-1);assert.equal(w.verdict.rite.guardUntil,undefined);
+ assert.equal(w.verdict.rite.x,b.x,'absent champion leaves the ceremony at the duel');
+ at(w,16);w.court.tick(w,{});assert(host.hasSpace())
 }
 {
  const {host,w,a,b}=arena(2);duel(w,a,b);w.spawn(a);
@@ -125,5 +166,18 @@ for(const result of ['death','tie','none','life']){
  assert(!host.hasSpace());assert.equal(host.join(3,{}),null);
  assert.equal(w.verdict.death,0);
  tick(host,360);assert(host.hasSpace());assert.equal(host.join(3,{}),1)
+}
+{
+ const {host,w,a,b}=arena(2);duel(w,a,b);w.spawn(a);
+ Object.assign(b,{x:43,z:4.7,y:17,lift:-1,vy:0,ground:false});
+ tick(host);assert.equal(w.verdict.kneelAt,null,'no floating pose');
+ tick(host,30);assert(b.ground);assert(w.verdict.kneelAt>6);
+ const packet=snap(w);assert(Math.abs(packet.verdict.kneelAt-w.verdict.kneelAt)<.001);
+ assert.equal(packet.verdict.champion,a.name);
+ Object.assign(b,{x:0,z:-50,y:w.lifts[1].y,lift:1});
+ tick(host,3);assert.equal(b.y,w.lifts[1].y);
+ Object.assign(b,{x:18,y:0,z:13,lift:-1,ground:false});
+ tick(host,35);assert(w.verdict.drowned);assert.equal(b.y,Sim.lavaY);
+ assert.equal(b.deaths,1)
 }
 console.log('Pass: reciprocal close combat, adaptive timing, ballots, host snapshots, killcam hold and 60 s spectating')

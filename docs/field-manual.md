@@ -131,7 +131,11 @@ A long close-range duel can put the fallen fighter’s fate to a six-second vote
 
 Use the mouse or arrow keys. You need to reverse direction. A single turn or gun kick won’t count. A stronger gesture on the other axis can change your choice. The rim shows your own choice until the result appears. Only votes cast count. Ties and silence grant life.
 
-The usual killcam plays while the vote is open. If you have to watch, click to cycle through living teammates. **L** still lets you choose your next class. The original kill counts once either way.
+The winner earns **two extra team points and six seconds of Haste** immediately. The original kill counts once, whatever the crowd decides. The Combat report records duels won.
+
+Look toward the middle of the shaft at DropIn height to see both fighters projected above the stonework. On **Life**, the kneeling fighter falls over and respawns normally. On **Death**, the arena teleports them in front of the victor for an automatic Fang strike. The victor can move, aim and shoot throughout, with protection from the recall until three seconds after the blow.
+
+If you lose, your replay cuts to a view of your fighter kneeling and bowing toward the victor. The screen names your opponent, shows how long you fought and explains the vote. You can vote on your own fate. If you have to watch, click to cycle through living teammates. **L** still lets you choose your next class.
 
 Only a sustained exchange between opponents within eight metres qualifies. At least one duelist must be human. The arena waits at least three minutes between votes. It asks for longer exchanges during frequent fights and relaxes that requirement during quiet periods.
 

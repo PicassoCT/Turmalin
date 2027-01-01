@@ -3,7 +3,8 @@
 // court. Clients receive the question and its counts, never another player's
 // view samples or their individual vote.
 const ArenaVerdict=(()=>{
- const interval=180,windowSeconds=6,penalty=60,reach=8,gap=2.1;
+ const interval=180,windowSeconds=6,penalty=60,reach=8,gap=2.1,bonusPoints=2,hasteSeconds=6;
+ const windup=.35,protection=3,showSeconds=1.35;
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
  const key=(a,b)=>Math.min(a,b)*64+Math.max(a,b);
  function close(a,b){
@@ -85,9 +86,38 @@ const ArenaVerdict=(()=>{
    }
    this.target=clamp(this.target+(1-elapsed/interval)*1.5,3.5,10);
    this.last=now;this.ballots.clear();
+   // The duel has already been won. Mercy never takes back the reward.
+   killer.stats.duels++;killer.boost+=hasteSeconds;w.score[killer.team]+=bonusPoints;
+   const dx=killer.x-victim.x,dz=killer.z-victim.z;
+   const facing=Math.hypot(dx,dz)>.01?Math.atan2(dx,-dz):victim.yaw;
+   victim.dash=victim.slide=0;victim.guide=null;
+   if(victim.ground)victim.vx=victim.vz=victim.kx=victim.kz=0;
    w.verdict={id:++this.serial,loser:victim.id,winner:killer.id,name:victim.name,
+    champion:killer.name,duration,facing,kneelAt:victim.ground?now:null,
+    form:victim.form,role:victim.role,victorForm:killer.form,victorRole:killer.role,
     until:now+windowSeconds,life:0,death:0,result:0};
    w.event('verdict',0)
+  }
+  finish(w,v){
+   const a=w.players[v.winner],b=w.players[v.loser],start=w.t;
+   // Snapshot both ends before mercy respawns the loser or the victor
+   // moves on. The sword is a projection. Never inject a player attack.
+   const r=v.rite={start,x:b.x,y:b.y,z:b.z,yaw:v.facing};
+   if(v.result>0)return;
+   w.exile={id:b.id,until:start+penalty};
+   const present=!a.dead&&a.id!==w.control&&!v.departed;
+   if(present){
+    const dir={x:Math.sin(a.yaw),y:0,z:-Math.cos(a.yaw)};
+    const space=w.blockRay({x:a.x,y:a.y+.87,z:a.z},dir,2.1);
+    const reach=clamp(space-.41,0,1.63);
+    r.x=a.x+dir.x*reach;r.y=a.y;r.z=a.z+dir.z*reach;r.yaw=a.yaw+Math.PI;
+    r.guardUntil=start+windup+protection;
+    r.reach=reach;
+    w.event('summon',b.x,b.y+.68,b.z);
+    Object.assign(b,{x:r.x,y:r.y,z:r.z,yaw:r.yaw,lift:-1})
+   }
+   // A fallen or departed champion can still deliver the blow in effigy.
+   w.event('sentence',r.x,r.y+1,r.z)
   }
   tick(w,inputs){
    const now=w.t;
@@ -97,7 +127,15 @@ const ArenaVerdict=(()=>{
    }
    const v=w.verdict;
    if(!v)return;
-   if(v.result){if(now>=v.until+3)w.verdict=null;return}
+   if(v.result){
+    const r=v.rite;
+    if(v.result<0&&!r.struck&&now+1e-8>=r.start+windup){
+     r.struck=true;
+     w.event('slash',r.x,r.y+1.05,r.z,v.form,[-Math.cos(r.yaw),-.47,-Math.sin(r.yaw)],false,2)
+    }
+    if(now+1e-8>=r.start+windup+protection)w.verdict=null;
+    return
+   }
    v.life=v.death=0;
    for(const p of w.players){
     if(p.bot)continue;
@@ -112,10 +150,10 @@ const ArenaVerdict=(()=>{
    }
    if(now+1e-8<v.until)return;
    this.ballots.clear();v.result=v.death>v.life?-1:1;
-   if(v.result<0)w.exile={id:v.loser,until:now+penalty};
+   this.finish(w,v);
    w.event('verdict',v.result)
   }
-  // The ordinary killcam plays once. Hold its final tick until judgement,
+  // Hold the final respawn tick until judgement,
   // then either return normally or keep the same slot out for 60 seconds.
   wait(w,p,dt){
    if(w.exile?.id===p.id){
@@ -128,6 +166,6 @@ const ArenaVerdict=(()=>{
    return p.dead>1e-8
   }
  }
- return {Court,Motion,open,windowSeconds,penalty,interval}
+ return {Court,Motion,open,windowSeconds,penalty,interval,bonusPoints,hasteSeconds,windup,protection,showSeconds}
 })();
 if(typeof module!=='undefined')module.exports=ArenaVerdict;

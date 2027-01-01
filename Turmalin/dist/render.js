@@ -1931,7 +1931,7 @@ function flush(){
  for(let mesh of Object.values(batches))mesh.count=0;
  for(let p of stash){
  let k=p.geo.id+'_'+p.material.id,m=batches[k];
- if(!m){m=batches[k]=new T.InstancedMesh(p.geo,p.material,p.geo.userData.capacity||(p.material.vertexColors?64:4096));m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);m.count=0}
+ if(!m){m=batches[k]=new T.InstancedMesh(p.geo,p.material,p.material.userData.capacity||p.geo.userData.capacity||(p.material.vertexColors?64:4096));m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);m.count=0}
  if(m.count<m.instanceMatrix.count){m.setMatrixAt(m.count,p.m);m.setColorAt(m.count++,tmp.set(p.color))}
  }
  for(let m of Object.values(batches)){if(!m.count)continue;for(let attr of [m.instanceMatrix,m.instanceColor]){if(attr.clearUpdateRanges){attr.clearUpdateRanges();attr.addUpdateRange(0,m.count*attr.itemSize)}attr.needsUpdate=true}}
@@ -2094,11 +2094,11 @@ function reflux(p,local){
  orb(...point(0,0,.073),.126,.126,.136,red,plume)
  }else if(open)orb(...point(0,0,.1),.115,.115,.15,0x33b8ff,plume)
 }
-function fang(p,local){
+function fang(p,local,ceremony){
  if(p.role===2)return reflux(p,local);
  const firstPart=stash.length;
  const heading=Sim.fangYaw(p);
- let {a,b,active}=Sim.bladePose(p),h=new V(a.x,a.y,a.z),tip=new V(b.x,b.y,b.z);
+ let {a,b,active}=ceremony||Sim.bladePose(p),h=new V(a.x,a.y,a.z),tip=new V(b.x,b.y,b.z);
  let v=tip.clone().sub(h).normalize(),right=new V(Math.cos(heading),0,Math.sin(heading)),edge=new V().crossVectors(v,right).normalize();
  edge.cross(v).normalize();
  let normal=new V().crossVectors(v,edge).normalize();
@@ -2210,6 +2210,147 @@ function canopy(){
 }
 const dome=canopy();
 const rig=CombatRig(T,Sim),fallen=[];
+const tribunal=Tribunal(T,scene,biolight);
+tribunal.figures.userData.capacity=512;
+let submission=null,viewSide=null,viewVote=0;
+function addBody(body){
+ if(fallen.length>=16)fallen.shift();
+ fallen.push(body)
+}
+function actorAt(v,loser,x,y,z,yaw){
+ const player=world.players[loser?v.loser:v.winner];
+ return {...player,x,y,z,yaw,pitch:0,vx:0,vz:0,wall:0,dash:0,step:0,ground:true,
+  form:loser?v.form:v.victorForm,role:loser?v.role:v.victorRole,
+  crouch:false,blade:false,strike:0,shield:0,guard:0,brace:0}
+}
+function fallenPose(v,p,time){
+ const sec=time-v.until;
+ if(!v.result)return rig.kowtow(p,{facing:p.yaw,kneelAt:v.until-ArenaVerdict.windowSeconds},time);
+ const mercy=v.result>0;
+ // The condemned is recalled to an upright kneel. A spared fighter
+ // simply loses balance from the existing low bow.
+ const body=rig.kowtow(p,{facing:p.yaw,kneelAt:0},mercy?5:.96);
+ return rig.topple(body,sec-(mercy?0:ArenaVerdict.windup),mercy)
+}
+function sentenceBlade(a,pose,t,projected){
+ const p={...a,role:0};
+ fang(p,false,pose);
+ if(projected)return;
+ // Two spectral arms let the original player keep their weapon, aim
+ // and both hands free. Trace the same swing as the enlarged figures.
+ for(let i=0;i<2;i++){
+  const j=pose.j,h=j[7+i].toArray();
+  rod(j[3+i].toArray(),j[5+i].toArray(),.095,hot,plume);
+  rod(j[5+i].toArray(),h,.124,ivory,plume);orb(...h,.15,.15,.15,brassEdge)
+ }
+ let prev=pose.b;
+ if(t>-.19&&t<.29)for(let i=1;i<=9;i++){
+  const tip=rig.sentence(p,t-i*.012).b;
+  rod(prev.toArray(),tip.toArray(),.042-i*.004,ivory,plume);prev=tip
+ }
+ rod(pose.a.toArray(),pose.b.toArray(),.054,hot,plume)
+}
+function projectVerdict(w,eye,time){
+ if(!tribunal.show(eye,w,time))return;
+ const v=w.verdict;
+ const a=actorAt(v,false,-.815,0,0,Math.PI/2),b=actorAt(v,true,.815,0,0,-Math.PI/2);
+ const t=v.result<0?time-v.rite.start-ArenaVerdict.windup:-.55;
+ const stroke=rig.sentence(a,t);
+ let first=stash.length;
+ fighter(a,stroke);
+ tribunal.project(stash,first,0xffb358);
+ first=stash.length;
+ sentenceBlade(a,stroke,t,true);
+ tribunal.project(stash,first,v.result<0?0xff5426:0xffe6ac);
+ first=stash.length;
+ fighter(b,fallenPose(v,b,time));
+ tribunal.project(stash,first,v.result<0?0xff4029:v.result>0?0x53ffac:0x5de9ed)
+}
+function deliverVerdict(w,p,time){
+ const v=w.verdict,r=v.rite,age=time-r.start,own=p.id===v.loser;
+ if(submission?.drowned){
+  const old=fallen.indexOf(submission.body);
+  if(old>=0&&v.result<0)fallen.splice(old,1)
+ }
+ submission=null;
+ if(age>ArenaVerdict.showSeconds||v.drowned&&v.result>0)return;
+ const b=actorAt(v,true,r.x,r.y,r.z,r.yaw);
+ if(v.result>0){
+  if(age<.93)fighter(b,fallenPose(v,b,time));
+  return
+ }
+ const t=age-ArenaVerdict.windup;
+ const body=rig.kowtow(b,{facing:r.yaw,kneelAt:0},.96);
+ if(t<.34){
+  const yaw=r.yaw-Math.PI,reach=r.reach??1.63;
+  const a=actorAt(v,false,r.x-Math.sin(yaw)*reach,r.y,r.z+Math.cos(yaw)*reach,yaw);
+  const stroke=rig.sentence(a,t);
+  sentenceBlade(a,stroke,t,false);
+  if(t<0)for(let i=0;i<12;i++){
+   const rad=.46+.11*Math.cos(12*t),u=i*Math.PI/6+t*3;
+   const x=r.x+Math.cos(u)*rad,z=r.z+Math.sin(u)*rad;
+   rod([x,r.y+.03,z],[x,r.y-5*t+.21,z],.021,hot,plume,spike)
+  }
+ }
+ if(t<0)fighter(b,body);
+ else if(releasedVote!==v.id){
+  releasedVote=v.id;addBody(rig.release(body,time))
+ }
+ if(own)return body
+}
+// The verdict, not receipt of a one-shot kill packet, drives this pose.
+// A spectator joining midway sees the same kneel as the victor.
+let releasedVote=0,ceremonyClock=0;
+function judgedBody(w,p,dt){
+ const v=w.verdict;
+ if(!v){submission=null;return}
+ ceremonyClock=w.remote?Sim.clamp(ceremonyClock+dt,w.t,w.t+.045):w.t;
+ if(v.result)return deliverVerdict(w,p,ceremonyClock);
+ const actor=w.players[v.loser],own=p.id===v.loser;
+ // If the fight ended over open lava, keep the normal floating body
+ // and follow the surface instead of kneeling or leaving the camera below it.
+ if(v.drowned){
+  if(submission?.id!==v.id||!submission.drowned){
+   const body=rig.release(rig.kowtow(actor,v,w.t),w.t);
+   submission={id:v.id,body,drowned:true};addBody(body)
+  }
+  return own?submission.body:null
+ }
+ // The victim sees the final moments of their own view first, then the
+ // whole movement. Other fighters witness it immediately in real time.
+ const stamp=w.t-(own?Sim.replaySeconds:0);
+ const last=submission?.id===v.id?submission.time:stamp;
+ const time=w.remote?Sim.clamp(last+dt,stamp-.035,stamp+.04):stamp;
+ const body=rig.kowtow(actor,v,time);
+ submission={id:v.id,body,time};
+ if(own||body.j[1].distanceToSquared(camera.position)<100*100)fighter(body.p,body);
+ if(own)return body
+}
+function judgementView(body,v){
+ const q=body.p,yaw=v.rite?.yaw??v.facing;
+ const lean=body.hands||0;
+ const focus=new V(q.x,q.y+.12+Math.max(.32,.54*(body.j[1].y-q.y)),q.z);
+ const ahead=new V(Math.sin(yaw),0,-Math.cos(yaw));
+ const side=new V(Math.cos(yaw),0,Math.sin(yaw));
+ focus.addScaledVector(ahead,.19*lean);
+ if(v.drowned&&!v.result)focus.copy(body.j[1]).setY(Sim.lavaY+.29);
+ if(v.result<0)focus.addScaledVector(ahead,.47);
+ // Pick a clear three-quarter view once. Recheck distance on a moving lift.
+ const shot=v.result<0?-v.id:v.id;
+ if(viewVote!==shot){
+  viewVote=shot;let best=-1;
+  for(const s of [.88,-.88,.47,-.47,1.35,-1.35]){
+   const ray=side.clone().multiplyScalar(s).addScaledVector(ahead,Math.abs(s)>1?-.35:.62);
+   ray.y=.39;ray.normalize();
+   const reach=world.blockRay(focus,ray,2.95);
+   if(reach>best){best=reach;viewSide=ray}
+  }
+ }
+ const range=v.result<0?3.14:2.86-.48*lean;
+ const length=Math.max(.4,world.blockRay(focus,viewSide,range)-.12);
+ camera.position.copy(focus).addScaledVector(viewSide,length);
+ camera.lookAt(focus);camera.fov=52+Math.max(0,range-length)*12
+}
 const brassEdge=0xc18a50,night=0x171a20;
 // Team markings are opaque and depth tested, even at long range. Keep the
 // live skeleton and weapon direction when fine engravings are subpixel.
@@ -2256,13 +2397,14 @@ function distantFighter(p){
 }
 function fighter(p,doll=null,unarmed=false,exportRig=null){
  const j=doll?doll.j:rig.pose(p,world.t),dead=!!doll,android=p.form===1,sea=p.form===2;
- const role=p.role,c=dead?0x423629:team(p.team),shell=role===2?0xeeddb9:android?0xd5c8ae:0x41404a;
+ const bow=doll?.bow,role=p.role,c=dead&&!bow?0x423629:team(p.team),shell=role===2?0xeeddb9:android?0xd5c8ae:0x41404a;
  const detail=Sim.dist(camera.position,p)<32||unarmed,accent=android?0x7f5730:brassEdge;
  const split=doll&&doll.split,cuts=split&&split.cuts,waist=cuts&&cuts[1];
  const side=new V().subVectors(j[4],j[3]).normalize(),up=new V().subVectors(j[1],j[waist?waist.right:0]).normalize();
  const aft=new V().crossVectors(side,up).normalize();side.crossVectors(up,aft).normalize();
  const frame=new T.Matrix4().makeBasis(side,up,aft).setPosition(j[1]);
- let hips=frame,cutHeight=-Infinity;
+ // Once the torso folds over, knees and soles still face along the floor.
+ let hips=bow?new T.Matrix4().makeRotationY(-p.yaw):frame,cutHeight=-Infinity;
  if(waist){
  const lift=j[waist.left].clone().sub(j[0]).normalize();
  const back=j[10].clone().sub(j[9]).cross(lift).normalize();
@@ -2423,7 +2565,8 @@ function fighter(p,doll=null,unarmed=false,exportRig=null){
  }
  let skull=frame.clone().setPosition(j[2]);
  if(cuts&&cuts[2])skull.multiply(new T.Matrix4().makeRotationZ(doll.age*5.2));
- if(!dead)skull.multiply(new T.Matrix4().makeRotationX(p.pitch*.66));
+ if(bow)skull.multiply(new T.Matrix4().makeRotationX(-doll.tuck));
+ else if(!dead)skull.multiply(new T.Matrix4().makeRotationX(p.pitch*.66));
  for(let i=first;i<stash.length;i++){stash[i].m.premultiply(skull);stash[i].joint=2}
  }
  function link(a,b,d,col,geo=cyl,matl=armor){rod(j[a].toArray(),j[b].toArray(),d,col,matl,geo)}
@@ -2446,17 +2589,18 @@ function fighter(p,doll=null,unarmed=false,exportRig=null){
  if(!sea){
  armorLimb(9+k,11+k,android?.123:.183);
  armorLimb(11+k,13+k,android?.139:.162,true);
- let padStart=stash.length;let knee=j[11+k].clone().addScaledVector(aft,-.057);
+ let padStart=stash.length;let knee=j[11+k].clone().addScaledVector(bow?doll.ahead:aft,bow?.057:-.057);
  orb(...knee.toArray(),.146,.146,.119,night,armor);
  let pad=stash.length;trim(0,0,-.05,.148,.166,.096,shell);
  let kneeBase=hips.clone().setPosition(knee);
  for(let i=pad;i<stash.length;i++)stash[i].m.premultiply(kneeBase);
  orb(...j[9+k].toArray(),.164,.144,.158,black);
  for(let i=padStart;i<stash.length;i++)stash[i].joint=11+k;stash[stash.length-1].joint=9+k;
- let foot=j[13+k].clone().addScaledVector(aft,-.054);
+ let foot=j[13+k].clone().addScaledVector(bow?doll.ahead:aft,bow?.054-.102*doll.sink:-.054);
  let l=stash.length;plate(0,-.023,0,.167,.155,.296,shell);
  part(0,-.069,0,.166,.046,.273,night,armor);
  let base=hips.clone().setPosition(foot);
+ if(bow)base.multiply(new T.Matrix4().makeRotationX(-Math.PI*doll.sink));
  for(let i=l;i<stash.length;i++){stash[i].m.premultiply(base);stash[i].joint=13+k}
  }
  if(unarmed){j[k+5].copy(j[k+3]).addScaledVector(up,-.313).addScaledVector(side,k?.084:-.084);j[k+7].copy(j[k+5]).addScaledVector(up,-.31).addScaledVector(aft,-.082)}
@@ -2464,8 +2608,14 @@ function fighter(p,doll=null,unarmed=false,exportRig=null){
  armorLimb(3+k,5+k,sea?.094:android?.086:.133);
  armorLimb(5+k,7+k,sea?.081:.123,true);
  orb(...j[k+5].toArray(),.102,.108,.11,accent);
- orb(...j[k+7].toArray(),.107,.127,.136,night,armor);
- if(detail&&socket){
+ orb(...j[k+7].toArray(),.107,bow?.127-.056*doll.hands:.127,.136,night,armor);
+ if(bow){
+  for(let f=0;f<4;f++){
+   const a=j[k+7].clone().addScaledVector(doll.right,(f-1.5)*.027);
+   const b=a.clone().addScaledVector(doll.ahead,.122+.018*Math.sin(f));
+   b.y-=.036;rod(a.toArray(),b.toArray(),.025,android?shell:iron)
+  }
+ }else if(detail&&socket){
  for(let f=0;f<4;f++){
  let digit=j[k+7].clone().addScaledVector(k?up:aft,(f-1.5)*.027);
  let inner=digit.clone().addScaledVector(side,k?-.042:.052).addScaledVector(up,k?0:.025);
@@ -4104,6 +4254,10 @@ function drawFields(dt){
  }
 }
 function event(e,me){
+ if(e[0]==='summon'||e[0]==='sentence'){
+  const at=e.slice(1,4);
+  pulseAt(at,hot,1.12,.25);burst(at,ivory,13)
+ }
  if(e[0]==='ripple'){
  const m=world.wards.find(m=>m.mirror&&m.owner===e[1]);
  if(m){
@@ -4124,11 +4278,14 @@ function event(e,me){
  }
  if(e[0]==='bang'&&e[4]==='spear'&&e[6])vibratingSpears.set(e[5],0);
  if(e[0]==='kill'&&e[4]){
+ if(world.verdict?.loser===e[2]&&!world.verdict.result){
+  if(e[2]===me)lastDeath=null;
+  return
+ }
  let body=rig.death(world.players[e[2]],e,world.t);
  // Maintain a real-time body for the world. The fatal shot has a
  // separate slow-motion pose. For a lava death the camera follows the drift.
- if(fallen.length>=16)fallen.shift();
- fallen.push(body);
+ addBody(body);
  if(e[2]===me){
  const info=e[6];
  lastDeath={body:rig.death(world.players[me],e,world.t),live:body,info,head:e[3],lava:e[4][1]<=Sim.lavaY+.06&&!info};
@@ -4449,6 +4606,7 @@ function frame(p,dt,u){
  lava.material.uniforms.time.value=t;
  const view=Sim.aim(p.yaw,p.pitch),slope=Math.tan(camera.fov*Math.PI/360);
  const cone=Math.cos(Math.atan(slope*Math.hypot(camera.aspect,1))+.16);
+ const judged=judgedBody(w,p,dt);
  const frames=fallen.length?shown.map(Sim.frameOf):[];
  for(let i=fallen.length-1;i>=0;i--){
  let d=fallen[i];
@@ -4594,8 +4752,10 @@ function frame(p,dt,u){
  camera.rotation.set(viewPitch+motion*(kick*.009+nod+hitPitch*hit),-viewYaw,p.dead?-.39:motion*(bank*.127*(1-.72*ads)+hit*hitRoll-.024*u.x*zoom+.004*Math.sin(bob)*zoom+roll),'YXZ');
  camera.fov=settings.fov-ads*(Sim.gunType(p)===4&&!p.blade?settings.fov*.65:24)+motion*(zoom*4+Math.abs(bank)*2+rush)
  }
- if(!p.dead)lastDeath=null;
+ if(judged)judgementView(judged,w.verdict);
+ else if(!p.dead)lastDeath=null;
  else if(p.dead<=Sim.reverseSeconds&&lastDeath)fatalView(p.dead);
+ projectVerdict(w,god?topView:camera,ceremonyClock);
  drawFields(dt);
  camera.updateProjectionMatrix();flush();renderer.clear();wasKeeper=god;
  if(cities.length){
@@ -4663,6 +4823,7 @@ function spearPoint(x,y){
 }
 function project(x,y,z){origin.set(x,y,z).project(wasKeeper?topView:camera);return origin.z>1||origin.z< -1?null:[(origin.x+1)*innerWidth/2,(1-origin.y)*innerHeight/2]}
 function dispose(){
+ tribunal.map.dispose();tribunal.figures.dispose();
  if(lance){lance.geo.dispose();for(let key of ['map','normalMap','emissiveMap'])if(lance.material[key])lance.material[key].dispose();lance.material.dispose()}
  for(let g of effigyLevels)g.dispose();
  fossilMap.dispose();

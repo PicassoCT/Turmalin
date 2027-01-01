@@ -66,3 +66,6 @@ Thirteen original spoken takes from design/audio/snippets/tutorial, resampled fr
 
 Close combat
 Original effects and wordless panic cry generated with OpenAI Sound for Turmalin. Twelve excerpts from four takes are trimmed, faded, levelled and downmixed to 24 kHz mono PCM in combatbank.js. CombatAudio varies timing, pitch, filtering and stereo position in play.
+
+The arena vote
+Original captive voice generated with OpenAI Sound, mixed with the Cradle heartbeat, a pod valve and a faint anticipation of the last phrase. A single mono 16 kHz cue is packed into pleabank.js.

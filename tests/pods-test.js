@@ -22,7 +22,7 @@ const ac={
  createGain:()=>({...node(),gain:param()}),
  createBiquadFilter:()=>({...node(),frequency:param(),Q:param()}),
  createStereoPanner:()=>({...node(),pan:param()}),
- createBufferSource:()=>({...node(),start(t){this.startAt=t;started.push(this)},stop(t){this.stopAt=t}})
+ createBufferSource:()=>({...node(),playbackRate:param(),start(t){this.startAt=t;started.push(this)},stop(t){this.stopAt=t}})
 };
 const pods=ElevatorPods(ac,{},bank,(data,rate)=>{
  assert.equal(rate,16000);
@@ -85,3 +85,24 @@ assert.equal(new Set(human.slice(0,4)).size,4);
 assert.notEqual(human[3],human[4],'no repeats across a rotation boundary');
 assert.equal(new Set(decoded).size,decoded.length,'decoded each clip once');
 console.log('Pass: elevator audio, duration, proximity, gating, cooldowns and variant selection');
+const plea=vm.runInNewContext(fs.readFileSync(require.resolve('../Turmalin/dist/pleabank.js'),'utf8')+'\nPleaBank');
+const court=ElevatorPods(ac,{},bank,(data,rate)=>{
+ assert.equal(data,plea);assert.equal(rate,16000);
+ return {duration:Buffer.from(data,'base64').length/(rate*2)}
+},plea);
+Object.assign(p,{dead:3,x:0,y:8,z:0});w.verdict={id:1,until:6,loser:p.id,form:1,result:0};
+const before=started.length;
+function listen(t,on=true){w.t=t;ac.currentTime=t+90;court.update(w,p.id,on,false)}
+listen(0);assert.equal(started.length,before);
+listen(.65);listen(1);const cry=started.at(-1);
+assert.equal(started.length,before+1);
+assert(cry.buffer.duration/cry.playbackRate.value<5.35);
+assert(cry.to.to.to.gain.value>.3);
+listen(1.2,false);listen(1.3);
+assert(cry.stopAt<91.31);assert.equal(started.length,before+1);
+w.verdict={...w.verdict,id:2,loser:opponent.id};p.dead=0;opponent.x=40;
+listen(.65);assert.equal(started.length,before+1);
+Object.assign(opponent,{x:5,z:0,y:8});w.verdict.id=3;listen(.65);
+assert.equal(started.length,before+2);
+opponent.x=27;listen(1.2);assert.equal(started.at(-1).to.to.to.gain.value,0);
+w.verdict.result=1;listen(6);assert(started.at(-1).stopAt<=96.11);

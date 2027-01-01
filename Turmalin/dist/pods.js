@@ -1,17 +1,19 @@
 'use strict';
 // Listener-side only. Local simulation and interpolated network snapshots
 // expose the same body, team and dead timer. Never enqueue inaudible spawns.
-function ElevatorPods(ac,mix,bank,decode){
+function ElevatorPods(ac,mix,bank,decode,plea){
  const buffers={},dead=[],variants=[['human1','human2','human3','human4'],['android1','android2'],['galerta1','galerta2']];
  const remaining=variants.map(()=>[]),last=[];
  let bed,voice,team=-1,kickoff=false,nextLocal=0,nextOther=0,nextMove=0;
+ let captive,heard=0;
  function begin(){
-  stop();dead.length=0;kickoff=true;nextLocal=nextOther=0
+  stop();heard=0;dead.length=0;kickoff=true;nextLocal=nextOther=0
  }
  function play(key,level,x,delay=0){
-  if(!bank[key])return;
+  const data=key==='plea'?plea:bank[key];
+  if(!data)return;
   const src=ac.createBufferSource(),gain=ac.createGain(),pan=ac.createStereoPanner(),filter=ac.createBiquadFilter();
-  src.buffer=buffers[key]||(buffers[key]=decode(bank[key],16000));
+  src.buffer=buffers[key]||(buffers[key]=decode(data,16000));
   src.loop=key==='bed';
   gain.gain.value=0;filter.type='lowpass';filter.Q.value=-3;
   src.connect(filter);filter.connect(pan);pan.connect(gain);gain.connect(mix);
@@ -23,8 +25,35 @@ function ElevatorPods(ac,mix,bank,decode){
   track.gain.gain.setTargetAtTime(0,ac.currentTime,.018);
   track.src.stop(ac.currentTime+.1)
  }
- function stop(){
+ function stopDeck(){
   fade(bed);fade(voice);bed=voice=null;team=-1;nextMove=0
+ }
+ function stop(){
+  stopDeck();fade(captive);captive=null
+ }
+ function submission(w,p,on,announcing){
+  const v=w.verdict;
+  if(!plea||!v||v.result||!on||w.control===p.id||p.dead&&v.loser!==p.id){
+   if(captive){fade(captive);captive=null}
+   return
+  }
+  const q=w.players[v.loser],own=q===p;
+  const x=q.x-p.x,z=q.z-p.z,d=Math.hypot(x,q.y-p.y,z);
+  const left=v.until-w.t;
+  if(heard!==v.id&&left<=5.4){
+   heard=v.id;
+   if(d>=26||left<4.96||v.drowned)return;
+   const track=captive=play('plea',.48,0);
+   track.src.playbackRate.value=[1, .95, 1.075][v.form];
+   track.src.onended=()=>{if(captive===track)captive=null}
+  }
+  if(!captive)return;
+  const level=v.drowned?0:Math.min(1,Math.max(0,(26-d)/19));
+  const pan=own?0:(x*Math.cos(p.yaw)+z*Math.sin(p.yaw))/Math.max(1,d);
+  const now=ac.currentTime;
+  captive.pan.pan.setTargetAtTime(pan*.84,now,.04);
+  captive.filter.frequency.setTargetAtTime(900+6600*level,now,.07);
+  captive.gain.gain.setTargetAtTime(captive.level*level*(announcing?.54:1),now,.035)
  }
  function nextTake(form){
   // Start with each body's first line, then exhaust its pool before
@@ -55,11 +84,12 @@ function ElevatorPods(ac,mix,bank,decode){
  }
  function update(w,id,audible,tutorial,announcing=false,guiding=false){
   const p=w.players[id],now=ac.currentTime;
+  submission(w,p,audible&&!tutorial,announcing);
   // The decks sit 100 m apart, so at most one suspended stack is audible.
   const side=p.z<0?1:0,lift=w.lifts[side];
   const distance=Math.hypot(lift.x-p.x,lift.y+6.6-p.y-1.6,lift.z-p.z);
   const near=audible&&!p.dead&&w.control!==id&&distance<26;
-  if(team!==-1&&(!near||side!==team))stop();
+  if(team!==-1&&(!near||side!==team))stopDeck();
   let selected=null;
   if(near){
    team=side;
@@ -78,7 +108,7 @@ function ElevatorPods(ac,mix,bank,decode){
   const t=Math.min(1,(26-distance)/18),volume=t*t*(3-2*t);
   if(bed)place(bed,p,lift,guiding ? .33*volume : voice ? .64*volume : volume,now);
   // Keep the foreground clear for the arena loudspeakers.
-  if(voice)place(voice,p,lift,announcing?volume*.19:volume,now)
+  if(voice)place(voice,p,lift,announcing||captive?volume*.19:volume,now)
  }
  return {begin,update,stop,get speaker(){return voice?.speaker}}
 }

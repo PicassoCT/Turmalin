@@ -57,7 +57,7 @@ class Host{
  }
  available(p){
  const w=this.w;
- return p.bot&&w.exile?.id!==p.id&&!(w.verdict?.loser===p.id&&!w.verdict.result)
+ return p.bot&&w.exile?.id!==p.id&&w.verdict?.winner!==p.id&&!(w.verdict?.loser===p.id&&!w.verdict.result)
  }
  hasSpace(){return !this.finished&&this.w.players.some(p=>this.available(p))}
  join(id,conf){
@@ -70,6 +70,7 @@ class Host{
  }
  leave(id){
  let c=this.clients.get(id);if(!c)return;
+ if(this.w.verdict?.winner===c.p.id)this.w.verdict.departed=true;
  this.w.court.forget(c.p.id);this.w.court.ballots.delete(c.p.id);
  if(this.w.control===c.p.id)this.w.exit();
  this.w.bombs=this.w.bombs.filter(b=>b.owner!==c.p.id);
@@ -103,7 +104,7 @@ class Host{
  w.events.length=0;this.finished=w.over
  }}
 }
-return {Host,pack,unpack,setup,safeName,version:'26/'+game.Room.version}
+return {Host,pack,unpack,setup,safeName,version:'27/'+game.Room.version}
 })();
 if(typeof module!=='undefined')module.exports=Net;
 

@@ -141,7 +141,7 @@ function launchPlan(p){
 const dropIn={i:-4.5,j:-.5},dropOut={i:4.5,j:.5};
 const reserved=(i,j)=>i===dropIn.i&&j===dropIn.j;
 function box(x,y,z,w,h,d,k='deck',team=-1){return {x,y,z,w,h,d,k,team}}
-function actor(i,bot=true){return {id:i,stats:{assists:0,streak:0,best:0,damage:0,taken:0,healed:0,shots:0,hits:0,heads:0,hooks:0,sentries:0,sentryHits:0,bombs:0,absorbed:0,rockets:0,grenades:0,intercepts:0,fang:0,mines:0,spears:0,jumps:0,wallRuns:0,wallKicks:0,caps:0,control:0,stones:0,cubes:0,crushes:0,layers:0,cost:0,paid:0},name:names[i],team:i%2,bot,form:i%3,role:Math.floor(i/2)%4,kills:0,deaths:0,spearCount:0,wardCD:0}}
+function actor(i,bot=true){return {id:i,stats:{duels:0,assists:0,streak:0,best:0,damage:0,taken:0,healed:0,shots:0,hits:0,heads:0,hooks:0,sentries:0,sentryHits:0,bombs:0,absorbed:0,rockets:0,grenades:0,intercepts:0,fang:0,mines:0,spears:0,jumps:0,wallRuns:0,wallKicks:0,caps:0,control:0,stones:0,cubes:0,crushes:0,layers:0,cost:0,paid:0},name:names[i],team:i%2,bot,form:i%3,role:Math.floor(i/2)%4,kills:0,deaths:0,spearCount:0,wardCD:0}}
 function overlap(p,b,r=.36){return !b.off&&Math.abs(b.x-p.x)<b.w/2+r&&Math.abs(b.z-p.z)<b.d/2+r}
 function ray(o,v,b,limit,hit,stone,pose){
  if(b.off)return limit;
@@ -1710,6 +1710,8 @@ class World{
  p.air=p.ground?0:p.air+dt
  }
  hurt(p,q,d,head=false,push=null,crushing=false,impact=null,fall=false,shot=impact&&impact[0]>=0,automated=false){
+ // Unlike spawn protection, the victor's grace survives firing and self damage.
+ if(this.verdict?.winner===q.id&&this.t<this.verdict.rite?.guardUntil)return;
  if(q.dead||q.id===this.control||!crushing&&q.shield>0&&p!==q)return;
  // Give a Trapper credit when the tether pulls an opponent into the lava
  // or a fatal fall. Other self-inflicted damage stays self-inflicted.
@@ -3161,7 +3163,17 @@ class World{
  for(let p of this.players){
  if(p.dead){
  // Carry the fallen view a short distance through the same wall checks.
- if(p.dead>2.96&&this.exile?.id!==p.id&&(p.kx||p.kz))this.move(p,{yaw:p.yaw,pitch:p.pitch,crouch:p.crouch},true);
+ const v=this.verdict;
+ if(v?.loser===p.id&&!v.result){
+ // A judged body follows decks, stones and gravity with no player control.
+ // Never root a kneel in thin air after a mid-jump hit or a layer clear.
+ if(!v.drowned){
+ this.move(p,{yaw:p.yaw,pitch:p.pitch,crouch:p.crouch},true);
+ if(!p.ground)v.kneelAt=null;
+ else if(v.kneelAt==null)v.kneelAt=this.t;
+ if(p.y<=lavaY+.05){p.y=lavaY;v.drowned=true}
+ }
+ }else if(p.dead>2.96&&this.exile?.id!==p.id&&(p.kx||p.kz))this.move(p,{yaw:p.yaw,pitch:p.pitch,crouch:p.crouch},true);
  if(!this.court.wait(this,p,dt))this.spawn(p);continue
  }
  if(this.control===p.id)continue;

@@ -77,7 +77,7 @@ function loadSamples(){
  combat=CombatAudio(ac,mix,CombatBank,pcmBuffer);
  if(typeof GuideBank!=='undefined'&&typeof TutorialVoice!=='undefined')guideVoice=TutorialVoice(ac,mix,GuideBank,pcmBuffer);
  if(typeof HeraldBank!=='undefined'&&typeof ArenaHerald!=='undefined')herald=ArenaHerald(ac,mix,HeraldBank,pcmBuffer);
- if(typeof PodBank!=='undefined'&&typeof ElevatorPods!=='undefined')pods=ElevatorPods(ac,mix,PodBank,pcmBuffer);
+ if(typeof PodBank!=='undefined'&&typeof ElevatorPods!=='undefined')pods=ElevatorPods(ac,mix,PodBank,pcmBuffer,PleaBank);
  // Bake a short flexing shaft once. Its higher modes die before the low
  // one settles. The same oscillation drives the tip-anchored visual.
  const twang=ac.createBuffer(1,25600,32000),wave=twang.getChannelData(0);
@@ -484,7 +484,7 @@ function manual(exit){
  <p>Trapper 4 fires a four-round harpoon. Hold fire to reel. Move or drop to drag your catch. The line stays attached until either fighter dies, a blade (2) cuts the cable or a Railgun hits it. Cover and shields pause the pull. A hooked fighter can still shoot. Press 5 on firm ground to build a sentry for 45 rounds. One per Trapper, 42 seconds, 22 m range. Shots can destroy it.</p>
  <p>Trappers can aim at the center opening of any settled face within 6.5 m and press G to seal it. To reopen it, keep your feet on a surface and aim at the same hatch while holding G for ${Sim.unsealTicks*Sim.dt} seconds. Releasing G, losing your footing or aiming away cancels the attempt. Both sides lock together. A seal requires a clear doorway. Every seventh cube carries a floating mechanism. The central floor opening goes straight through.</p>
  <p>Warriors select rockets with 4 or bouncing grenades with 5. Hold right-click on 4 to charge a heavy rocket. Release to fire at any charge, or hold for ten seconds to fire automatically. Each shot uses 30 rounds. A direct hit while charging detonates it on you. The first second carries a normal payload. Damage and blast width then increase until launch. The primary rocket leads the stack. Four sections lock in behind it as you charge. Watch for a red nose flare. Shoot down incoming heavy rockets before the 24 m wide blast reaches you. The shockwave can fling survivors off a ledge. Right-click on 5 fires a sticky charge (15 rounds). It arms after 0.75 seconds, triggers on nearby enemies and expires when you die. Shoot incoming projectiles to detonate them. Cover blocks the blast. Kills recover enemy ammo into reserve up to 90 rounds total. Walk toward your team's gate to open it. Its field blocks shots both ways. Ride your base for ammo. Mines cost 60 rounds, or 50 for trappers. Shoot enemy mines to disarm them. Green drops heal, blue protects, gold boosts speed. Check inside rooms for buried drops.</p>
- <p>After a long duel the arena can judge the fallen. Shake your view left and right for life, or nod up and down for death. The green or red rim shows your vote. Keep moving to change it before time runs out. A tie grants life. Death means watching your team for 60 seconds. Click to follow another ally.</p>
+ <p>After a long duel the arena can judge the fallen. Shake your view left and right for life, or nod up and down for death. The green or red rim shows your vote. Keep moving to change it before time runs out. The victor earns two bonus team points and six seconds of Haste. A tie grants life. Death means watching your team for 60 seconds. Click to follow another ally.</p>
  <p>The shaft starts empty. Race to the orange DropIn platform to start building. DropIn moves to the highest settled roof. Both bases follow one storey below that roof, starting at the lowest gallery. Use a Huntjump through an open ceiling hatch to reach the flag. Cyan express lifts stop every fourth level. Orange locals stop on every gallery. The blue DropOut flag sits inside the lowest settled room. While the shaft is empty, hold W during the return launch to reach the east gallery. A teammate can defend DropIn without replacing you. An enemy capture sends you to the blue DropOut flag. Each reign lasts up to 25 seconds.</p>
  <dl><dt>Arrow keys</dt><dd>Orbit and tilt the view</dd><dt>Wheel</dt><dd>Zoom toward the stone</dd><dt>W A S D</dt><dd>Position rooms</dd><dt>Q E / R Z</dt><dd>Turn / tip on two axes</dd><dt>Space / X</dt><dd>Fast Fall / relinquish</dd></dl>
  <p>Each enemy crushed beneath your falling stone earns you one spear. While controlling DropIn, aim with the mouse and left-click to throw. Lead moving targets. Roofs, hatches and falling stones can intercept the spear. Unspent spears stay yours for the match.</p>
@@ -736,6 +736,7 @@ function playEvent(e){
  feed.unshift({text:(a===b?'THE SHAFT':w.players[a].name)+'   ×   '+w.players[b].name,until:performance.now()+3900,team:w.players[a].team});feed.length=Math.min(4,feed.length);
  if(mine&&b!==id){
  if(w.players[b].team===p.team)say('TEAM KILL   /   '+w.players[b].name,1.8);
+ else if(w.verdict?.winner===id&&w.verdict.loser===b&&!w.verdict.result){frag=1;noticeEnd=0}
  else{frag=1;say('ELIMINATED   /   '+w.players[b].name+(e[5]?'    +'+e[5]+' AMMO':''),1.4)}
  }
  }else if(k==='cost'&&mine){
@@ -1000,20 +1001,20 @@ function pause(){
 }
 function report(){
  const columns={
- Combat:['Kills','Deaths','Assists','Best streak','Damage','Taken','Aim','Head hits','Healing'],
+ Combat:['Kills','Duels won','Deaths','Assists','Best streak','Damage','Taken','Aim','Head hits','Healing'],
  Arsenal:['Shots','Hits','Rockets','Grenades','Intercepts','Melee hits','Mines','Spears','Huntjumps','Wall runs','Kicks','Hooks','Sentries','Sentry hits','Bombs','Absorbed'],
  Shaft:['Captures','Control','Stones','Cubes','Crushes','Layers','Costs','Payout','Net']
  };
  const row=(p,tab)=>{
  const s=p.stats;
- if(tab==='Combat')return [p.kills,p.deaths,s.assists,s.best,s.damage,s.taken,s.shots?Math.round(s.hits/s.shots*100)+'%':'–',s.heads,s.healed];
+ if(tab==='Combat')return [p.kills,s.duels,p.deaths,s.assists,s.best,s.damage,s.taken,s.shots?Math.round(s.hits/s.shots*100)+'%':'–',s.heads,s.healed];
  if(tab==='Arsenal')return [s.shots,s.hits,s.rockets,s.grenades,s.intercepts,s.fang,s.mines,s.spears,s.jumps,s.wallRuns,s.wallKicks,s.hooks,s.sentries,s.sentryHits,s.bombs,s.absorbed];
- return [s.caps,Math.round(s.control/60)+'s',s.stones,s.cubes,s.crushes,s.layers,-s.cost,s.paid,p.kills-s.cost+s.paid]
+ return [s.caps,Math.round(s.control/60)+'s',s.stones,s.cubes,s.crushes,s.layers,-s.cost,s.paid,p.kills+ArenaVerdict.bonusPoints*s.duels-s.cost+s.paid]
  };
  let out='<div class="summary">';
  for(let team of [0,1]){
  let members=w.players.filter(p=>p.team===team),sum=k=>members.reduce((a,p)=>a+p.stats[k],0);
- out+='<section style="color:'+colors[team]+'">'+(team?'EMBER':'TIDE')+' &nbsp; '+w.score[team]+'<small>'+members.reduce((a,p)=>a+p.kills,0)+' kills &nbsp; −'+sum('cost')+' stones &nbsp; +'+sum('paid')+' layers</small></section>'
+ out+='<section style="color:'+colors[team]+'">'+(team?'EMBER':'TIDE')+' &nbsp; '+w.score[team]+'<small>'+members.reduce((a,p)=>a+p.kills,0)+' kills &nbsp; +'+sum('duels')*ArenaVerdict.bonusPoints+' duel bonus &nbsp; −'+sum('cost')+' stones &nbsp; +'+sum('paid')+' layers</small></section>'
  }
  out+='</div><div class="reports">'+Object.keys(columns).map(t=>'<button id="r'+t+'">'+t+'</button>').join('')+'</div><div class="results" id="results"></div><small id="footnote"></small>';
  function selectReport(k){
@@ -1023,7 +1024,7 @@ function report(){
  }
  $('results').innerHTML=html+'</tbody></table>';
  for(let t in columns)$('r'+t).classList.toggle('selected',t===k);
- $('footnote').textContent=k==='Shaft'?'Net includes kills. A clear pays 2,000 per layer and waives the stone fee.':k==='Arsenal'?'Shots and hits count rifles and rail discharges. Each shot counts at most once.':'Assists count damage in the final 8 seconds. Healing counts health restored to allies.'
+ $('footnote').textContent=k==='Shaft'?'Net includes kills and duel bonuses. A clear pays 2,000 per layer and waives the stone fee.':k==='Arsenal'?'Shots and hits count rifles and rail discharges. Each shot counts at most once.':'Assists count damage in the final 8 seconds. Healing counts health restored to allies.'
  }
  return {out,init(){
  for(let k in columns)$('r'+k).onclick=()=>selectReport(k);
@@ -1161,11 +1162,11 @@ function takeLook(){
  return [b.id,x,y]
 }
 function watching(){
- const v=w.verdict;
- return w.exile?.id===id||v?.loser===id&&!v.result&&w.t>=v.until-ArenaVerdict.windowSeconds+Sim.respawnTime
+ return w.exile?.id===id
 }
 function watchTarget(next=false){
  const me=w.players[id],n=w.players.length;
+ if(w.verdict?.result<0&&w.t-w.verdict.rite.start<ArenaVerdict.showSeconds)return me;
  if(watchId<0)watchId=id;
  for(let i=0;i<n;i++){
   const q=w.players[(watchId+i+(next?1:0))%n];
@@ -1181,6 +1182,7 @@ function watchView(dt){
  combat?.update(w,q,opts.sound&&!paused&&!document.hidden);
  arena.frame(q,dt,{x:0,z:0});
  g.clearRect(0,0,X,Y);
+ if(q===w.players[id])return;
  const until=w.exile?.until;
  rect(0,Y-66,X,66,'rgba(3,10,14,.86)');
  rect(0,Y-66,X*(until?clamp((until-w.t)/ArenaVerdict.penalty,0,1):1),2,until?'#ff5445':orange);
@@ -1211,10 +1213,21 @@ function verdictHud(){
  rect(-206,0,412,62,bg);
  const name=Net.safeName(v.name);
  if(v.result){
-  text(name+(v.result>0?'   /   LIVES':'   /   DIES   ·   60 S'),0,20,20,ink);
+  const result=v.loser===id?(v.result>0?'YOU LIVE   /   RETURNED TO BATTLE':'YOU DIED   /   SPECTATE 60 S'):
+   name+(v.result>0?'   /   LIVES':'   /   DIES   ·   60 S');
+  text(result,0,20,20,ink);
   text(v.life+'  LIFE      /      '+v.death+'  DEATH',0,43,15,white)
+  if(v.winner===id&&v.rite.guardUntil>w.t){
+   rect(-112,65,224,28,'#0c1016e0');
+   text('PROTECTED     /     '+Math.min(ArenaVerdict.protection,v.rite.guardUntil-w.t).toFixed(1)+' S',0,79,16,'#ffcb83')
+  }
  }else{
-  text('JUDGE   /   '+name+'     ·     '+Math.ceil(remain*ArenaVerdict.windowSeconds)+' S',0,16,17,'#f2dfbe');
+  const title=v.loser===id?'THE ARENA JUDGES YOU':'JUDGE   /   '+name;
+  text(title+'     ·     '+Math.ceil(remain*ArenaVerdict.windowSeconds)+' S',0,16,17,'#f2dfbe');
+  if(v.winner===id){
+   rect(-164,65,328,28,'#0c1016e0');
+   text('DUEL WON     +'+ArenaVerdict.bonusPoints+' TEAM POINTS    /    +'+ArenaVerdict.hasteSeconds+' S HASTE',0,79,16,'#ffcb83')
+  }
   if(choice===1)rect(-148,31,136,23,'#214b41');
   if(choice===-1)rect(12,31,136,23,'#5a2527');
   text('SHAKE   /   LIFE',-80,42,16,green);
@@ -1233,7 +1246,7 @@ function verdictHud(){
 function input(){
  if(w.verdict)castLook(((keys.ArrowRight||0)-(keys.ArrowLeft||0))*.044,((keys.ArrowDown||0)-(keys.ArrowUp||0))*.033);
  const look=w.verdict?takeLook():undefined;
- if(watching()){
+ if(watching()||w.verdict?.loser===id&&!w.verdict.result){
   edge={};stroke=release=null;fire=heavyHeld=ads=false;
   return {yaw,pitch,seq:++seq,x:0,z:0,look}
  }
@@ -1710,9 +1723,23 @@ function killcam(p){
  let t=start+(end-start)*clamp((Sim.respawnTime-p.dead)/Sim.replaySeconds,0,1),frame=film.find(f=>f.time>=t)||film[film.length-1];
  g.drawImage(frame,0,0,X,Y);
  }else g.clearRect(0,0,X,Y);
+ const vote=w.verdict;
+ if(vote?.loser===id&&!vote.result){
+  const victor=Net.safeName(vote.champion);
+  const k=Math.min(1,(X-24)/630,Y/460);
+  g.save();g.translate(X/2,Y);g.scale(k,k);
+  const fade=g.createLinearGradient(0,-132,0,0);
+  fade.addColorStop(0,'#05080b00');fade.addColorStop(.4,'#05080be0');fade.addColorStop(1,'#04080aff');
+  rect(-X/k/2,-132,X/k,132,fade);
+  text(victor+' WON YOUR '+vote.duration.toFixed(1)+' S DUEL',0,-81,23,'#fbd197');
+  text('A prolonged duel puts your fate to a vote. You can vote too.',0,-52,17,white);
+  text('LIFE    /    RESPAWN',-123,-23,16,'#64f8b1');
+  text('DEATH    /    SPECTATE 60 S',104,-23,16,'#ff8377');
+  g.restore();return
+ }
  rect(0,0,X,54,'#040a12d9');rect(0,Y-54,X,54,'#040a12d9');
  rect(27,22,9,9,orange);text(finish?'REPLAY   /   '+arena.fatal():'REPLAY   /   YOUR VIEW',46,27,17,white,'left');
- text(w.verdict?.loser===id&&!w.verdict.result?'AWAITING VERDICT':'RETURNING  '+p.dead.toFixed(1)+' S',X-28,27,17,white,'right');
+ text('RETURNING  '+p.dead.toFixed(1)+' S',X-28,27,17,white,'right');
  if(X>680)text('L    /    '+(p.nextRole>=0?'NEXT  '+roles[p.nextRole]:'CHANGE CLASS'),28,Y-27,15,white,'left');
  text(killer||'THE SHAFT',X*.5,Y-27,19,white);
  rect(0,Y-56,X,2,'#303439');rect(0,Y-56,X*progress,2,orange);
@@ -1804,7 +1831,7 @@ function loop(now){
  while(acc>=Sim.dt&&!ending){u=advance();acc-=Sim.dt}
  if(online)interpolate(now);
  if(watching()){
-  if(!replaying||film.length){emptyFilm();replaying=true}
+  if(!replaying||film.length){emptyFilm();replaying=true;pods?.stop()}
   watchView(dt);verdictHud();
   if(shotPending){shotPending=false;saveFrame()}
   requestAnimationFrame(loop);return
