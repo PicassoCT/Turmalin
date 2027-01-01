@@ -23,6 +23,8 @@ const forms=['Human','Android','Galerta'],roles=['Warrior','Trapper','Medic','Sn
 let heavyHeld=false,spiral=false,blade=false,launcher=0,stroke=null,release=null;
 // Look around the planted aim without feeding the offset back into aim or movement.
 let predictions=new Set();
+const theatre=Theatre(view,home,$('matte'),opts);
+let memory=null;
 let w=null,id=0,arena=null,paused=false,ending=false,net=null,seq=0,pending=[],outbox=[],frames=[],lastSnap=0,online=false;
 let keys={},edge={},yaw=0,pitch=0,ads=false,fire=false,locked=false,drag=false,tab=false,notice='',noticeEnd=0,damage=0,hit=0,kick=0,feed=[],frag=0,aimHead=false;
 let ac,noise;
@@ -511,7 +513,7 @@ function settings(exit){
  $('apply').onclick=()=>{
  let materials=opts.adaptive!==$('adaptive').checked||opts.pbr!==$('pbr').checked||opts.normals!==$('normals').checked;
  Object.assign(opts,{adaptive:$('adaptive').checked,pbr:$('pbr').checked,normals:$('normals').checked,sens:+$('sens').value,fov:+$('fov').value,motion:$('motion').checked,sound:$('audio').checked,music:$('music').checked,commentary:$('commentary').checked,quality:[.6,.8,1][+$('quality').value]});
- save();menuMusic();if(arena&&materials){arena.dispose();arena=Arena(view,w,opts)}else if(arena)arena.resize();if(exit)exit();else panel.close()
+ save();menuMusic();if(!w&&materials)theatre.discard();if(arena&&materials){arena.dispose();arena=Arena(view,w,opts)}else if(arena)arena.resize();if(exit)exit();else panel.close()
  }}
 $('settings').onclick=()=>settings();
 const publicSite=document.documentElement.dataset.public==='1';
@@ -789,7 +791,47 @@ const lessons=[
  ['Scoring','A stone costs 10. A full 10 × 10 layer pays 2,000. Press X to return.'],
  ['Ready','F8 saves a screenshot. Press Enter to return to the main menu.']
 ];
-$('tutorial').onclick=()=>{click();lesson={step:0};start();if(w)stage(0)};
+$('tutorial').onclick=()=>{
+ audio();lesson={step:0};start();if(!w)return;
+ rect(0,0,innerWidth,innerHeight,'black');
+ try{
+  const film=arena.memory();
+  memory={film,time:0,last:null,track:null};
+  if(opts.sound&&mix){
+   samples.memory??=pcmBuffer(CaptureAudio,16000);
+   memory.track=CaptureSound(ac,mix,samples)
+  }
+ }catch(err){console.warn('Opening memory skipped',err);finishMemory()}
+};
+function finishMemory(play=true){
+ memory?.track?.stop();memory?.film.dispose();memory=null;
+ g.clearRect(0,0,innerWidth,innerHeight);
+ if(play){acc=0;stage(0)}
+}
+function memoryFrame(now){
+ const m=memory;
+ if(document.hidden)return;
+ if(m.last===null){m.last=now;m.track?.play(m.time)}
+ m.time+=Math.max(0,now-m.last)/1000;m.last=now;
+ if(m.time>=15){finishMemory();return}
+ const t=m.time,X=innerWidth,Y=innerHeight;
+ g.clearRect(0,0,X,Y);
+ if(t<1.8||t>=14.76){
+  rect(0,0,X,Y,'black');
+  // Upload the clearing and compile its first view behind the blackout.
+  if(t>.42&&t<1.8&&!m.warm){m.warm=true;m.film.frame(1.8)}
+ }
+ else{
+  m.film.frame(t);
+  const lens=g.createRadialGradient(X*.5,Y*.49,Y*.22,X*.5,Y*.49,Math.hypot(X,Y)*.58);
+  lens.addColorStop(0,'#00000000');lens.addColorStop(.67,'#02051630');lens.addColorStop(1,'#000008de');
+  rect(0,0,X,Y,lens);
+  if(t<3.36)rect(0,0,X,Y,'rgba(0,0,0,'+clamp((3.36-t)/1.56,0,1)+')');
+  if(t>13.33)rect(0,0,X,Y,'rgba(213,255,255,'+clamp((t-13.33)/1.19,0,1)+')');
+  if(t>3.36&&t<12)text('N    SKIP MEMORY',X-32,Y-30,13,'#c9dbdfac','right')
+ }
+ if(shotPending){shotPending=false;saveFrame()}
+}
 function stage(n){
  clear();emptyFilm();noticeEnd=0;
  let [p,q]=w.players;
@@ -858,16 +900,23 @@ let acc=0,roomName='',startTime=0;
 function start(count,room){
  choir?.stop();
  online=!!count;if(!online)id=0;
- roomName=room||'';w=new Sim.World(lesson?2:count||opts.count,opts.skill);w.remote=online;w.noVerdicts=!!lesson;preview=null;watchId=-1;
+ roomName=room||'';
+ const seats=lesson?2:count||opts.count;
+ let ready;
+ try{
+  ready=theatre.take(seats,opts.skill);
+  w=ready?.world||new Sim.World(seats,opts.skill);
+  arena=ready?.arena||Arena(view,w,opts)
+ }catch(e){
+ console.error(e);menu();modal('Graphics unavailable','<p>Turmalin needs WebGL and hardware acceleration. Open the game in a desktop browser with WebGL enabled.</p>');return
+ }
+ w.remote=online;w.noVerdicts=!!lesson;preview=null;watchId=-1;
  Net.setup(w.players[id],opts);
  launcher=0;spiral=blade=false;predictions.clear();seq=0;pending=[];outbox=[];frames=[];lastSnap=0;acc=0;feed=[];lastLayer=null;damage=hit=kick=frag=0;startTime=performance.now();
  // A single waking glance in solo play. Use the actual aim direction so
  // the weapon and reticle agree. Any mouse input hands over immediately.
  cradleGlance=opts.motion&&!online&&!lesson;glancePhase=0;
  yaw=w.players[id].yaw;pitch=cradleGlance?.94:-.05;
- try{arena=Arena(view,w,opts)}catch(e){
- console.error(e);menu();modal('Graphics unavailable','<p>Turmalin needs WebGL and hardware acceleration. Open the game in a desktop browser with WebGL enabled.</p>');return
- }
  home.hidden=true;panel.close();ending=false;paused=false;clear();capture();
  pods?.begin();herald?.begin();
  if(!online)singIntro();
@@ -969,7 +1018,7 @@ function saveFrame(){
  },'image/png')
 }
 function releaseMouse(){
- if(!w||ending||panel.open)return;
+ if(!w||memory||ending||panel.open)return;
  ungrabbed=paused=true;clear();
  if(document.pointerLockElement)document.exitPointerLock()
 }
@@ -978,6 +1027,7 @@ function capture(){
  try{let a=view.requestPointerLock();if(a&&a.catch)a.catch(()=>say('DRAG TO LOOK   /   CLICK TO FIRE'))}catch{}
 }
 function menu(){
+ if(memory)finishMemory(false);
  $('finale').hidden=true;outro=null;
  ending=false;paused=false;let socket=net;net=null;if(socket)socket.close();online=false;
  lesson=null;emptyFilm();spares=[];w=null;ungrabbed=shotPending=false;if(arena)arena.dispose();arena=null;clear();panel.close();home.hidden=false;
@@ -1100,13 +1150,13 @@ function showResults(score){
 $('skip').onclick=()=>{if(outro)showResults(outro.score)};
 document.addEventListener('pointerlockchange',()=>{let was=locked;locked=document.pointerLockElement===view;if(was&&!locked&&w&&!paused&&!ending)releaseMouse()});
 window.addEventListener('blur',()=>{if(!w)return;clear();if(!bench&&!paused&&!ending)releaseMouse()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopCradle();guideVoice?.stop();pods?.stop();combat?.stop();herald?.stop();choir?.stop();if(outro)outro.previous=null}else menuMusic()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(memory){memory.track?.stop();memory.last=null}stopCradle();guideVoice?.stop();pods?.stop();combat?.stop();herald?.stop();choir?.stop();if(outro)outro.previous=null}else menuMusic()});
 view.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('wheel',e=>{
  if(w&&!paused&&!ending&&w.control===id){e.preventDefault();arena.zoomBoard(e.deltaY*(e.deltaMode===1?16:1))}
 },{passive:false});
 let pointerX=0,pointerY=0;
-view.onmousedown=e=>{if(bench)return;if(ungrabbed&&w&&!ending){resume();return}if(!w||paused||ending)return;pointerX=e.clientX;pointerY=e.clientY;audio();
+view.onmousedown=e=>{if(bench||memory)return;if(ungrabbed&&w&&!ending){resume();return}if(!w||paused||ending)return;pointerX=e.clientX;pointerY=e.clientY;audio();
  if(watching()){
   if(!locked){capture();drag=true}
   if(e.button===0)watchTarget(true);
@@ -1135,7 +1185,7 @@ window.addEventListener('mouseup',e=>{drag=!!e.buttons;if(e.button===0){
  release={cut:stroke.side?2:1,sxCut:stroke.side,syCut:0};stroke=null
  }}if(e.button===2)heavyHeld=ads=false});
 document.addEventListener('mousemove',e=>{
- if(!w||paused||ending)return;
+ if(!w||memory||paused||ending)return;
  if(id===w.control){
  let aim=keeperAim();
  castLook((e.movementX||0)*.0021,(e.movementY||0)*.0021);
@@ -1165,6 +1215,14 @@ window.addEventListener('keydown',e=>{
  let k=e.code;
  if(bench){if(k==='Escape'){e.preventDefault();endTest(true)}return}
  if(k==='F8'){e.preventDefault();if(!e.repeat)shotPending=true;return}
+ if(memory){
+  e.preventDefault();
+  if(!e.repeat){
+   if(['KeyN','Space','Enter','Escape'].includes(k))finishMemory();
+   else if(k==='KeyP')menu()
+  }
+  return
+ }
  if(k==='Escape'&&!panel.open){
  e.preventDefault();if(!e.repeat){if(ungrabbed)resume();else releaseMouse()}return
  }
@@ -1354,7 +1412,7 @@ function advance(){
 function size(){
  let r=Math.min(devicePixelRatio,1.5);
  hud.width=innerWidth*r;hud.height=innerHeight*r;g.setTransform(r,0,0,r,0,0);
- ash.width=innerWidth;ash.height=innerHeight;if(arena)arena.resize()
+ ash.width=innerWidth;ash.height=innerHeight;theatre.resize();if(arena)arena.resize()
 }
 size();window.addEventListener('resize',size);
 const embers=Array.from({length:104},()=>[Math.random(),Math.random(),.4+Math.random()*1.4]);
@@ -1859,7 +1917,7 @@ function exportTimings(samples){
 }
 let bench=null;
 function beginTest(){
- panel.close();home.hidden=true;
+ theatre.discard();panel.close();home.hidden=true;
  w=new Sim.World(50,1);w.noVerdicts=true;id=0;online=paused=ending=false;clear();
  bench={t:0,prev:0,frames:[],minScale:1,acc:0};
  try{
@@ -1959,7 +2017,8 @@ let last=performance.now(),u={x:0};
 function loop(now){
  let elapsed=now-last,dt=Math.min(.1,elapsed/1000);last=now;
  if(bench){benchmark(now);requestAnimationFrame(loop);return}
- if(!w)menuDraw(now);
+ if(!w){if(!panel.open)theatre.draw(now);menuDraw(now)}
+ else if(memory)memoryFrame(now);
  else if(outro)flyout(now,dt);
  else if(!ending&&(!paused||online||shotPending)){
  if(paused&&!online)dt=0;

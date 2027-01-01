@@ -75,3 +75,6 @@ Four original hymns created for Turmalin with Suno. While I Still Answer Alone (
 
 Forced induction and the falling tower
 Eleven captive protests and a stone and iron groan created for Turmalin with OpenAI Sound. Mono 16 kHz excerpts packed in captivebank.js. The captive also voices the plea in the arena vote.
+
+Capture memory
+The soldier's breathing, rain and the extraction surge were made for Turmalin with OpenAI Sound. Mixed to 16 kHz mono in memorybank.js. Rifle reports and passing rounds use the combat samples above.

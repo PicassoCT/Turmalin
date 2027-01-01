@@ -534,7 +534,7 @@ class World{
  this.serial=0;this.gates=new Map();this.lowest=null;
  this.cores=new Map();this.bombs=[];this.bombRevision=-1;this.wards=[];this.fireRoutes=new WeakMap();
  this.tower=null;this.drops=[];this.previousPoses=new WeakMap();this.reignDrops=0;
- this.runners=new Set();this.baseY=0;this.baseSpeed=0;this.highest=null;this.t=0;this.skill=skill;this.revision=0;this.boxes=[];this.grid={};this.bands={};this.floors={};this.lifts=[];this.levels=new Map();this.cells=[];this.roundId=0;this.rounds=[];this.spears=[];this.sentries=[];this.hooks=[];this.items=[];this.mines=[];this.events=[];this.score=[0,0];this.goal=Math.max(100,count*7);this.time=matchDuration;this.control=-1;this.cursor=null;this.piece=0;this.ammo=[0,0];this.wave=0;this.topOut=null;this.over=false;this.players=[];
+ this.runners=new Set();this.baseY=0;this.baseSpeed=0;this.highest=null;this.t=0;this.revision=0;this.boxes=[];this.grid={};this.bands={};this.floors={};this.lifts=[];this.levels=new Map();this.cells=[];this.roundId=0;this.rounds=[];this.spears=[];this.sentries=[];this.hooks=[];this.items=[];this.mines=[];this.events=[];this.score=[0,0];this.time=matchDuration;this.control=-1;this.cursor=null;this.piece=0;this.ammo=[0,0];this.wave=0;this.topOut=null;this.over=false;this.players=[];
  for(let s of [1,-1]){
  let team=s<0?1:0;
  this.lifts.push(box(0,0,s*50,19,.65,10,'base',team));
@@ -595,8 +595,11 @@ class World{
  return {team,open:0,until:0,walls,field}
  });
  this.updateLifts();
+ this.roster(count,skill)
+ }
+ roster(count,skill){
+ this.skill=skill;this.goal=Math.max(100,count*7);this.players.length=0;
  for(let i=0;i<count;i++){let p=actor(i);this.players.push(p);this.spawn(p)}
-
  }
  add(b){
  this.boxes.push(b);

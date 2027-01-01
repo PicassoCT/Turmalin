@@ -1,5 +1,12 @@
 'use strict';
-function Arena(canvas,world,settings){
+// The menu advances one construction phase per frame. An early Play click
+// finishes the same iterator synchronously, including any pending compilation.
+function finishArena(build){
+ let it;do it=build.next();while(!it.done);
+ return it.value
+}
+function Arena(...args){return finishArena(buildArena(...args))}
+function* buildArena(canvas,world,settings,loading,seats=world.players.length){
 const T=THREE,V=T.Vector3,scene=new T.Scene(),camera=new T.PerspectiveCamera(78,1,.099,390);
 const topView=new T.PerspectiveCamera(27,1,.25,1100);
 let bearing=.38,elevation=1.18,focusHeight=0,wasKeeper=false,zoomGoal=1,zoomNow=1;
@@ -37,11 +44,11 @@ function overview(w,dt,u){
  cutaway[1].setComponents(0,0,-Math.sign(back.z||1),40.02);
  cutaway[2].setComponents(0,-1,0,Math.max(top,focusHeight)+2)
 }
-const renderer=new T.WebGLRenderer({canvas,antialias:!(settings.adaptive&&world.players.length>30),powerPreference:'high-performance'});
+const renderer=new T.WebGLRenderer({canvas,antialias:!(settings.adaptive&&seats>30),powerPreference:'high-performance'});
 renderer.autoClear=false;
 const sky=0x233440;
 scene.background=new T.Color(sky);scene.fog=new T.FogExp2(sky,.0108);
-let qualityFactor=settings.adaptive&&world.players.length>30?(world.cells.length>1800?.64:.8):1,period=0,framesMeasured=0,slowFrames=0,headroom=0;
+let qualityFactor=settings.adaptive&&seats>30?(world.cells.length>1800?.64:.8):1,period=0,framesMeasured=0,slowFrames=0,headroom=0;
 function adapt(ms){
  if(!settings.adaptive||ms<1||ms>600)return;
  period+=ms;framesMeasured++;if(ms>32)slowFrames++;
@@ -189,7 +196,7 @@ const pools=[];for(let s of [-1,1])for(let a of [-1,1])pools.push(light(scene,0x
 light(scene,0xff6a24,51,0,4,0,14);
 // One periodic, mipmapped field packs two independent flows and fracture
 // distances. The long wavelengths carry rafts, the short ones shear the melt.
-const loader=new T.TextureLoader(),field=loader.load('caldera.jpg');
+const loader=new T.TextureLoader(loading),field=loader.load('caldera.jpg');
 field.wrapS=field.wrapT=T.RepeatWrapping;field.anisotropy=4;
 const lavaClose=new T.PlaneGeometry(170,170,112,112),lavaMid=new T.PlaneGeometry(170,170,30,30),lavaFlat=new T.PlaneGeometry(170,170);
 const lava=new T.Mesh(lavaClose,new T.ShaderMaterial({
@@ -578,6 +585,7 @@ function monuments(){
 }
 monuments();
 // Orthographic projection of a 6-cube. Each face spans two of six rotating basis vectors.
+yield;
 const mosaicSurface=document.createElement('canvas');mosaicSurface.width=mosaicSurface.height=512;
 const mosaicPen=mosaicSurface.getContext('2d'),mosaicMap=new T.CanvasTexture(mosaicSurface);
 mosaicMap.colorSpace=T.SRGBColorSpace;mosaicMap.anisotropy=4;
@@ -875,6 +883,7 @@ for(let s of [1,-1]){
 // The last symposium. Each glass bay contains a reclining patron on a
 // bronze kline. Build in local coordinates and instance by geometry/material.
 bake(scene,true);
+yield;
 let racks=[];
 const gold=0xcb9650,oldGold=0x886036,marrow=0xd2ba92,shadowBone=0x806752;
 const fossilMap=fossilTile(T);
@@ -1284,6 +1293,7 @@ function historyWall(rack){
   part(4+20.02*side,9.3,-3.48,.24,12.3,.34,oldGold)
  }
 }
+yield;
 let sampleFeast;
 for(let s of [-1,1]){
  let rack=group(scene);rack.position.x=51*s;rack.rotation.y=-s*Math.PI/2;racks.push(rack);
@@ -1660,6 +1670,7 @@ function resetRooms(source){
  bake(o);o.visible=false;flying.push(o)
  }
 }
+yield;
 resetRooms(prototype);
 if(Sim.Room.glb){
  let buf=Uint8Array.from(atob(Sim.Room.glb),c=>c.charCodeAt(0));
@@ -1723,8 +1734,14 @@ const sills=world.boxes.filter(b=>b.k==='crown');
 const apron=[0,3,6.7,10,14,18,22,26,30,34,38,42,45];
 function terrain(){
  if(layout!==world.layout){
+ // Cross rooms use instances only. A collapse or a new tutorial step
+ // cannot change the masonry, balconies or other fixed architecture.
+ if(C)count=Math.min(count,world.fixedCount);
+ else{
  for(let m of terrainRoot.children)m.dispose();
- terrainRoot.clear();count=built=0;layout=world.layout;
+ terrainRoot.clear();count=0
+ }
+ built=0;layout=world.layout;
  for(let m of placed.children)m.count=0
  }
  for(;count<world.boxes.length;count++){
@@ -1950,6 +1967,7 @@ function stirStandards(dt){
  if(changed)gust.needsUpdate=true
  }
 }
+yield;
 bake(scene,true);
 const batches={};
 function flush(){
@@ -2737,6 +2755,7 @@ let rotor,muzzle,flare,flashAge=0,twist=0;
 const arsenal=new Map();
 const weaponMetal=relicSurface({vertexColors:true}),weaponLight=luminous(true);
 // The offline armory exporters load only the fighter and weapon sources.
+yield;
 const updateCradle=typeof Cradle==='undefined'?null:Cradle.mount(T,{lifts,leaves,team,relicSurface,relicUV,shrine,paving,warmStone});
 function armory(type){
  if(arsenal.has(type))return arsenal.get(type);
@@ -3158,7 +3177,7 @@ function armory(type){
 }
 // Bake the shared kits before a crowded round. Avoid allocating loft
 // buffers on the first frame a nearby opponent enters view.
-if(world.players.length>30)for(let type of [0,1,2,3,4,5,6,7,10,11,12,13,14,15,16])armory(type);
+if(seats>30)for(let type of [0,1,2,3,4,5,6,7,10,11,12,13,14,15,16])armory(type);
 function offering(kind,x,y,z,turn,spin,tilt=0){
  const m=new T.Matrix4().makeRotationY(turn).multiply(new T.Matrix4().makeRotationX(Math.PI*.5+tilt)).setPosition(x,y,z);
  for(let a of armory(kind).meshes){
@@ -4649,7 +4668,7 @@ function finale(won,progress,dt){
 }
 function frame(p,dt,u,cinematic=false){
  let w=world,t=w.t+(cinematic?finaleTime:0),god=p.id===w.control;shiftMosaic(t);
- const profile=u.profile,begin=profile?performance.now():0;
+ const profile=u?.profile,begin=profile?performance.now():0;
  if(count!==w.boxes.length||layout!==w.layout)terrain();showRooms(dt,p,god);
  if(profile)profile.rooms=performance.now()-begin;
  if(C){
@@ -4957,6 +4976,7 @@ function dispose(){
  fluxShell.dispose();induction.dispose();weaponMetal.dispose();weaponLight.dispose();for(let kit of arsenal.values())for(let a of kit.meshes)a.geo.dispose();if(copy)copy.dispose();heatSheet.material.dispose();heatSheet.geometry.dispose();plume.dispose();pressure.dispose();aura.dispose();gleam.dispose();if(flare){flare.material.map.dispose();flare.material.dispose()}scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});hands.traverse(o=>{if(o.isInstancedMesh)o.dispose()});mosaicMap.dispose();tex.dispose();for(let g of [lavaClose,lavaMid,lavaFlat])if(g!==lava.geometry)g.dispose();furnace.dispose();flecks.dispose();field.dispose();for(let m of [shrine,paving,masonry]){m.map.dispose();if(m.normalMap)m.normalMap.dispose()}for(let t of [engraving,etched])if(t)t.dispose();glyphMap.dispose();glowTex.dispose();renderer.dispose()}
 // Compile a representative bay against the actual arena lights during load.
 // Turning to face the banquet no longer creates its material programs at once.
+yield;
 renderer.compile?.(sampleFeast,camera,scene);
 renderer.compile?.(spall.mesh,camera,scene);
 renderer.compile?.(spray.mesh,camera,scene);
@@ -4982,10 +5002,24 @@ if(renderer.compile){
  renderer.compile(warm,camera,scene);
  for(const sample of warm.children)if(sample.isInstancedMesh)sample.dispose()
 }
+function title(shot,dt){
+ camera.position.set(shot.x,shot.y,shot.z);
+ camera.rotation.set(shot.pitch,-shot.yaw,0,'YXZ');
+ camera.fov=shot.fov;camera.near=.15;
+ camera.setViewOffset(innerWidth,innerHeight,-innerWidth*shot.shift,0,innerWidth,innerHeight);
+ frame({...shot,id:-2},dt,null,true)
+}
+function finishTitle(){
+ camera.clearViewOffset();camera.fov=settings.fov;camera.near=.099;
+ qualityFactor=settings.adaptive&&world.players.length>30?.8:1;
+ roomFocus=null;hatchMotion.clear();settledLeaves=-1;shown=[];
+ wakes.clear();roundPaths.clear();clearImpacts();resize()
+}
 function clearImpacts(){
+ stream.length=sparks.length=0;muzzleLamp.intensity=0;
  ripples.length=eruptions.length=beams.length=effects.length=flashes.length=0;impactLight.intensity=0;spall.clear();spray.clear()
 }
-return {adapt,finale,fatal:()=>lastDeath?.shooter?'SHOT ORIGIN':lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard,clearImpacts}
+return {adapt,finale,title,finishTitle,memory:()=>CaptureMemory(T,renderer,settings.motion,relicColor,relicNormal),fatal:()=>lastDeath?.shooter?'SHOT ORIGIN':lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard,clearImpacts}
 }
 
 

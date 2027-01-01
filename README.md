@@ -15,7 +15,9 @@ Two teams start on opposite sides of an empty shaft. Capture the orange flag and
 
 ## Play solo
 
-If you have the standalone HTML file, open it in a desktop browser with WebGL enabled. You'll need a keyboard and mouse. Choose **Tutorial** to learn the movement or **Quick play** to start a bot match.
+If you have the standalone HTML file, open it in a desktop browser with WebGL enabled. You'll need a keyboard and mouse. Choose **Tutorial** to learn the movement or **Quick play** to start a bot match. The tutorial opens with a 15-second memory of your capture. Press **N** to skip it.
+
+The title painting fades into a live exhibition as the arena loads. You can start playing at any time. The exhibition uses the same arena, so the first match starts with an empty shaft and a fresh score.
 
 **Starting from a clone?** Run this from the repository root with Node.js 20 or later.
 
