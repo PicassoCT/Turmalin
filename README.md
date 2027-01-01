@@ -6,6 +6,12 @@ A desktop-browser prototype of a vertical team blood sport. Three.js r159, WebGL
 
 From the repository root, run `node tools/bundle.js --public` with Node.js 20 or later. Open `exports/builds/Turmalin-public.html` in a desktop browser to play against bots. For multiplayer, follow [Host a match](#host-a-match). Keep the host and players on the same build.
 
+## Title screen
+
+The main menu stages a 24-second fight behind the sentry in the original artwork. The battle runs on its own clock, so *While I Still Answer Alone (The Gate)* can play through the visual loop. The four fighters use the in-game combat rig with choreographed volleys, grenades and Huntjumps. No match or network connection starts in the background.
+
+An off-axis projection in [theatre.js](Turmalin/dist/theatre.js) aligns the five decks with the painted gallery. [gantry.js](Turmalin/dist/gantry.js) builds the platforms and banners. [duel.js](Turmalin/dist/duel.js) sets the routes and firing times. The title scene draws at up to 30 fps. It pauses behind dialogs and releases its graphics resources on match entry. Switch off **Camera motion** or enable reduced motion in the operating system to keep the original still. The still also covers unavailable WebGL and a lost graphics context.
+
 ## Workspace
 
 Use the repository root for the commands in this guide. The local development folder is called `TurmalinDev/`. Purchased models, screenshots and generated exports are kept outside Git. References to those folders describe local files.

@@ -680,7 +680,7 @@ function teachHud(){
 }
 let acc=0,roomName='',startTime=0;
 function start(count,room){
- choir?.stop();
+ theatre.stop();choir?.stop();
  online=!!count;if(!online)id=0;
  roomName=room||'';w=new Sim.World(lesson?2:count||opts.count,opts.skill);w.remote=online;
  Net.setup(w.players[id],opts);
@@ -1014,7 +1014,9 @@ function advance(){
  for(let e of w.events)playEvent(e);w.events.length=0;if(w.over)finish()
  }return u
 }
+const theatre=TitleTheatre.player($('art'));
 function size(){
+ theatre.resize();
  let r=Math.min(devicePixelRatio,1.5);
  hud.width=innerWidth*r;hud.height=innerHeight*r;g.setTransform(r,0,0,r,0,0);
  ash.width=innerWidth;ash.height=innerHeight;if(arena)arena.resize()
@@ -1027,13 +1029,18 @@ const mc=mote.getContext('2d'),coal=mc.createRadialGradient(24,24,0,24,24,24);
 for(const [stop,color] of [[0,'#fff5b7'],[.11,'#ffb74c'],[.26,'#ff742786'],[.55,'#ff542523'],[1,'#ff481700']])coal.addColorStop(stop,color);
 mc.fillStyle=coal;mc.fillRect(0,0,48,48);
 function menuDraw(t){
- let x=innerWidth,y=innerHeight;ag.clearRect(0,0,x,y);
+ const time=theatre.show(t,opts,document.hidden||panel.open);
+ if(time===undefined)return;
+ const x=innerWidth,y=innerHeight;ag.clearRect(0,0,x,y);
+ if(time===null)return;
+ const phase=time/24,angle=phase*Math.PI*2;
  ag.globalCompositeOperation='lighter';
- for(let [a,b,c] of embers){
- let v=(b+t*.000039*c)%1;
- ag.globalAlpha=Math.sin(Math.PI*v)*(.81+.19*Math.sin(t*.006+b*16));
- ag.drawImage(mote,x*(.24+.73*a)+Math.sin(a+t*.0012)*9-2.7*c,y*(1-v*.69)-4*c,5.4*c,8*c)
- }}
+ for(const [a,b,c] of embers){
+  const v=(b+phase*(c>1.3?2:1))%1;
+  ag.globalAlpha=Math.sin(Math.PI*v)*(.81+.19*Math.sin(angle*23+b*16));
+  ag.drawImage(mote,x*(.24+.73*a)+Math.sin(a+angle*5)*9-2.7*c,y*(1-v*.69)-4*c,5.4*c,8*c)
+ }
+}
 const orange='#ff803b',white='#f6f7f6',colors=['#57e0ff','#ff6547'],dark='rgba(6,12,17,.81)';
 function rect(x,y,width,height,c){g.fillStyle=c;g.fillRect(x,y,width,height)}
 function text(str,x,y,size=16,c=white,align='center',family='ops'){
@@ -1416,7 +1423,7 @@ function killcam(p){
 }
 let bench=null;
 function beginTest(){
- panel.close();home.hidden=true;
+ theatre.stop();panel.close();home.hidden=true;
  w=new Sim.World(50,1);id=0;online=paused=ending=false;clear();
  bench={t:0,prev:0,frames:[],minScale:1,acc:0};
  try{

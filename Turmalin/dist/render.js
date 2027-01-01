@@ -1,4 +1,6 @@
 'use strict';
+// The menu and the shaft share one copy in the standalone build.
+const ArenaPierTexture='pier.jpg';
 function Arena(canvas,world,settings){
 const T=THREE,V=T.Vector3,scene=new T.Scene(),camera=new T.PerspectiveCamera(78,1,.099,390);
 const topView=new T.PerspectiveCamera(27,1,.25,1100);
@@ -459,7 +461,7 @@ scene.add(new T.Mesh(cliff,physical({vertexColors:true,side:T.DoubleSide,normalM
 for(let m of [shrine,paving,panel,mat])warmStone(m);
 // One rock atlas. Remap the original box UVs before instancing so the
 // bronze joints on the walkway remain parallel to the drop on all four sides.
-const masonry=relief('pier.jpg','pier-normal.jpg',1.33);
+const masonry=relief(ArenaPierTexture,'pier-normal.jpg',1.33);
 masonry.roughness=.60;masonry.metalness=.16;
 masonry.emissive.set(0x575361);warmStone(masonry);
 const stoneShading=masonry.onBeforeCompile;
