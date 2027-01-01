@@ -72,3 +72,6 @@ Original captive voice generated with OpenAI Sound, mixed with the Cradle heartb
 
 The Mouth of Stone
 Four original hymns created for Turmalin with Suno. While I Still Answer Alone (The Gate) loops on the title screen. How Beautiful My Number opens the match. They Meant the Fight accompanies victory. Already on Its Feet accompanies defeat. The choir uses the Herald's measured vocal resonances. The game plays 16 kHz mono PCM from choirbank.js. Lyrics and translations are in design/audio/choir.
+
+Forced induction and the falling tower
+Eleven captive protests and a stone and iron groan created for Turmalin with OpenAI Sound. Mono 16 kHz excerpts packed in captivebank.js. The captive also voices the plea in the arena vote.

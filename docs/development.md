@@ -167,6 +167,10 @@ Open design/visual-review/lava/index.html to compare the painting with the Chrom
 
 Open Settings from the main menu and choose Benchmark to run 49 simulated opponents plus the camera player with 3,144 of 3,200 cells filled. After warm-up, the 15-second sweep reports average, 99th percentile, slowest frame, frames at or below 30 FPS and actual render size. It tests local gameplay and rendering. Network transport has its own test. Performance varies with hardware and scene.
 
+**Save frame report** exports a chronological CSV. Each interval starts at the listed animation timestamp, in seconds since warm-up ended. X, Y and Z are eye coordinates in metres. The route crosses the crown for six seconds, the gallery for five and the interior for four.
+
+Compare the interval to the CPU time spent inside the callback, including simulation, chamber updates, scene preparation, draw submission and HUD. These times are in milliseconds. The optional GPU timer runs asynchronously and stays blank when unavailable. The callback columns measure the delay between the browser’s animation timestamp and entry to that callback. Look at nearby frames too. A stalled presentation can reflect earlier work.
+
 See [Graphics and performance](field-manual.md#graphics-and-performance) for detail levels and player settings.
 
 ## Armor and weapons

@@ -409,7 +409,7 @@ const Cradle=(()=>{
    pool.rotation.x=-pi*.5;pool.position.set(0,.007,2.51);interior.add(pool);
    stages.push({root,interior,waking,cellSets,piping,id})
   }
-  return (p,w,god,q)=>{
+  const update=(p,w,god,q)=>{
    const t=clock.value=audioTime===null?w.t:audioTime;
    beat.value=pulse(t);
    // A pressure lock sounds at a specific sleeper, and its lens warms
@@ -458,6 +458,62 @@ const Cradle=(()=>{
     }
    }
   }
+  // A second view of the actual prisoners slips through the imposed
+  // image. Only the lesson renderer allocates this small colour target.
+  let dream;
+  function prison(){
+   const scene=new T.Scene(),eye=new T.OrthographicCamera(-1,1,1.43,-1.43,.01,12);
+   eye.position.z=5;
+   scene.background=new T.Color(0x040608);
+   const bodies=[];
+   const metal=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:21,specular:0x96a6a2});
+   const captive=metal.clone();
+   captive.emissive.setHex(0x84b7d3);
+   const key=new T.DirectionalLight(0xffcf96,4.6),rim=new T.DirectionalLight(0x9fe5ff,6);
+   key.position.set(-3,4,2);rim.position.set(4,1,-1);
+   scene.add(new T.HemisphereLight(0xc0eaff,0x714431,1.4),key,rim);
+   for(const [side,kind] of [[-1,'Human'],[1,'Android'],[0,'Galerta']]){
+    const cell=new T.Group(),body=new T.Group();
+    scene.add(cell);cell.add(body);
+    cell.position.z=side?0:-2;
+    cell.rotation.y=-side*.24;
+    cell.scale.setScalar(side?1.09:.67);
+    cell.position.y=side?-.085:.58;
+    for(const name of ['Chalice',kind])for(const {g,key} of data[name+'Far']){
+     const mat=key==='relic'?(name===kind?captive:metal):materials[key]||materials.light;
+     (name===kind?body:cell).add(new T.Mesh(g,mat))
+    }
+    bodies.push({body,cell,side})
+   }
+   const target=new T.WebGLRenderTarget(640,360);
+   const screen=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,2);
+   const veil=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({
+    map:target.texture,transparent:true,opacity:.05,depthWrite:false,depthTest:false
+   }));
+   veil.position.z=-1;screen.add(veil);
+   return {
+    draw(renderer,t,age,ratio){
+     const half=1.43*ratio;
+     eye.left=-half;eye.right=half;eye.updateProjectionMatrix();
+     for(const {body,cell,side} of bodies){
+      cell.position.x=side*half*.68;
+      const a=t+side*2.7;
+      const tremor=(.6+.4*Math.sin(a*3.1))*(Math.sin(a*59)+.55*Math.cos(a*42));
+      body.rotation.z=.038*tremor;
+      body.position.x=.027*tremor;
+      body.position.y=.044*Math.sin(a*3.4)+.012*tremor
+     }
+     veil.material.opacity=.05+.11*Math.exp(-Math.max(age,0)*2.2);
+     const old=renderer.getRenderTarget();
+     renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,eye);
+     renderer.setRenderTarget(old);renderer.render(screen,ortho)
+    },
+    dispose(){target.dispose();metal.dispose();captive.dispose();veil.geometry.dispose();veil.material.dispose()}
+   }
+  }
+  update.prison=(...args)=>(dream??=prison()).draw(...args);
+  update.dispose=()=>dream?.dispose();
+  return update
  }
  let audioTime=null,speaker=null,speakerTime=0;
  return {design,sections,finishes,matrix,geometry,mount,pulse,speaking:(who,time)=>{speaker=who;speakerTime=time},sync:t=>{audioTime=t}}

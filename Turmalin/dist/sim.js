@@ -533,7 +533,7 @@ class World{
  this.court=new Verdict.Court();this.verdict=null;this.exile=null;
  this.serial=0;this.gates=new Map();this.lowest=null;
  this.cores=new Map();this.bombs=[];this.bombRevision=-1;this.wards=[];this.fireRoutes=new WeakMap();
- this.drops=[];this.previousPoses=new WeakMap();this.reignDrops=0;
+ this.tower=null;this.drops=[];this.previousPoses=new WeakMap();this.reignDrops=0;
  this.runners=new Set();this.baseY=0;this.baseSpeed=0;this.highest=null;this.t=0;this.skill=skill;this.revision=0;this.boxes=[];this.grid={};this.bands={};this.floors={};this.lifts=[];this.levels=new Map();this.cells=[];this.roundId=0;this.rounds=[];this.spears=[];this.sentries=[];this.hooks=[];this.items=[];this.mines=[];this.events=[];this.score=[0,0];this.goal=Math.max(100,count*7);this.time=matchDuration;this.control=-1;this.cursor=null;this.piece=0;this.ammo=[0,0];this.wave=0;this.topOut=null;this.over=false;this.players=[];
  for(let s of [1,-1]){
  let team=s<0?1:0;
@@ -862,12 +862,14 @@ class World{
  // Only physically spawned formations are solid. A staged stone is
  // steerable immediately, even while the preceding one clears the ceiling.
  get airborne(){
- if(!this.drops.length)return this.cursor&&this.cursor.poses&&!this.cursor.staged?[this.cursor]:[];
+ if(!this.tower&&!this.drops.length)return this.cursor&&this.cursor.poses&&!this.cursor.staged?[this.cursor]:[];
  const live=this.drops.filter(c=>!c.staged);
  if(this.cursor&&!this.cursor.staged)live.push(this.cursor);
+ if(this.tower)live.push(this.tower);
  return live
  }
  stone(uid){
+ if(this.tower&&uid===this.tower.uid)return this.tower;
  const c=this.cursor&&this.cursor.uid===uid?this.cursor:this.drops.find(d=>d.uid===uid);
  return c&&!c.staged?c:null
  }
@@ -923,9 +925,13 @@ class World{
  const valid=pts.every(([i,j,l])=>
  Math.abs(i)<=4.5&&Math.abs(j)<=4.5&&Number.isInteger(i+.5)&&Number.isInteger(j+.5)&&(!reserved(i,j)||levels.size>0)&&y+l<layers);
  // Gaps remain air. Only the rooms in pts become colliders or score.
+ // A severed stack has priority in its landing cells only. Other
+ // formations keep moving, including flights launched before the blast.
+ const reservedByTower=this.tower&&!c.hard&&feet.some(([i,j])=>
+  this.tower.plan.pts.some(([x,z])=>x===i&&z===j));
  let gaps=0;
  for(let [i,j,l] of feet)gaps+=y+l-(levels.get(i*20+j)||0);
- return {pts,feet,y,valid,gaps}
+ return {pts,feet,y,valid:valid&&!reservedByTower,gaps}
  }
  spawnFormation(){
  let c=this.cursor;
@@ -1087,7 +1093,8 @@ class World{
  }else{
  // Steering across columns never changes altitude. Stay above the entire
  // settled field until committed and aligned, then fall to the chosen cells.
- const clearance=(this.highest?this.highest.level*H:0)+3.5;
+ const clearance=Math.max(this.highest?this.highest.level*H:0,
+  this.tower?(this.tower.level+this.tower.cells.length)*H:0)+3.5;
  c.base=c.base<clearance?Math.min(clearance,c.base+.16):Math.max(clearance,c.base-3.4*dt)
  }
  this.pose(c);
@@ -1222,6 +1229,22 @@ class World{
  this.spears.push({serial:++this.roundId,owner:p.id,team:p.team,x,y:this.spearHeight(),z,wait:0});
  this.event('cast',p.id,x,z)
  }
+ parrySky(s,q){
+ if(!q.blade||(q.role!==0&&q.role!==3)||!(q.pitch>=Math.PI/3))return false;
+ const x=Math.sin(q.yaw),z=-Math.cos(q.yaw);
+ s.y=q.y+(q.crouch?1.32:2.02);s.wait=0;s.stuck=true;
+ s.parried={x:x*14,y:10,z:z*14};
+ this.event('deflect',q.id,[s.x,s.y,s.z],[s.x+x*5,s.y+2,s.z+z*5]);
+ return true
+ }
+ rebound(s){
+ const v=s.parried;
+ v.y-=dt*32;s.wait-=dt;
+ const length=Math.hypot(v.x,v.y,v.z);
+ const dir={x:v.x/length,y:v.y/length,z:v.z/length};
+ if(s.wait<-.93||this.blockRay(s,dir,length*dt)<length*dt){s.wait=-4;return}
+ s.x+=v.x*dt;s.y+=v.y*dt;s.z+=v.z*dt
+ }
  stepSpear(s){
  if(s.stuck){s.wait-=dt;return}
  // Sweep the tip down to the first solid. A roof, moving panel or sealed hatch
@@ -1240,7 +1263,7 @@ class World{
  }
  s.y-=distance;
  if(s.y<lavaY){s.wait=-4;return}
- if(distance>=stride)return;
+ if(distance>=stride||target&&this.parrySky(s,target))return;
  s.stuck=true;this.event('bang',s.x,s.y,s.z,'spear',s.serial,!target);
  if(target){
  this.hurt(this.players[s.owner],target,200);
@@ -1516,7 +1539,7 @@ class World{
  move(p,u,predict=false){
  if(p.strike&&p.role!==1&&!p.dead)p.previousGrip={x:p.x,y:p.y,z:p.z};
  else p.previousGrip=null;
- let start=(this.cursor||this.drops.length)&&{x:p.x,y:p.y,z:p.z};
+ let start=(this.cursor||this.drops.length||this.tower)&&{x:p.x,y:p.y,z:p.z};
  this.ride(p,u);
  let yaw=p.yaw=u.yaw,pitch=p.pitch=u.pitch;
  let x=u.x||0,z=u.z||0,len=Math.max(1,Math.hypot(x,z)),c=Math.cos(yaw),s=Math.sin(yaw);
@@ -2109,6 +2132,135 @@ class World{
  if(m.mirror)this.event('ripple',m.owner,point,damage*.06);
  }
  }
+ // A severed stack keeps its own cells, teams and serials. The blasted
+ // column is excluded from the entire footprint, even after a turn.
+ towerPlan(c,x,z,dx,dz,upright){
+ const pts=[];let y=0;
+ for(let n=0;n<c.cells.length;n++){
+ const i=x+(upright?0:n*dx),j=z+(upright?0:n*dz);
+ if(Math.abs(i)>4.5||Math.abs(j)>4.5||i===c.i&&j===c.j)return null;
+ y=Math.max(y,this.height(i,j));
+ if(y>c.level)return null;
+ pts.push([i,j,upright?n:0])
+ }
+ for(const d of this.drops){
+  const feet=this.landing(d,this.levels).feet;
+  if(pts.some(([x,z])=>feet.some(([i,j])=>i===x&&j===z)))return null
+ }
+ return {x,z,dx,dz,upright,pts,y}
+ }
+ fellTower(b){
+ if(this.tower||b.power<1||b.open)return false;
+ const core=this.coreAt(b);
+ if(!core||core[7]!==63)return false;
+ const [i,j,l]=core,level=l+1;
+ const cells=this.cells.filter(a=>a[0]===i&&a[1]===j&&a[2]>l).sort((a,b)=>a[2]-b[2]);
+ if(!cells.length||cells.length>6||cells.some((a,n)=>a[2]!==level+n))return false;
+ // Side ties make this a wall. It can still lose the core in a normal blast.
+ if(this.cells.some(([x,z,h])=>h>=level&&h<level+cells.length&&Math.abs(x-i)+Math.abs(z-j)===1))return false;
+ const c={uid:-b.id,i,j,level,cells,owner:b.owner,team:b.team,
+  poses:[],time:0,limit:2.6,base:level*H,fallSpeed:0,angle:0,cx:i,cz:j};
+ const f=-sign(b.team);
+ for(const [dx,dz] of [[0,f],[i<0?1:-1,0],[i<0?-1:1,0],[0,-f]]){
+  c.plan=this.towerPlan(c,i+dx,j+dz,dx,dz,false);
+  if(c.plan)break
+ }
+ // A long tower near the middle can clear the stump sideways before tipping.
+ if(!c.plan)for(const [dx,dz] of [[0,f],[1,0],[-1,0],[0,-f]]){
+  for(const s of [-1,1]){
+   const x=i+s*dz,z=j-s*dx;
+   if(this.height(x,z)>level)continue;
+   c.plan=this.towerPlan(c,x,z,dx,dz,false);
+   if(c.plan)break;
+   c.plan=this.towerPlan(c,x-dx,z-dz,dx,dz,false);
+   if(c.plan)break
+  }
+  if(c.plan)break
+ }
+ if(!c.plan)return false;
+ c.heading=Math.atan2(c.plan.dx,c.plan.dz);
+ this.tower=c;
+ this.towerPose(c);
+ this.rebuild(this.cells.filter(a=>a!==core&&!cells.includes(a)));
+ this.event('timber',b.owner,b.x,b.y,b.z);
+ return true
+ }
+ towerPose(c){
+ const sin=Math.sin(c.angle),up=Math.cos(c.angle),dx=Math.sin(c.heading)*sin,dz=Math.cos(c.heading)*sin;
+ // The lower cube stays centred over its destination. Lift its bottom
+ // edge through the roll so it never dips through the supporting floor.
+ const tip=-Math.asin(clamp(dx,-1,1)),roll=Math.abs(dz)<1e-8?0:Math.atan2(dz,up);
+ c.poses=c.cells.map((a,n)=>({
+  x:(c.cx+n*dx)*S,z:(c.cz+n*dz)*S,y:c.base+H*((n+.5)*up+.5*sin-.5),
+  a:0,tip,roll,shape:a[5],serial:a[6]
+ }))
+ }
+ stepTower(u={}){
+ const c=this.tower;if(!c)return;
+ this.previousPoses.set(c,c.poses);
+ c.time+=dt;
+ let p=c.plan;
+ // A separate stone may have just cleared a layer under this landing.
+ if(c.revision!==this.revision){
+  c.revision=this.revision;
+  p.y=Math.max(...p.pts.map(([i,j])=>this.height(i,j)))
+ }
+ const step=(x,to,d)=>x+clamp(to-x,-d,d);
+ if(c.time<c.limit){
+  let {x,z,dx,dz,upright}=p;
+  if(u.dx)x+=Math.sign(u.dx);else if(u.dz)z+=Math.sign(u.dz);
+  if(u.rot){[dx,dz]=u.rot>0?[-dz,dx]:[dz,-dx];upright=false}
+  if((u.tilt||u.roll)&&c.freed)upright=!upright;
+  if(x!==p.x||z!==p.z||dx!==p.dx||dz!==p.dz||upright!==p.upright){
+   const next=this.towerPlan(c,x,z,dx,dz,upright);
+   if(next&&Math.hypot(x-c.cx,z-c.cz)<1.9)c.plan=p=next
+  }
+  if(u.drop)c.limit=c.time
+ }
+ // Steer on the loose hinge. No input can skip the initial separation,
+ // or bypass the physical travel time by committing a last-tick turn.
+ const speed=dt*2.35,delta=Math.hypot(p.x-c.cx,p.z-c.cz);
+ const ratio=delta<=speed?1:speed/delta;
+ c.cx+=(p.x-c.cx)*ratio;c.cz+=(p.z-c.cz)*ratio;
+ const error=Math.atan2(p.dx,p.dz)-c.heading;
+ const turn=Math.atan2(Math.sin(error),Math.cos(error));
+ c.heading+=clamp(turn,-dt*3.1,dt*3.1);
+ if(delta<=speed)c.freed=true;
+ const ready=c.freed&&delta<=speed&&Math.abs(turn)<=dt*3.1;
+ const committed=c.time>=c.limit&&ready;
+ const lean=Math.min(.32,1.35/c.cells.length);
+ if(!committed||p.upright)c.angle=step(c.angle,p.upright?0:lean,dt*.47);
+ else{
+  c.speed=(c.speed||.28)+dt*1.35;
+  c.angle=Math.min(Math.PI/2,c.angle+c.speed*dt)
+ }
+ if(committed&&c.angle===(p.upright?0:Math.PI/2)){
+  p.y=Math.max(...p.pts.map(([i,j])=>this.height(i,j)));
+  c.fallSpeed=Math.min(65,c.fallSpeed+dt*36);
+  c.base=Math.max(p.y*H,c.base-c.fallSpeed*dt);
+  c.locked=c.base===p.y*H
+ }
+ this.towerPose(c)
+ }
+ landTower(){
+ const c=this.tower,{pts,y}=c.plan,faces=Room.cross.faces;
+ this.tower=null;
+ for(let n=0;n<pts.length;n++){
+  const [i,j,h]=pts[n],a=c.cells[n],frame=frameOf(c.poses[n]);
+  let mask=0;
+  for(const f of faces)if(a[7]&1<<f.i){
+   const v=globalVector(frame,...f.dir);
+   const target=faces.find(t=>t.dir[0]*v.x+t.dir[1]*v.y+t.dir[2]*v.z>.99);
+   mask|=1<<target.i
+  }
+  this.room(i,j,y+h,a[3],a[4],a[5],a[6],mask)
+ }
+ const player=this.players[c.owner];
+ this.event('build',c.owner,pts,y);
+ const payout=this.clearLayers(c.team,pts,y);
+ if(payout){player.stats.paid+=payout;player.stats.layers+=payout/2000}
+ if(this.blockedSpawn(this.drops[0]?.shape??this.cursor?.shape))this.loseSpawn(c.team)
+ }
  stepBombs(){
  if(!this.bombs.length)return;
  const changed=this.bombRevision!==this.revision;
@@ -2130,7 +2282,7 @@ class World{
  const damage=fireDamage(b,dir.l);
  this.hurt(p,q,damage,false,null,false,[-1,[b.x,b.y,b.z],[hit.x,hit.y,hit.z]])
  }
- if(!b.open)this.collapse(c=>c[6]===b.id)
+ if(!b.open&&!this.fellTower(b))this.collapse(c=>c[6]===b.id)
  }
  }
  plantSentry(p){
@@ -3148,11 +3300,22 @@ class World{
  if(this.tick%30===1)this.deployBots();
  for(let p of this.players)if(!p.dead)p.jet=Math.min(huntTicks,p.jet+1);
  for(const c of this.drops)this.advanceStone(c);
+ const steering=this.tower&&this.tower.time<this.tower.limit;
+ if(this.tower){
+ const keeper=this.players[this.control],u=keeper&&!keeper.bot?inputs[this.control]||{}:{};
+ this.stepTower(u);
+ if(steering){
+ if(this.cursor)this.previousPoses.set(this.cursor,this.cursor.poses);
+ if(keeper&&(u.exit||this.t>=this.end))this.exit();
+ else if(keeper&&u.spear)this.throwSpear(keeper,u.spear)
+ }
+ }
+ if(!steering){
  if(this.cursor){
  let p=this.players[this.control>=0?this.control:this.cursor.owner];
  this.command(p,this.control<0?{}:p.bot?this.bot(p):inputs[p.id]||{});
  if(this.cursor&&this.cursor.hard)this.dispatch(p)
- }
+ }}
  for(let p of this.players)if(!p.dead&&p.id!==this.control)updateBrace(p,p.bot?null:inputs[p.id]);
  // Apply the latest look before any shooter resolves a hit this tick,
  // including shooters that precede the Medic in player order.
@@ -3237,9 +3400,11 @@ class World{
  for(let {q,v,force,throwSpeed} of this.pushes)if(q.id!==this.control)applyPush(q,v,force,throwSpeed);
  this.pushes=null;
  blades(this);
+ if(this.tower?.locked)this.landTower();
  for(const c of this.drops.slice())if(c.locked&&!this.over)this.settle(c);
  this.stepBombs();
  for(let s of this.spears){
+ if(s.parried){this.rebound(s);continue}
  if(s.owner!==undefined){this.stepSpear(s);continue}
  let before=s.wait;s.wait-=dt;
  if(before>0&&s.wait<=0){
@@ -3251,6 +3416,7 @@ class World{
  this.soak(field,200,12);s.wait=-4;
  this.event('bang',...field.point,'spear',s.serial,false);continue
  }
+ if(victims.some(q=>this.parrySky(s,q)))continue;
  // A near miss can land over an open hatch. Only a solid contact rings.
  const seated=!victims.length&&this.blockRay({x:s.x,y:s.y+.2,z:s.z},{x:0,y:-1,z:0},.42)<.42;
  this.event('bang',s.x,s.y,s.z,'spear',s.serial,seated);

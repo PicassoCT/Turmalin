@@ -8,7 +8,9 @@ const cutaway=[new T.Plane(),new T.Plane(),new T.Plane()];
 function overview(w,dt,u){
  bearing+=(u.orbit||0)*dt*1.35;
  elevation=Sim.clamp(elevation+(u.tiltView||0)*dt,.43,1.38);
- let top=Math.max(42,...w.cursor.poses.map(b=>b.y+8));
+ const steering=w.tower&&w.tower.time<w.tower.limit;
+ let top=Math.max(42,...(steering?w.tower:w.cursor).poses.map(b=>b.y+8));
+ if(w.tower&&!steering)for(const b of w.tower.poses)top=Math.max(top,b.y+8);
  for(const stone of w.drops)for(const b of stone.poses)top=Math.max(top,b.y+8);
  for(let h of w.levels.values())top=Math.max(top,h*8);
  focusHeight=wasKeeper&&top<focusHeight+48?focusHeight+(top-focusHeight)*(1-Math.exp(-dt*5)):top;
@@ -24,7 +26,10 @@ function overview(w,dt,u){
  zoomNow+=(zoomGoal-zoomNow)*(1-Math.exp(-dt*12));
  topView.zoom=zoomNow;topView.updateProjectionMatrix();
  let follow=Sim.clamp((zoomNow-1)*.86,0,1);
- center.x=w.cursor.xw*follow;center.z=w.cursor.zw*follow;
+ const focus=steering&&w.tower.poses[0];
+ center.x=(focus?focus.x:w.cursor.xw)*follow;center.z=(focus?focus.z:w.cursor.zw)*follow;
+ if(focus)center.y+=(focus.y-center.y)*follow;
+ else
  center.y+=(w.cursor.base*.5+w.landing().y*4+4-center.y)*follow;
  topView.position.copy(center).addScaledVector(back,distance);topView.lookAt(center);topView.updateMatrixWorld();
  // Slice away the two near walls and the overhead architecture.
@@ -1264,9 +1269,25 @@ function distantFeast(detail){
  geo.setIndex(new T.BufferAttribute(ids,1));geo.computeBoundingSphere();
  return new T.Mesh(geo,guestPaint)
 }
+// Five episodes on the unbroken wall opposite the city fissure.
+const chronicle=loader.load('chronicle.jpg');
+chronicle.colorSpace=T.SRGBColorSpace;chronicle.anisotropy=4;
+function historyWall(rack){
+ const skin=physical({map:chronicle,emissiveMap:chronicle,emissive:0xffe6c6,
+  emissiveIntensity:.42,metalness:.34,roughness:.71,displacementMap:chronicle,
+  displacementScale:.17,bumpMap:settings.normals===false?null:chronicle,bumpScale:.044});
+ const mural=new T.Mesh(new T.PlaneGeometry(39.8,12,168,56),skin);
+ mural.position.set(4,9.3,-3.67);rack.add(mural);
+ part(4,9.3,-3.98,40.5,12.58,.56,iron,panel);
+ for(const side of [-1,1]){
+  part(4,9.3+6.08*side,-3.47,40.4,.18,.38,oldGold);
+  part(4+20.02*side,9.3,-3.48,.24,12.3,.34,oldGold)
+ }
+}
 let sampleFeast;
 for(let s of [-1,1]){
  let rack=group(scene);rack.position.x=51*s;rack.rotation.y=-s*Math.PI/2;racks.push(rack);
+ if(s<0)historyWall(rack);
  part(0,-.13,0,111,.32,10,iron,panel);glow(0,.05,4.92,111,.1,.1,hot);bake(rack);
  for(let k=-2;k<=2;k++){
  let bay=group(rack);bay.position.x=k*16+4;
@@ -1434,7 +1455,7 @@ distantSkin.onBeforeCompile=s=>{
 };
 const farRooms=batch(farGeo,distantSkin,3200),nearRooms=[],cellGates=new WeakMap();
 // Falling rooms have open centre hatches and their own interpolated transforms.
-const flightGeo=cube.clone(),flightCount=4*Sim.maxDrops;
+const flightGeo=cube.clone(),flightCount=4*Sim.maxDrops+6;
 for(const name of ['minusMask','plusMask'])flightGeo.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(flightCount*3).fill(1),3));
 const farFlight=batch(flightGeo,distantSkin,flightCount);
 let roomFocus=null,settledLeaves=-1;
@@ -1485,7 +1506,7 @@ function roomBands(p,god){
 }
 function showChambers(dt,p){
  let w=world,q=hatchPose;
- let capacity=Math.min(60*(nearRooms.length+4*Sim.maxDrops),60*(3200+4*Sim.maxDrops));
+ let capacity=Math.min(60*(nearRooms.length+flightCount),60*(3200+flightCount));
  if(capacity>shutters.instanceMatrix.count){
  let size=Math.max(2*shutters.instanceMatrix.count,capacity);
  scene.remove(shutters);shutters.dispose();shutters.geometry.dispose();
@@ -1630,7 +1651,7 @@ function resetRooms(source){
  scene.remove(placed);placed.traverse(m=>{if(m.isInstancedMesh)m.dispose()});
  for(let o of flying)scene.remove(o);
  built=0;placed=makeInstances(source);flying=[];
- for(let i=0;i<4*Sim.maxDrops;i++){
+ for(let i=0;i<flightCount;i++){
  let o=group(scene),inner=source.clone();inner.visible=true;if(C)inner.position.y-=4;o.add(inner);
  for(let b of Sim.movingBoxes)if(!C&&(b.k==='roof'||b.k==='floor')){
  part(b.x,b.y-b.h/2,b.z,b.w,b.h,b.d,0xffffff,roofMat);
@@ -1672,7 +1693,7 @@ function showRooms(dt,p,god){
  shown=[];farFlight.count=0;
  for(const c of world.airborne)for(let n=0;n<c.poses.length;n++){
  const pose=c.poses[n],o=flying[shown.length];
- const s=previous.find(v=>v.uid===c.uid&&v.n===n)||{...pose,uid:c.uid,n,shape:c.shape,serial:c.first+n};
+ const s=previous.find(v=>v.uid===c.uid&&v.n===n)||{...pose,uid:c.uid,n,shape:pose.shape??c.shape,serial:pose.serial??c.first+n};
  shown.push(s);
  const speed=Math.hypot(s.x-pose.x,s.y-pose.y,s.z-pose.z)*blend/Math.max(.001,dt);
  s.wind=Math.min(1,Math.max(speed,c.fallSpeed||0)/38);
@@ -1681,13 +1702,13 @@ function showRooms(dt,p,god){
  s.distant=C&&!custom&&!god&&(p.x-s.x)**2+(p.y-s.y-2.5)**2+(p.z-s.z)**2>(s.distant?41:46)**2;
  o.visible=!s.distant;
  if(s.distant){
- o.scale.setScalar(7.98);slot(farFlight,o,shapeInks[c.shape]);continue
+ o.scale.setScalar(7.98);slot(farFlight,o,shapeInks[s.shape]);continue
  }
- if(o.userData.shape!==c.shape){
- o.userData.shape=c.shape;
+ if(o.userData.shape!==s.shape){
+ o.userData.shape=s.shape;
  o.traverse(m=>{if(!m.isMesh)return;
  if(!m.userData.baseTint){let source=m.material;m.material=source.clone();m.material.onBeforeCompile=source.onBeforeCompile;m.userData.baseTint=m.material.color.clone()}
- m.material.color.copy(m.userData.baseTint).multiply(roomTint(m.material,c.shape))
+ m.material.color.copy(m.userData.baseTint).multiply(roomTint(m.material,s.shape))
  })
  }
  o.scale.setScalar(.999)
@@ -1893,6 +1914,10 @@ for(const parent of [scene,lifts[0],lifts[1],...flags])for(const mesh of parent.
  if(mesh.material!==brocade&&mesh.material!==stitched)continue;
  const gust=new T.InstancedBufferAttribute(new Float32Array(mesh.count*3),3);
  mesh.geometry=mesh.geometry.clone().setAttribute('gust',gust);
+ // WebGL can defer setup until the first draw even after compile().
+ // Submit the two small objective cloths from frame one. The GPU clips
+ // an offscreen flag normally, without a draw spike when it comes into view.
+ if(mesh.material===stitched)mesh.frustumCulled=false;
  standards.push({parent,mesh,gust})
 }
 function stirStandards(dt){
@@ -2962,37 +2987,22 @@ function armory(type){
  tube('Muzzle',rim,[[.94,.175*s,-.388,.062],[.94,.175*s,-.449,.061]])
  }
  }else{
- // The Skyspear. All four edges converge on the simulation contact point.
- const fire=type===13?0xff3820:team(type-14);
- axis('Fang',core,[[0,.003],[.51,.079],[1.35,.121],[1.51,.098],[1.67,.118],[1.89,.061],[4.92,.057],[5.49,.082],[5.97,.012]]);
- for(let j=0;j<4;j++){
- const a=tau*j/4;
- radial('Barb',porcelain,a,[[.036,.003,.004],[.64,.098,.033],[1.26,.209,.059],[1.51,.303,.026],[1.83,.347,.004]],false,11);
- radial('Bloodline',fire,a,[[.21,.04,.007],[.69,.144,.015],[1.26,.266,.017],[1.59,.334,.006]],true,9);
- radial('Hook',rim,a,[[1.65,.091,.052],[1.35,.16,.047],[1.245,.19,.031]]);
- radial('Filament',fire,a,[[1.62,.105,.007],[2.12,.065,.012,.48],[3.6,.062,.009,1.56],[5.37,.081,.013,2.4]],true,12);
- radial('Flight',steel,a,[[4.68,.041,.018],[5.061,.132,.066],[5.546,.197,.042,.41],[6.077,.269,.006,.98]],false,9);
- radial('Fire',fire,a,[[4.78,.082,.01],[5.07,.197,.019],[5.54,.236,.014,.41],[6.04,.271,.004,.95]],true,9)
- }
- for(let y of [1.71,1.82,1.94,4.71,4.88,5.08])ring('Ferrule',y,y<1.9?.128:.084,.022,rim);
- ring('Seal',1.766,.132,.017,fire,true)
- // The soldier's head is a conical drill. The segmented thorax and
- // narrow abdomen grow along the existing six-metre spear spine.
- axis('Carapace',porcelain,[[0,.002],[.6,.087],[1.14,.167],[1.29,.185],[1.44,.152],[1.62,.092]]);
- for(let side of [-1,1]){
-  tube('Mandible',rim,[[1.42,.156*side,.02,.036],[1.1,.19*side,-.02,.051],[.66,.117*side,-.038,.029],[.33,.038*side,0,.002]]);
-  for(let i=0;i<3;i++)radial('Ocellus',fire,side*(.66+i*.235),
-   [[1.23,.179,.006],[1.289,.187,.024-i*.004],[1.34,.174,.008]],true,4)
+ // A single ocellus under a split, dark lancet. The jaw edges meet
+ // at the collision tip and the paired tail sheaths taper into the spine.
+ axis('Fang',core,[[0,.002],[.5,.047],[1.26,.114],[1.43,.134],[1.68,.069],[2.5,.072],[4.9,.046],[5.98,.003]]);
+ for(const side of [-1,1]){
+  tube('Mandible',steel,[[.005,0,0,.002],[.55,.078*side,-.012,.024],[1.03,.147*side,-.004,.037],[1.35,.138*side,.019,.058],[1.59,.07*side,.011,.036],[1.98,.066*side,0,.005]],false,14);
+  tube('Sheath',core,[[2.32,.081*side,0,.032],[3.57,.097*side,.018,.041],[4.68,.118*side,.012,.029],[5.67,.04*side,0,.014],[6.06,0,0,.002]],false,10)
  }
  for(let n=0;n<3;n++){
-  const y=1.54+n*.255;
-  axis('Thorax',n===1?rim:core,[[y,.083],[y+.088,.156],[y+.177,.136],[y+.245,.079]]);
-  ring('Spiracle',y+.182,.129,.011,fire,true)
+  const y=1.53+n*.26;
+  axis('Thorax',core,[[y,.071],[y+.088,.141],[y+.177,.129],[y+.262,.067]])
  }
  for(let n=0;n<5;n++){
-  const y=2.44+n*.157,r=.078+.055*Math.sin((n+.7)*.64);
-  axis('Gaster',n%2?steel:core,[[y,.067],[y+.057,r],[y+.123,r*.9],[y+.16,.065]])
+  const y=2.31+n*.159,r=.067+.04*Math.sin((n+.7)*.64);
+  axis('Gaster',core,[[y,.057],[y+.062,r],[y+.123,r*.9],[y+.16,.057]])
  }
+ tube('Ocellus',0xff6c28,[[1.25,0,.11,.008],[1.328,0,.13,.048],[1.39,0,.118,.008]],true,6)
  }
  }else{
  // Recessed trigger, tapered palm swell and open knuckle bow.
@@ -3156,7 +3166,33 @@ function offering(kind,x,y,z,turn,spin,tilt=0){
  }
  return m
 }
-// Six hooked legs tuck into the bloodlines on the dive and again at
+// The glassy bevels pick up nearby light only on the dive. Sample the
+// existing face index instead of scanning the tower or adding point lights.
+function skyGlint(s,y,turn,m){
+ const eye=camera.position;
+ const bearing=Math.atan2(eye.z-s.z,eye.x-s.x);
+ const shine=Math.pow(Math.abs(Math.cos(2*turn+bearing+.19*y)),8);
+ if(shine<.08)return;
+ let best=20*20,ink=null;
+ const inspect=(x,h,z,shape)=>{
+  const d=(s.x-x)**2+(y+2-h)**2+(s.z-z)**2;
+  if(d<best&&shapeInks[shape]){best=d;ink=shapeInks[shape]}
+ };
+ const i=Math.floor(s.x/8),j=Math.floor(s.z/8),h=Math.floor((y+2)/8);
+ for(let a=i-2;a<=i+2;a++)for(let b=j-2;b<=j+2;b++)for(let l=h-2;l<=h+2;l++){
+  const c=world.gates.get([8*a+4,8*l,8*b+4].join(','))?.links[0].cell;
+  if(c)inspect(c[0]*8,c[2]*8+4,c[1]*8,c[5])
+ }
+ for(const v of shown)inspect(v.x,v.y+4,v.z,v.shape);
+ const lava=1/(1+Math.max(0,y-Sim.lavaY)*.042);
+ const tint=new T.Color(0xff782e).multiplyScalar(lava);
+ if(ink)tint.add(ink.clone().multiplyScalar(1-Math.sqrt(best)/20));
+ const energy=Math.min(1,tint.r+tint.g+tint.b);
+ if(energy<.11)return;
+ const at=new V(.14,0,-1.23-.43*Math.sin(turn)).applyMatrix4(m);
+ glint(at.toArray(),tint.lerp(new T.Color(1,1,1),.18).getHex(),(.27+shine*1.14)*energy)
+}
+// Six hooked legs tuck against the spine on the dive and again at
 // rest. All articulation is tip-relative, including on a moving corpse.
 function skyspear(s,y,tilt){
  const natural=s.owner===undefined;
@@ -3170,8 +3206,10 @@ function skyspear(s,y,tilt){
    age=death?Math.max(0,Sim.reverseSeconds-world.players[s.victim].dead):body.age
   }else age=-s.wait
  }
- const turn=(s.x+s.z)*.32+y*.13;
+ const turn=s.parried?Math.atan2(s.parried.x,s.parried.z):(s.x+s.z)*.32+y*.13;
+ if(s.parried)tilt=s.wait*5;
  const m=offering(natural?13:14+s.team,pos.x,pos.y,pos.z,turn,0,tilt);
+ if(!s.parried&&(natural?s.wait>0:!s.stuck)&&camera.position.distanceToSquared(pos)<90*90)skyGlint(s,y,turn,m);
  if(camera.position.distanceToSquared(pos)>42*42)return;
  const flex=skyspearMotion(age),first=stash.length;
  const socket=(x,z,h)=>new V(x,z,-h).applyMatrix4(m).toArray();
@@ -3182,22 +3220,21 @@ function skyspear(s,y,tilt){
   // shin rigid as the foot rakes down and the hook curls back in.
   const u=i-1,fan=u*.91+.19*flex*Math.cos(beat*.66);
   const dx=side*Math.cos(fan),dz=Math.sin(fan);
-  let r=.143,h=1.615+i*.255;
+  let r=.113,h=1.615+i*.255;
   const root=socket(dx*r,dz*r,h);
   const segment=(length,angle)=>{
    r+=Math.sin(angle)*length;h+=Math.cos(angle)*length;
    return socket(dx*r,dz*r,h)
   };
-  const knee=segment(.42,.055+flex*(1.36+.44*Math.sin(beat)));
-  const ankle=segment(.48,-.076+flex*(2.43+.64*Math.cos(beat-.55)));
+  const knee=segment(.61,.052+flex*(1.36+.44*Math.sin(beat)));
+  const ankle=segment(.68,-.076+flex*(2.43+.64*Math.cos(beat-.55)));
   const toe=segment(.21,-.062+flex*(3.28+.57*Math.sin(beat+.35)));
   const hook=segment(.116,-.10+flex*4.55);
-  orb(...root,.117,.127,.116,brassEdge);
-  rod(root,knee,.089,night);rod(root,knee,.112,0xa88761,mat,spike);
-  orb(...knee,.099,.098,.098,0x7f5730);
-  rod(knee,ankle,.057,iron);rod(knee,ankle,.092,bone,mat,spike);
-  rod(ankle,toe,.051,night);rod(toe,hook,.066,bone,mat,spike);
-  if(flex>.1)orb(...ankle,.058,.058,.058,natural?red:team(s.team),flat)
+  orb(...root,.081,.087,.085,night);
+  rod(root,knee,.057,night);rod(root,knee,.075,0x645044,mat,spike);
+  orb(...knee,.071,.068,.068,iron);
+  rod(knee,ankle,.042,night);rod(knee,ankle,.058,iron,mat,spike);
+  rod(ankle,toe,.033,night);rod(toe,hook,.041,iron,mat,spike)
  }
  dress(first)
 }
@@ -4612,7 +4649,9 @@ function finale(won,progress,dt){
 }
 function frame(p,dt,u,cinematic=false){
  let w=world,t=w.t+(cinematic?finaleTime:0),god=p.id===w.control;shiftMosaic(t);
+ const profile=u.profile,begin=profile?performance.now():0;
  if(count!==w.boxes.length||layout!==w.layout)terrain();showRooms(dt,p,god);
+ if(profile)profile.rooms=performance.now()-begin;
  if(C){
  flags[0].scale.set(w.highest?.58:1,1,w.highest?.58:1);
  flags[1].scale.set(w.lowest?.64:1,1,w.lowest?.64:1)
@@ -4771,11 +4810,8 @@ function frame(p,dt,u,cinematic=false){
  }
  for(let s of w.spears){
  let y=s.y+Math.pow(Math.max(0,s.wait),1.3)*100;
- const natural=s.owner===undefined,inFlight=natural?s.wait>0:!s.stuck;
- let color=natural?0xff3820:team(s.team);
  const tilt=.023*Sim.spearFlex(vibratingSpears.get(s.serial)||0);
  skyspear(s,y,tilt);
- if(inFlight)rod([s.x,y+5.25,s.z],[s.x,y+9.62,s.z],.093,color,flat,spike)
  }
  for(let m of clouds)if(m.visible&&(m.material.uniforms.age.value+=dt*m.userData.rate)>1)m.visible=false;
  drawStream(dt);wake(p,dt);muzzleLamp.intensity*=Math.exp(-20*dt);drawRails(p,dt);
@@ -4846,7 +4882,15 @@ function frame(p,dt,u,cinematic=false){
  const elevation=god?topView.position.y:camera.position.y;
  lava.geometry=god||elevation>100*detailRange.value?lavaFlat:elevation>40*detailRange.value?lavaMid:lavaClose;
  ceremony.update(t,canvas.height,settings.quality*qualityFactor,!god);
+ const drawing=profile?performance.now():0;
  renderer.render(scene,god?topView:camera);
+ if(profile){
+  profile.scene=drawing-begin-profile.rooms;profile.draw=performance.now()-drawing;
+  profile.x=camera.position.x;profile.y=camera.position.y;profile.z=camera.position.z;
+  profile.fallen=fallen.length;profile.near=nearRooms.length;profile.far=farRooms.count;
+  profile.calls=renderer.info.render.calls;profile.triangles=renderer.info.render.triangles;
+  profile.programs=renderer.info.programs.length
+ }
  if(!god)refract();
  if(god){renderer.clippingPlanes=[];scene.fog.density=.0108;scene.background.set(sky)}
  if(cinematic)return;
@@ -4878,6 +4922,7 @@ function frame(p,dt,u,cinematic=false){
  }
  eye.aspect=camera.aspect;eye.updateProjectionMatrix();renderer.clearDepth();renderer.render(hands,eye)
  }
+ if(w.tutorial)updateCradle?.prison(renderer,w.t,w.t-w.tutorial.time,camera.aspect);
  flashAge-=dt;flash.intensity*=Math.exp(-48*dt)
 }
 
@@ -4900,10 +4945,10 @@ function spearPoint(x,y){
 }
 function project(x,y,z){origin.set(x,y,z).project(wasKeeper?topView:camera);return origin.z>1||origin.z< -1?null:[(origin.x+1)*innerWidth/2,(1-origin.y)*innerHeight/2]}
 function dispose(){
- tribunal.dispose();
+ tribunal.dispose();updateCradle?.dispose();
  if(lance){lance.geo.dispose();for(let key of ['map','normalMap','emissiveMap'])if(lance.material[key])lance.material[key].dispose();lance.material.dispose()}
  for(let g of effigyLevels)g.dispose();
- fossilMap.dispose();
+ fossilMap.dispose();chronicle.dispose();
  for(const city of cities)city.material.uniforms.vista.value.dispose();
  if(seaTarget)seaTarget.dispose();
  for(let tex of [relicColor,relicNormal,relicMR])if(tex)tex.dispose();
@@ -4915,6 +4960,28 @@ function dispose(){
 renderer.compile?.(sampleFeast,camera,scene);
 renderer.compile?.(spall.mesh,camera,scene);
 renderer.compile?.(spray.mesh,camera,scene);
+// Prepare the variants measured on first sight of a pennant, a Cradle,
+// the lava or a new weapon effect. Compile against the main scene's
+// lighting with the same instancing and colour attributes used in play.
+if(renderer.compile){
+ const warm=new T.Group();
+ for(const {mesh} of standards){
+  if(warm.children.some(m=>m.material===mesh.material))continue;
+  const sample=new T.InstancedMesh(mesh.geometry,mesh.material,1);
+  sample.setColorAt(0,tmp);warm.add(sample)
+ }
+ warm.add(new T.Mesh(lava.geometry,lava.material));
+ lifts[0].traverse(m=>{
+  if(m.isMesh&&m.name.startsWith('Vault '))warm.add(new T.Mesh(m.geometry,m.material))
+ });
+ for(const [geo,material] of [[plane,wardSurface],[ionSheet,ions],[cyl,armor],
+   ...armory(13).meshes.map(m=>[m.geo,m.material])]){
+  const sample=new T.InstancedMesh(geo,material,1);
+  sample.setColorAt(0,tmp);warm.add(sample)
+ }
+ renderer.compile(warm,camera,scene);
+ for(const sample of warm.children)if(sample.isInstancedMesh)sample.dispose()
+}
 function clearImpacts(){
  ripples.length=eruptions.length=beams.length=effects.length=flashes.length=0;impactLight.intensity=0;spall.clear();spray.clear()
 }

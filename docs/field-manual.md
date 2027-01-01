@@ -184,7 +184,11 @@ Use G before the last pulse to change the reach. The fuse display shows the maxi
 | 3 to 6 | 3 cubes each |
 | 0 | Contained demolition |
 
-If **all six hatches** are shut when the fuse expires, the blast destroys only the core room and drops the rooms above it one level. That demolition earns no layer points. If any hatch is open, the structure survives.
+If **all six hatches** are shut when the fuse expires, the blast destroys the core room. Any open hatch saves the structure. Normally the rooms directly above it drop one level.
+
+**Felling a tower.** Hold 6 for the full two seconds and trap the blast under a single column of one to six rooms. A gap or a sideways connection above the core prevents a clean break. With a clear landing, the stack tears loose and leans toward the enemy base if it can.
+
+The current DropIn player gets **2.6 seconds** to redirect the fall. Use WASD to slide, Q/E to turn and Space to commit early. Once the tower clears the stump, R or Z switches between tipping and standing upright somewhere else. The amber cells show the landing. The red cell is forbidden even under the end of a fallen tower. Turning takes time. Stones already falling stay in motion. As soon as steering ends, you can drop new formations outside the amber cells. If DropIn changes hands at the new highest roof, the new keeper inherits any steering time left. Moving existing rooms costs nothing. A full layer still pays the Trapper’s team.
 
 ### Medic equipment
 
@@ -202,7 +206,7 @@ If **all six hatches** are shut when the fuse expires, the blast destroys only t
 
 The thin rim sits 40 cm above the lava with 1.92 m of standing clearance. Four orange local lifts stop on every level. Four cyan express lifts stop every fourth level. All eight cycle from the lava rim to the top and back independently of the bases. The glass walls separate the arena from two moving fossil displays. Stay mobile under open sky.
 
-A green seed restores health. A blue Aegis grants six seconds of shielding. The gold wings grant twelve seconds of haste. A falling Skyspear whistles during flight and clangs on contact. When the tip lodges in a surface, the shaft quivers and a short metallic twang follows the clang for listeners within 12 m. Direct hits on players skip the twang.
+A green seed restores health. A blue Aegis grants six seconds of shielding. The gold wings grant twelve seconds of haste. Draw the Fang and look at least 60° upward to knock a Skyspear aside. No block input is needed. A falling Skyspear whistles during flight and clangs on contact. When the tip lodges in a surface, the shaft quivers and a short metallic twang follows the clang for listeners within 12 m. Direct hits on players skip the twang.
 
 Twenty solid stone buttresses shield the galleries. Follow the rear lane around them and use the gaps at the front for jumps. They block regular fire and preserve the Railgun’s ability to penetrate stone. The dark crust drifts over the lava and is still lethal.
 

@@ -8,7 +8,7 @@ function pack(w,full){
  arr[0]=w.players.length;arr[1]=w.revision;
  let i=2;
  for(let p of w.players)for(let k of keys)arr[i++]=Math.round((k==='step'?p.step%3000:p[k])*fields[k]);
- let extra={caught:w.players.filter(p=>p.held).map(p=>[p.id,p.held]),bombs:w.bombs,wards:w.wards,guides:w.players.filter(p=>p.guide).map(p=>[p.id,p.guide]),riders:w.players.filter(p=>p.ride).map(p=>[p.id,p.ride]),t:w.t,doors:w.doors.map(d=>d.open),baseY:w.baseY,returns:w.returns.map(b=>b.y),time:w.time,score:w.score,goal:w.goal,over:w.over,topOut:w.topOut,control:w.control,cursor:w.cursor,drops:w.drops,end:w.end,items:w.items,mines:w.mines,hooks:w.hooks,sentries:w.sentries,rounds:w.rounds,spears:w.spears,ammo:w.ammo,events:w.events};
+ let extra={caught:w.players.filter(p=>p.held).map(p=>[p.id,p.held]),bombs:w.bombs,wards:w.wards,guides:w.players.filter(p=>p.guide).map(p=>[p.id,p.guide]),riders:w.players.filter(p=>p.ride).map(p=>[p.id,p.ride]),t:w.t,doors:w.doors.map(d=>d.open),baseY:w.baseY,returns:w.returns.map(b=>b.y),time:w.time,score:w.score,goal:w.goal,over:w.over,topOut:w.topOut,control:w.control,cursor:w.cursor,drops:w.drops,tower:w.tower,end:w.end,items:w.items,mines:w.mines,hooks:w.hooks,sentries:w.sentries,rounds:w.rounds,spears:w.spears,ammo:w.ammo,events:w.events};
  for(const p of w.players)if(p.unseal)(extra.unseals??=[]).push([p.id,p.unsealKey,p.unseal]);
  for(const p of w.players)if(p.rigTicks)(extra.rigs??=[]).push([p.id,p.rigId,p.rigTicks]);
  if(w.verdict)extra.verdict=w.verdict;
@@ -104,7 +104,7 @@ class Host{
  w.events.length=0;this.finished=w.over
  }}
 }
-return {Host,pack,unpack,setup,safeName,version:'27/'+game.Room.version}
+return {Host,pack,unpack,setup,safeName,version:'28/'+game.Room.version}
 })();
 if(typeof module!=='undefined')module.exports=Net;
 

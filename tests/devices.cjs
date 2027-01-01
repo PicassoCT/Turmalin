@@ -270,3 +270,137 @@ console.log('Crucible stops at first facing shield, spares adjacent lanes and dr
  assert.equal(medic.hp,100);assert(medic.stats.absorbed>0)
 }
 console.log('Partial charge, tilted corners, overhead fire, exposed front, placement, return, spear and vertical Crucible protection passed')
+
+function sever(n=4,{ticks=120,brace=false,team=0,z=.5,rival=false}={}){
+ const w=arena(),p=w.players[0];
+ w.room(.5,z,3,team,0,1,7);place(p,6,24.375,z*8+2);p.role=1;p.team=team;
+ for(let h=0;h<n;h++)w.room(.5,z,4+h,h%2,0,(h+2)%7,8+h);
+ if(brace)w.room(1.5,z,5,0,0,0,31);
+ const b=rig(w,p,ticks);
+ for(let i=0;i<6;i++)seal(w,w.cells[0],i,true);
+ if(rival){
+  w.room(-2.5,-2.5,4,1,0,1,32);
+  assert.equal(w.entry.y,(n+4)*8);
+  assert(w.enter(w.players[2]))
+ }
+ place(p,-22,64,-22);w.t=b.end;w.stepBombs();
+ return w
+}
+function land(w){
+ for(let f=0;f<600&&!w.tower.locked;f++)w.stepTower();
+ assert(w.tower.locked);
+ const poses=w.tower.poses;
+ w.landTower();
+ assert(!w.tower);
+ for(const a of poses){
+  const c=w.cells.find(r=>r[6]===a.serial);
+  assert(c);assert.equal(c[5],a.shape);
+  assert(Math.hypot(a.x-8*c[0],a.z-8*c[1],a.y-8*c[2])<1e-5)
+ }
+}
+for(const opt of [{ticks:119},{brace:true}]){
+ const w=sever(3,opt);assert(!w.tower);assert.equal(w.cells[0][2],3)
+}
+assert(!sever(0).tower);assert(!sever(7).tower);
+for(const team of [0,1]){
+ const w=sever(4,{team}),c=w.tower;
+ assert.equal(c.plan.dz,team?1:-1);assert.equal(w.cells.length,0);
+ assert.equal(w.stone(c.uid),c);assert(w.airborne.includes(c));
+ assert(w.events.some(e=>e[0]==='timber'));
+ w.stepTower({tilt:true});assert(!c.plan.upright);
+ assert.deepEqual(Net.unpack(Net.pack(w,true).buffer).tower.plan,c.plan);
+ for(let t=0;t<45;t++)w.stepTower();
+ assert(c.freed&&c.angle>0);
+ const old=c.heading;w.stepTower({rot:1});
+ assert(Math.abs(c.heading-old)<.1);
+ land(w);
+ assert(w.cells.every(a=>a[2]===0&&a[1]!==.5));
+ assert.equal(w.cells[0][7],1<<S.Room.cross.faces.find(f=>f.dir[0]===team*2-1).i);
+ assert.deepEqual(w.score,[0,0])
+}
+{
+ const w=sever(),c=w.tower;
+ w.enter(w.players[1]);
+ w.tick=Math.round(w.t/S.dt);
+ const input={yaw:0,pitch:0};
+ for(let i=0;i<45;i++)w.step({0:{...input,dx:1},1:input});
+ assert.equal(c.plan.x,.5);
+ w.step({1:{...input,tilt:true}});assert(c.plan.upright&&c.angle>0);
+ w.step({1:{...input,dz:1}});assert.equal(c.plan.z,-.5);
+ w.step({1:{...input,dx:1,drop:true}});
+ assert(c.angle>0);assert.equal(c.plan.x,1.5);
+ for(let i=0;i<420&&w.tower;i++)w.step({1:input});
+ assert(!w.tower);assert(w.cells.every(a=>a[0]===1.5&&a[1]===-.5));
+ assert.deepEqual(w.cells.map(a=>a[2]),[0,1,2,3])
+}
+{
+ const w=sever(6);assert(w.tower);land(w);
+ assert.equal(w.cells.length,6);assert(w.cells.every(a=>a[0]!==.5||a[1]!==.5))
+}
+console.log('Severed towers, limited steering, mask rotation, original footprint lock and pose handoff passed');
+for(const cast of [false,true])for(const [role,pitch,blade,parry] of [
+ [0,1.28,true,true],[3,1.1,true,true],[0,.9,true,false],[0,1.5,false,false],[1,1.2,true,false]
+]){
+ const w=arena(2),[q,p]=w.players;
+ place(q,12,16,12);place(p,-35,12,-35);q.role=role;q.blade=blade;q.pitch=pitch;
+ const s=cast?{x:12,y:18.3,z:12,owner:1,team:p.team,wait:0}:{x:12,y:16,z:12,wait:.001};
+ s.serial=14;w.spears.push(s);
+ w.step({0:{yaw:0,pitch,blade}});
+ assert.equal(!!s.parried,parry);assert.equal(q.hp>0,parry);
+ if(parry){
+  assert(w.events.some(e=>e[0]==='deflect'));
+  assert(!w.events.some(e=>e[0]==='impale'));
+  const y=s.y;w.step({0:{yaw:0,pitch,blade:false}});assert(s.y>y);
+  for(let i=0;i<70;i++)w.step({});
+  assert(!w.spears.includes(s))
+ }
+}
+console.log('Skyspear deflection, thrown and natural, tested with Fang drawn, no block input');
+{
+ const w=sever(4,{rival:true}),[trapper,rival,keeper]=w.players,c=w.tower;
+ keeper.team=trapper.team=0;rival.team=1;
+ assert.equal(w.control,keeper.id);
+ assert.deepEqual([w.entry.x,w.entry.y,w.entry.z],[-22.5,40,-22.5]);
+ assert(!w.enter(trapper));
+ const u={yaw:0,pitch:0};
+ w.tick=Math.round(w.t/S.dt);
+ for(let i=0;i<34;i++)w.step();
+ place(rival,w.entry.x,w.entry.y,w.entry.z);rival.lock=0;
+ const time=c.time;
+ w.step({1:{...u,use:true}});
+ assert.equal(w.control,rival.id);assert(c.time>time);assert.equal(c.limit,2.6);
+ w.step({1:{...u,tilt:true,dx:1},2:{...u,dx:-1}});
+ assert(c.plan.upright);assert.equal(c.plan.x,1.5);
+ w.step({1:{...u,drop:true}});
+ const before=w.cursor.fall;
+ w.step({1:{...u,dx:-1}});
+ assert(w.tower&&w.cursor.fall<before);
+ console.log('Highest surviving roof, same-team protection, mid-tip capture and remaining control window passed')
+}
+{
+ const w=sever(3),c=w.tower,p=w.players[0];
+ w.piece=2;assert(w.enter(p));
+ Object.assign(w.cursor,{x:c.plan.x,z:c.plan.z,centered:false});
+ assert(!w.landing().valid);
+ Object.assign(w.cursor,{x:2.5,z:2.5,xw:20,zw:20,hard:true,owner:p.id});
+ w.dispatch(p);
+ const drop=w.drops[0],from=drop.base;
+ w.tick=Math.round(w.t/S.dt);w.step();
+ assert(drop.base<from);
+ assert.equal(w.towerPlan(c,2.5,2.5,1,0,true),null);
+ console.log('Concurrent flights keep falling and reserve their own columns')
+}
+{
+ const w=sever(3),c=w.tower;
+ let serial=100;
+ for(let i=-4.5;i<5;i++)for(let j=-4.5;j<5;j++){
+  if(c.plan.pts.some(([x,z])=>x===i&&z===j))continue;
+  w.room(i,j,0,1,0,1,++serial)
+ }
+ for(let tick=0;tick<600&&!c.locked;tick++)w.stepTower();
+ assert(c.locked);w.landTower();
+ assert.equal(w.cells.length,0);
+ assert.deepEqual(w.score,[2000,0]);assert.equal(w.players[0].stats.layers,1);
+ assert.equal(w.players[0].stats.cost,0);
+ console.log('Settling a severed tower pays a completed layer once without a new placement fee')
+}

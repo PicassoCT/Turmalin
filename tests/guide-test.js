@@ -46,3 +46,16 @@ step(0);const old=last();step(0);assert.ok(old.stopped);old.onended();assert.equ
 guide.update(l,false,false,false);assert.equal(guide.active(),false);
 guide.update(null,false,false,false);assert.equal(decoded.size,13);
 console.log('Pass: 13 tutorial cues, step transitions, restart, wall contact, first drop, pause and mute');
+const captive=vm.runInNewContext(fs.readFileSync(require.resolve('../Turmalin/dist/captivebank.js'),'utf8')+'\nResistanceBank');
+assert.equal(new Set(captive).size,11);
+const dream=TutorialVoice(ac,{},bank,data=>names.get(data)||captive.indexOf(data),captive);
+for(let i=0;i<11;i++){
+ const lesson={step:i};dream.update(lesson,true,false,false);
+ const first=last();assert.equal(first.buffer,i);
+ first.onended();assert.equal(Number(last().buffer.slice(0,2)),i+1);
+ dream.stop()
+}
+dream.update({step:2},true,false,false);
+const cut=last();dream.update({step:3},true,false,false);cut.onended();
+assert.equal(last().buffer,3);
+console.log('All 11 captive prefaces play before instruction. Skipping cancels the queued voice.');

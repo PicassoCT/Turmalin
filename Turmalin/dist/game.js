@@ -75,7 +75,8 @@ function loadSamples(){
  mix=ac.createDynamicsCompressor();mix.threshold.value=-12;mix.ratio.value=5;mix.connect(ac.destination);
  for(let [key,data] of Object.entries(ShotAudio))samples[key]=pcmBuffer(data,32000);
  combat=CombatAudio(ac,mix,CombatBank,pcmBuffer);
- if(typeof GuideBank!=='undefined'&&typeof TutorialVoice!=='undefined')guideVoice=TutorialVoice(ac,mix,GuideBank,pcmBuffer);
+ if(typeof GuideBank!=='undefined'&&typeof TutorialVoice!=='undefined')guideVoice=TutorialVoice(ac,mix,GuideBank,pcmBuffer,ResistanceBank);
+ samples.groan=pcmBuffer(TowerGroan,16000);
  if(typeof ChoirBank!=='undefined')choir=ArenaChoir(ac,mix,ChoirBank,pcmBuffer);
  if(typeof HeraldBank!=='undefined'&&typeof ArenaHerald!=='undefined')herald=ArenaHerald(ac,mix,HeraldBank,pcmBuffer);
  if(typeof PodBank!=='undefined'&&typeof ElevatorPods!=='undefined')pods=ElevatorPods(ac,mix,PodBank,pcmBuffer,PleaBank);
@@ -476,12 +477,13 @@ function manual(exit){
  <dl><dt>W A S D</dt><dd>Move</dd><dt>Mouse / LMB</dt><dd>Look / fire</dd><dt>RMB / R</dt><dd>Aim or use secondary fire / reload</dd><dt>Shift / C</dt><dd>Sprint / crouch or slide</dd><dt>Space</dt><dd>Tap to jump / hold to charge</dd><dt>F / T</dt><dd>Class ability / lay mine</dd><dt>Tab / P</dt><dd>Scores / menu</dd></dl>
  <p>Tap Space for a normal jump. Hold to charge Huntjump, then release to launch where you aim. Full charge takes 1.5 seconds. Full range is 23.6 m. The line under health shows energy. Shorter launches use less. Energy refills in eight seconds or instantly on a kill. Steer with WASD in the air. Huntjump protects your next landing. Even at zero charge, tap Space just before touching down to brake and avoid all fall damage.</p>
  <p>Wall run • Huntjump at a shallow angle along a shaft wall or a settled cube. Hold Shift as you make contact. Keep aiming and firing while you run. Tap Space to kick away, even with no energy. Release Shift to drop. A full jump gives up to 1.6 seconds on the wall. Gaps, corners and landing end the run.</p>
- <p>V switches to slot 2 and back. Warriors and Snipers have the Fang. Trappers have the Lance. Both thrust, sweep and parry. With the Fang, hold right-click to deflect incoming bullets while facing the shooter. A block stops a blade mid-swing. Attacking opens your guard. Rails and explosives get through. A charged sweep can kill teammates. Use 1 for your class gun, 2 for close combat and 3 for Spiral. Hold fire with Spiral to ramp from 240 to 900 rounds per minute. Body hits rise from 10 to 22 damage. Release to reset. All guns draw from your ammunition pool. Tap primary fire with the Fang to thrust one cube along your aim. Walls stop the lunge. Hold for 0.4 seconds until the meter fills and release for one complete 360° swing. You can turn while charging. With the Trapper’s Lance, hold still for a thrust or drag to sweep. The swing pulls you forward. Leave space near ledges. A blade can intercept another active blade.</p>
+ <p>V switches to slot 2 and back. Warriors and Snipers have the Fang. Trappers have the Lance. Both thrust, sweep and parry. With the Fang drawn, look at least 60° up to knock a Skyspear aside. For gunfire, hold right-click to deflect incoming bullets while facing the shooter. A block stops a blade mid-swing. Attacking opens your guard. Rails and explosives get through. A charged sweep can kill teammates. Use 1 for your class gun, 2 for close combat and 3 for Spiral. Hold fire with Spiral to ramp from 240 to 900 rounds per minute. Body hits rise from 10 to 22 damage. Release to reset. All guns draw from your ammunition pool. Tap primary fire with the Fang to thrust one cube along your aim. Walls stop the lunge. Hold for 0.4 seconds until the meter fills and release for one complete 360° swing. You can turn while charging. With the Trapper’s Lance, hold still for a thrust or drag to sweep. The swing pulls you forward. Leave space near ledges. A blade can intercept another active blade.</p>
  <p>Gunfire pushes you back and hits push enemies along the shot. Crouch or aim down sights to brace. Spiral kicks harder as it spins up. Watch your footing near open hatches.</p>
  <p>Choose Sniper in Class for the Railgun. Hold fire for ${Sim.railSeconds} seconds. It fires automatically through cover and every enemy in line. Release early to cancel. Right click for magnification. Press F for a two-second Echo scan out to 80 m. Particle trails draw attention from 16 m around the muzzle. Keep moving to avoid the spear.</p>
  <p>Medic 2 equips Reflux. Face incoming fire and hold right-click to catch up to eight bullets or one rocket or grenade. Left-click to throw the load down the sightline. Explosives keep ticking even if you swap weapons. Rail shots pierce the catcher.</p>
  <p>Medic 6 raises a blue Aegis. It follows your aim. Look up to cover your head and expose your front. Tap 6 on clear ground to plant it upright, then again to recall. It absorbs 300 damage and recharges 18 seconds after breaking. Medic 7 plants a blood-red mirror. It reflects friendly and enemy shots including Railgun beams. Break it with a melee hit or a charged rocket. Hits shove the carrier or anyone pressed against the back of a planted shield. Crouch to brace. Huntjump over planted shields. Face either shield into a Crucible ray to stop it.</p>
- <p>Trapper 6 charges a Crucible inside a settled cube with a floating core. Hold up to two seconds for more damage. Release to spend 60 rounds and start a six-second fuse. A faster beat warns of ignition. Each open hatch fires a ray one cube wide. One open hatch reaches 10 cubes, two reach 5 each and three or more reach 3 each. A sealed hatch stops the ray. Use G before the last beat. Seal all six to destroy only the core room and drop the rooms above one level.</p>
+ <p>Trapper 6 charges a Crucible inside a settled cube with a floating core. Hold up to two seconds for more damage. Release to spend 60 rounds and start a six-second fuse. A faster beat warns of ignition. Each open hatch fires a ray one cube wide. One open hatch reaches 10 cubes, two reach 5 each and three or more reach 3 each. A sealed hatch stops the ray. Use G before the last beat. Seal all six to destroy the core room. A full charge can topple a freestanding stack of one to six rooms above it. Otherwise the column drops one level.</p>
+ <p>A severed tower leans toward the Trapper’s enemy base where space permits. DropIn has 2.6 seconds to redirect it. Slide with WASD, turn with Q/E and commit with Space. Once clear, R or Z switches between standing and toppling. The red square must stay clear. Once you commit, keep building around the amber cells.</p>
  <p>Trapper 4 fires a four-round harpoon. Hold fire to reel. Move or drop to drag your catch. The line stays attached until either fighter dies, a blade (2) cuts the cable or a Railgun hits it. Cover and shields pause the pull. A hooked fighter can still shoot. Press 5 on firm ground to build a sentry for 45 rounds. One per Trapper, 42 seconds, 22 m range. Shots can destroy it.</p>
  <p>Trappers can aim at the center opening of any settled face within 6.5 m and press G to seal it. To reopen it, keep your feet on a surface and aim at the same hatch while holding G for ${Sim.unsealTicks*Sim.dt} seconds. Releasing G, losing your footing or aiming away cancels the attempt. Both sides lock together. A seal requires a clear doorway. Every seventh cube carries a floating mechanism. The central floor opening goes straight through.</p>
  <p>Warriors select rockets with 4 or bouncing grenades with 5. Hold right-click on 4 to charge a heavy rocket. Release to fire at any charge, or hold for ten seconds to fire automatically. Each shot uses 30 rounds. A direct hit while charging detonates it on you. The first second carries a normal payload. Damage and blast width then increase until launch. The primary rocket leads the stack. Four sections lock in behind it as you charge. Watch for a red nose flare. Shoot down incoming heavy rockets before the 24 m wide blast reaches you. The shockwave can fling survivors off a ledge. Right-click on 5 fires a sticky charge (15 rounds). It arms after 0.75 seconds, triggers on nearby enemies and expires when you die. Shoot incoming projectiles to detonate them. Cover blocks the blast. Kills recover enemy ammo into reserve up to 90 rounds total. Walk toward your team's gate to open it. Its field blocks shots both ways. Ride your base for ammo. Mines cost 60 rounds, or 50 for trappers. Shoot enemy mines to disarm them. Green drops heal, blue protects, gold boosts speed. Check inside rooms for buried drops.</p>
@@ -647,6 +649,11 @@ function playEvent(e){
  let vol=k==='bang'?1/(1+Math.hypot(p.x-a,p.z-n)*.12):w.players[a]?1/(1+Sim.dist(p,w.players[a])*.2):0;
  if(k==='rigDenied'&&mine)say({core:'ENTER A FLOATING-CORE CHAMBER',ammo:'CRUCIBLE   /   NEED 60 ROUNDS AND A READY WEAPON',busy:'CRUCIBLE ALREADY ARMED'}[b],1.45);
  else if(k==='armed'&&mine){say('CRUCIBLE ARMED   /   6 S',1.1);sample('bolt',.58,.63)}
+ else if(k==='timber'){
+ const d=Math.hypot(p.x-b,p.y-n,p.z-head);
+ const pan=((b-p.x)*Math.cos(p.yaw)+(head-p.z)*Math.sin(p.yaw))/34;
+ sample('groan',w.control===id?.9:1.26/(1+d*.032),.86,clamp(pan,-.8,.8))
+ }
  else if(k==='toll'){
  const bomb=w.bombs.find(q=>q.id===b);
  if(!bomb)return;
@@ -787,7 +794,7 @@ function stage(n){
  clear();emptyFilm();noticeEnd=0;
  let [p,q]=w.players;
  if(w.control>=0)w.exit();
- w.cursor=null;w.drops=[];w.rebuild([]);w.items=[];w.rounds=[];w.spears=[];w.mines=[];w.hooks=[];w.sentries=[];w.bombs=[];w.wards=[];w.events=[];
+ w.cursor=null;w.drops=[];w.tower=null;w.rebuild([]);w.items=[];w.rounds=[];w.spears=[];w.mines=[];w.hooks=[];w.sentries=[];w.bombs=[];w.wards=[];w.events=[];
  w.baseY=0;w.baseSpeed=0;w.updateLifts();
  for(let a of w.players){w.spawn(a);a.bot=false;a.shield=0;a.role=0}
  lesson={step:n,time:w.t,done:0};
@@ -836,6 +843,8 @@ function teachHud(){
  const [name,tip]=lessons[lesson.step],X=innerWidth,y=innerHeight*.155;
  const instruction=lesson.step!==6?tip:lesson.done?'Kick complete. You can also release Shift to drop.':w.players[id].wall?'Tap Space to kick to the green roof.':tip;
  const width=Math.min(610,X-36);
+ rect((X-width)/2,y-48,width,22,'#1b1110df');
+ text('CRADLE    /    FORCED HALLUCINATION    /    YOU ARE STILL IN THE POD',X/2,y-37,Math.min(13,width/34),'#ffbc89');
  rect((X-width)/2,y-26,width,85,'#071219f2');
  const color=lesson.done?'#56ffcd':orange;
  rect((X-width)/2,y-26,3,85,color);
@@ -888,7 +897,7 @@ function receive(ack,s){
  let prev=w.players[id],time=performance.now(),p=s.players[id],reset=!!prev.dead!==!!p.dead||s.control!==w.control;
  if(s.cells)w.syncRooms(s.cells);
  if(s.roster)s.roster.forEach(([name,bot],i)=>Object.assign(w.players[i],{name:Net.safeName(name),bot}));
- for(let k of ['verdict','exile','t','time','score','goal','over','topOut','control','cursor','drops','end','items','mines','hooks','sentries','bombs','wards','rounds','spears','ammo'])w[k]=s[k];
+ for(let k of ['verdict','exile','t','time','score','goal','over','topOut','control','cursor','drops','tower','end','items','mines','hooks','sentries','bombs','wards','rounds','spears','ammo'])w[k]=s[k];
  w.updateLifts(s.baseY,s.returns,s.doors);
  for(let b of w.lifts)b.dy=b.dx=b.dz=0;
  pending=pending.filter(u=>u.seq>ack);
@@ -1698,7 +1707,8 @@ function display(now,dt){
  rect(0,cy-66,X,132,dark);text('FALLEN',cx,cy-19,42,orange);text(w.verdict?.loser===id&&!w.verdict.result?'AWAITING VERDICT':'RETURNING IN '+p.dead.toFixed(1),cx,cy+27,20)
  }
  }else{
- let d=w.landing();blueprint(d);let c=d.valid?'#65ffe6':orange;
+ const steering=w.tower&&w.tower.time<w.tower.limit;
+ let d=w.landing();if(!steering)blueprint(d);let c=d.valid?'#65ffe6':orange;
  // Use the same camera as the scene for each roof, guide and landing outline.
  function cell(i,j,y,ink,border,weight){
  let points=[[-4,-4],[4,-4],[4,4],[-4,4]].map(([a,b])=>arena.project(8*i+a,y,8*j+b));
@@ -1721,6 +1731,23 @@ function display(now,dt){
  let pt=arena.project(0,b.y+1,b.z);
  if(pt){rect(pt[0]-37,pt[1]-10,74,20,dark);text(b.team===p.team?'HOME BASE':'ENEMY BASE',...pt,13,colors[b.team])}
  }
+ if(w.tower)for(const [x,z,h] of w.tower.plan.pts)cell(x,z,(h+w.tower.plan.y)*8,'#ffb4565e','#ffdc99',2.2);
+ if(steering){
+ const {plan,limit,time,i,j,poses,freed}=w.tower;
+ const left=Math.max(0,limit-time);
+ cell(i,j,w.height(i,j)*8,'#fc5c3f5c','#ff9768',2);
+ const start=arena.project(poses[0].x,poses[0].y+4,poses[0].z);
+ const last=plan.pts.at(-1),end=arena.project(last[0]*8,(plan.y+last[2])*8,last[1]*8);
+ if(start&&end){
+  g.setLineDash([6,4]);line(...start,...end,2,'#ffdd9c');g.setLineDash([]);
+  text(plan.upright?'UPRIGHT':'FALL',end[0],end[1]-14,15,white)
+ }
+ rect(cx-282,Y-105,564,86,dark);
+ rect(cx-282,Y-105,564*left/2.6,3,orange);
+ text('SEVERED TOWER    /    '+left.toFixed(1)+' S',cx,Y-79,21,orange);
+ text('WASD   SLIDE      Q E   TURN      SPACE   COMMIT',cx,Y-53,16,white);
+ text(freed?'R Z   '+(plan.upright?'TIP OVER':'STAND UPRIGHT'):'CLEAR THE STUMP TO STAND UPRIGHT',cx,Y-32,14,'#ffc794');
+ }else{
  // The landing outline follows each column's underside, including a
  // raised arm on a tipped piece. Leave open space visible underneath.
  for(const foot of d.feet){
@@ -1730,11 +1757,12 @@ function display(now,dt){
  cell(i,j,y,d.valid?'#3ae8c36b':'#df21399e',d.valid?'#b4fff3':'#ff675d',2);
  g.setLineDash([4,5]);line(...pt,...air,1.3,d.valid?'#ddfff9cc':'#ff634d');g.setLineDash([])
  }
- drawSpears(p,X,Y);
  const full=w.drops.length===Sim.maxDrops;
  const status=full?'3 / 3   •   PREPARE NEXT':(w.cursor.staged?'NEXT IN ':'DROP IN ')+Math.ceil(w.cursor.fall);
  rect(cx-284,Y-96,568,81,dark);text((d.valid?'LEVEL '+(d.y+1)+' / 32':'BLOCKED')+'   /   '+status+'   /   REIGN '+Math.ceil(w.end-w.t),cx,Y-72,21,c);
  text('WASD   MOVE     Q E   ROTATE     R Z   TIP     SPACE   FAST FALL     X   RETURN',cx,Y-39,17);text('ARROWS   ORBIT & TILT     WHEEL   ZOOM',cx,Y-15,13,white)
+ }
+ drawSpears(p,X,Y);
  }
  let sec=Math.max(0,Math.ceil(w.time));let fade=g.createLinearGradient(0,0,0,94);fade.addColorStop(0,'#020609bc');fade.addColorStop(1,'#02060900');rect(0,0,X,94,fade);
  for(let i=0;i<2;i++){
@@ -1797,6 +1825,38 @@ function killcam(p){
  text(killer||'THE SHAFT',X*.5,Y-27,19,white);
  rect(0,Y-56,X,2,'#303439');rect(0,Y-56,X*progress,2,orange);
 }
+// Time the work submitted by this callback against the interval ending
+// at the NEXT animation timestamp. Timer queries never block for results.
+function gpuTimings(){
+ const gl=view.getContext('webgl2');
+ const ext=gl?.getExtension('EXT_disjoint_timer_query_webgl2');
+ if(!ext)return null;
+ const waiting=[];
+ function poll(){
+  const invalid=gl.getParameter(ext.GPU_DISJOINT_EXT);
+  while(waiting.length&&(invalid||gl.getQueryParameter(waiting[0].query,gl.QUERY_RESULT_AVAILABLE))){
+   const {row,query}=waiting.shift();
+   if(!invalid)row.gpu=gl.getQueryParameter(query,gl.QUERY_RESULT)*1e-6;
+   gl.deleteQuery(query)
+  }
+ }
+ return {
+  start(row){
+   poll();if(waiting.length>7)return false;
+   const query=gl.createQuery();if(!query)return false;
+   waiting.push({row,query});gl.beginQuery(ext.TIME_ELAPSED_EXT,query);return true
+  },
+  end(){gl.endQuery(ext.TIME_ELAPSED_EXT)},
+  dispose(){poll();for(const {query} of waiting)gl.deleteQuery(query)}
+ }
+}
+function exportTimings(samples){
+ const keys=Object.keys(samples[0]);
+ const rows=samples.map(r=>keys.map(k=>typeof r[k]==='number'?+r[k].toFixed(3):r[k]).join(','));
+ const blob=new Blob([[keys.join(','),...rows].join('\n')],{type:'text/csv'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+ a.download='Turmalin-frames.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
 let bench=null;
 function beginTest(){
  panel.close();home.hidden=true;
@@ -1816,37 +1876,54 @@ function beginTest(){
  Net.setup(w.players[0],opts);
  arena=Arena(view,w,opts);
  }catch(e){endTest(true);console.error(e);return}
- bench.prev=0
+ bench.gpu=gpuTimings();bench.prev=0
 }
 function endTest(cancel=false){
  let b=bench;bench=null;
+ b.gpu?.dispose();
  const size=view.width+' × '+view.height;
  menu();if(cancel||!b.frames.length)return;
- let times=b.frames.sort((a,b)=>a-b),n=times.length;
+ let times=b.frames.map(r=>r.interval).sort((a,b)=>a-b),n=times.length;
+ const peak=b.frames.find(r=>r.interval===times[n-1]);
  let worst=times[n-1],fails=times.filter(t=>t>=1000/30).length;
  let rows=[
  ['Average FPS',(n*1000/times.reduce((a,b)=>a+b,0)).toFixed(1)],
  ['99th percentile frame',times[Math.ceil(n*.99)-1].toFixed(1)+' ms'],
  ['Worst frame',worst.toFixed(1)+' ms · '+(1000/worst).toFixed(1)+' FPS'],
+ ['Worst interval began',peak.seconds.toFixed(2)+' s · '+peak.area],
+ ['Eye X / Y / Z',[peak.x,peak.y,peak.z].map(v=>v.toFixed(1)).join(' / ')+' m'],
  ['Frames at or below 30 FPS',fails+' / '+n],
  ['Final render size',size],['Lowest render scale',Math.round(b.minScale*opts.quality*100)+'%']
  ];
- modal(fails?'Below target':'Above 30 FPS','<p>50 players · 3,144 rooms · 15 seconds</p><dl>'+rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')+'</dl><p>'+(opts.pbr?'PBR':'Phong')+' · Normal maps '+(opts.normals?'on':'off')+' · Adaptive detail '+(opts.adaptive?'on':'off')+'</p>'+button('repeatBench','Run again')+button('doneBench','Main menu',true),()=>panel.close(),'Performance   /   The Shaft');
+ modal(fails?'Below target':'Above 30 FPS','<p>50 players · 3,144 rooms · 15 seconds</p><dl>'+rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')+'</dl><p>'+(opts.pbr?'PBR':'Phong')+' · Normal maps '+(opts.normals?'on':'off')+' · Adaptive detail '+(opts.adaptive?'on':'off')+'</p>'+button('repeatBench','Run again')+button('timings','Save frame report',true)+button('doneBench','Main menu',true),()=>panel.close(),'Performance   /   The Shaft');
+ const samples=b.frames;
+ $('timings').onclick=()=>exportTimings(samples);
  $('doneBench').onclick=()=>panel.close();$('repeatBench').onclick=beginTest
 }
 function benchmark(now){
  const b=bench;
- if(document.hidden){b.prev=0;return}
+ if(document.hidden){b.prev=0;b.pending=null;return}
+ const start=performance.now();
  let ms=b.prev?now-b.prev:0;b.prev=now;
- if(b.t>=4&&ms>0)b.frames.push(ms);
+ if(b.pending&&b.pending.seconds>=0&&ms>0){
+  b.pending.interval=ms;b.pending.nextCallback=start-now;b.frames.push(b.pending)
+ }
  b.t+=ms*.001;
  let elapsed=b.t-4;
  const dt=Math.min(.1,ms*.001),p=w.players[0];
+ const row={seconds:elapsed,interval:0,area:elapsed<6?'Crown':elapsed<11?'Gallery':'Interior',
+  x:0,y:0,z:0,yaw:0,pitch:0,ticks:0,sim:0,events:0,rooms:0,scene:0,draw:0,hud:0,cpu:0,
+  gpu:null,callback:start-now,nextCallback:0,calls:0,triangles:0,near:0,far:0,
+  shots:0,spears:0,fallen:0,programs:0};
+ b.pending=row;
  arena.adapt(ms);
  b.acc+=dt;
  while(b.acc>=Sim.dt){
  p.dead=0;p.hp=100;p.shield=1;p.lock=100;
+ const tick=performance.now();
  w.step({0:{yaw:0,pitch:0}});
+ row.ticks++;row.sim+=performance.now()-tick;
+ row.events+=w.events.length;
  for(let a of w.players)a.lock=100;
  for(let e of w.events)arena.event(e,0);w.events.length=0;
  b.acc-=Sim.dt
@@ -1862,7 +1939,11 @@ function benchmark(now){
  let a=Sim.aim(p.yaw,p.pitch),o={x:p.x,y:p.y+1.58,z:p.z},d=w.blockRay(o,a,95);
  arena.event(['shot',0,o.x+a.x*d,o.y+a.y*d,o.z+a.z*d,false,0,3,90,o.x,o.y,o.z,d<95],0)
  }
- arena.frame(p,dt,{x:0});display(now,dt);
+ row.shots=w.rounds.length;row.spears=w.spears.length;row.yaw=p.yaw;row.pitch=p.pitch;
+ const query=b.gpu?.start(row);
+ arena.frame(p,dt,{x:0,profile:row});
+ if(query)b.gpu.end();
+ const hudStart=performance.now();display(now,dt);
  b.minScale=Math.min(b.minScale,view.width/(innerWidth*Math.min(devicePixelRatio,1.5)*opts.quality));
  const fps=ms?Math.round(1000/ms):0;
  rect(20,66,294,91,'#050a12ed');
@@ -1870,6 +1951,8 @@ function benchmark(now){
  text(elapsed<0?'WARMING UP':fps+' FPS     '+ms.toFixed(1)+' MS',35,113,22,elapsed<0||fps>30?white:orange,'left');
  text('ESC  EXIT      '+Math.max(0,15-t).toFixed(1)+' S LEFT',35,140,14,'#adc7db','left');
  rect(20,156,294*t/15,3,orange);
+ const stop=performance.now();
+ row.hud=stop-hudStart;row.cpu=stop-start;
  if(elapsed>=15)endTest()
 }
 let last=performance.now(),u={x:0};
@@ -1915,7 +1998,7 @@ function loop(now){
  p.x+=(last.x-x)*rem;p.y+=(last.y-y)*rem;p.z+=(last.z-z)*rem;p.strike-=rem
  }else{p.x+=p.vx*acc;p.z+=p.vz*acc;p.y+=p.vy*acc}
  }
- arena.frame(p,dt,u);p.x=x;p.y=y;p.z=z;p.strike=strike;display(now,dt);
+ w.tutorial=lesson;arena.frame(p,dt,u);p.x=x;p.y=y;p.z=z;p.strike=strike;display(now,dt);
  if(lesson)teachHud();else{killcam(p);verdictHud()}
  if(shotPending){shotPending=false;saveFrame()}
  }
