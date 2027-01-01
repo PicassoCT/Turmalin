@@ -1115,6 +1115,26 @@ console.log('Both spawn doors open for allies only, remain clear, close, ride an
  console.log('Skyspear twang flags distinguish an open hatch, a solid roof and a direct hit')
 }
 {
+ // Let the arena choose its own targets. Do not start a spear below
+ // the next gallery, which would bypass the overhead cover check.
+ const arena=empty(3),[covered,upper,roof]=arena.players;
+ arena.room(2.5,2.5,0,0,0,1);
+ arena.room(-2.5,-2.5,0,1,0,2);
+ place(covered,43,-1,16);place(upper,43,-1,264);place(roof,22,22,8);
+ assert(arena.sheltered(covered));
+ assert(!arena.sheltered(upper)&&!arena.sheltered(roof));
+ tick(arena,680);
+ assert(covered.ground&&covered.y===16&&covered.hp===100&&!covered.warned);
+ for(const p of [upper,roof]){
+  assert.equal(p.deaths,1);
+  const spear=arena.spears.find(s=>s.id===p.id);
+  assert(spear&&spear.victim===p.id&&spear.owner===undefined);
+  assert(arena.events.some(e=>e[0]==='impale'&&e[1]===p.id&&e[3]===spear.serial))
+ }
+ assert.equal(arena.events.filter(e=>e[0]==='impale').length,2);
+ console.log('Automatic Skyspears respect overhead gallery cover and strike exposed rooftops and the top ring')
+}
+{
  // The same server geometry should shield a player on every storey,
  // while leaving both the service shafts and the bypass unobstructed.
  const a=empty(),walls=a.boxes.filter(b=>b.k==='buttress');
