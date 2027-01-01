@@ -42,7 +42,7 @@ for(const pitch of [-1.52,-.4,0,.7,1.52])for(const draw of [0,6,23,24]){
  const rest=Sim.bladePose({...q,draw:0});
  assert(dist(a,rest.a)<1e-8&&dist(b,rest.b)<1e-8)
  }
- length+=16*Sim.fangMotion(q,t).pull*Sim.dt;
+ length+=Sim.fangMotion(q,t).stride;
  if(active&&q.cut===2){
  const yaw=Math.atan2(b.x-a.x,a.z-b.z);
  if(prev!==undefined)turn+=Math.atan2(Math.sin(yaw-prev),Math.cos(yaw-prev));
@@ -50,7 +50,7 @@ for(const pitch of [-1.52,-.4,0,.7,1.52])for(const draw of [0,6,23,24]){
  }
  }
  assert(Math.abs(turn-(q.cut===2?2*Math.PI:0))<1e-8);
- assert(Math.abs(length-(q.cut===1?1.6:0))<1e-8)
+ assert(Math.abs(length-(q.cut===1?Sim.S:0))<1e-8)
 }
 for(const form of [0,1,2])for(const [y,bone] of [[1.14,1],[1.55,2],[.62,11]]){
  const edge=[-3,[0,y,.8],[0,y,0],[0,y,-.8],[1,0,0]];
@@ -74,6 +74,7 @@ for(const type of ['standard','phong'])for(const normals of [true,false]){
  material.onBeforeCompile(shader);
  assert(shader.vertexShader.includes('vFossil='));
  assert(shader.fragmentShader.includes('diffuseColor.rgb*=mix(boneTone'));
+ assert(shader.fragmentShader.includes('mix(baseBone,diffuseColor.rgb,relief)'));
  assert.equal(shader.fragmentShader.includes('vec3 slope='),normals);
  assert.equal(shader.fragmentShader.includes('roughnessFactor=mix(.94'),type==='standard')
 }

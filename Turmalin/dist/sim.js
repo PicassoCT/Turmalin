@@ -35,6 +35,7 @@ function rocketPower(ticks){
 const gunType=p=>p.spiral?3:p.role===3?4:p.role===1&&p.launcher===7?7:p.role===0&&p.launcher?p.launcher:p.role;
 const huntTicks=480,chargeTicks=90,maxRange=23.6,tapTicks=10;
 const unsealTicks=90;
+const respawnTime=3.2,replaySeconds=1.5,reverseSeconds=respawnTime-replaySeconds;
 function stopUnseal(p){p.unseal=0;p.unsealKey=null}
 // Convert the powered part of a Huntjump into a single timed run.
 // Signed faces are outward normals (+/-1 for X, +/-2 for Z).
@@ -246,9 +247,11 @@ function fangMotion(p,age=p.strike){
  const cock=stab?easeBlade((age-1)/5)*(1-easeBlade((age-6)/5)):0;
  const point=stab?easeBlade((age-3)/6)*easeBlade((33-age)/10):0;
  const drive=stab?easeBlade((age-6)/6)*easeBlade((32-age)/13):0;
- const pull=stab?easeBlade((age-7)/5)*easeBlade((19-age)/7):0;
+ // Difference the eased path so a complete thrust travels exactly one room.
+ const stride=stab?S*(easeBlade((age-7)/18)-easeBlade((age-8)/18)):0;
+ const pull=stride/(S*1.5/18);
  const brace=easeBlade(Math.abs(p.brace||0)/braceTicks);
- return {wind,cock,point,drive,pull,sweep,brace}
+ return {wind,cock,point,drive,pull,stride,sweep,brace}
 }
 // The body winds left, drives across the target and decelerates under
 // the weight of the last quarter turn. The camera remains free.
@@ -282,7 +285,7 @@ function fangPose(p,age){
  dx*=1-sweep;dy=blend(dy,rise-.085*arc,sweep);dz=blend(dz,1,sweep);
  const k=1.67/Math.hypot(dx,dy,dz),v=place(k*dx,k*dy,k*dz);
  const tip={x:hand.x+v.x-p.x,y:hand.y+v.y-h,z:hand.z+v.z-p.z};
- const active=fullSweep(p)?age>=sweepStart&&age<=sweepEnd:age>=10&&age<=21;
+ const active=fullSweep(p)?age>=sweepStart&&age<=sweepEnd:age>=10&&age<=25;
  return {a:hand,b:tip,active}
 }
 function bladePose(p,age=p.strike){
@@ -482,7 +485,7 @@ function unit(a,b){let x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,l=Math.hypot(x,y,z)||.0001;
 
 class World{
  constructor(count=10,skill=1){
- this.serial=0;this.gates=new Map();
+ this.serial=0;this.gates=new Map();this.lowest=null;
  this.drops=[];this.previousPoses=new WeakMap();this.reignDrops=0;
  this.runners=new Set();this.baseY=0;this.baseSpeed=0;this.highest=null;this.t=0;this.skill=skill;this.revision=0;this.boxes=[];this.grid={};this.bands={};this.floors={};this.lifts=[];this.levels=new Map();this.cells=[];this.roundId=0;this.rounds=[];this.spears=[];this.sentries=[];this.hooks=[];this.items=[];this.mines=[];this.events=[];this.score=[0,0];this.goal=Math.max(100,count*7);this.time=matchDuration;this.control=-1;this.cursor=null;this.piece=0;this.ammo=[0,0];this.wave=0;this.topOut=null;this.over=false;this.players=[];
  for(let s of [1,-1]){
@@ -680,10 +683,11 @@ class World{
  this.serial=Math.max(id,this.serial);let cell=[i,j,l,team,turn,shape,id,mask];
  this.levels.set(i*20+j,Math.max(this.height(i,j),l+1));this.cells.push(cell);this.revision++;
  let x=S*i,z=S*j,y=H*l;
- // Among roofs at the maximum height prefer the latest, avoiding DropOut on ties.
- let shared=i===dropOut.i&&j===dropOut.j;
- if(!this.highest||l+1>this.highest.level||(l+1===this.highest.level&&!shared)){
- this.highest={x:Room.cross?x+(shared?-2.5:Math.sign(x)*2.5):x-(shared?2.05:0),z:Room.cross?z+Math.sign(z)*2.5:z,level:l+1};this.updateFlag()
+ // DropOut stays on the first floor of the lowest surviving layer, even
+ // when the column is buried. The corner clears every hatch and the engine.
+ if(!this.lowest||l<this.lowest[2])this.lowest=cell;
+ if(!this.highest||l+1>=this.highest.level){
+ this.highest={x:Room.cross?x+Math.sign(x)*2.5:x,z:Room.cross?z+Math.sign(z)*2.5:z,level:l+1};this.updateFlag()
  }
  if(Room.cross){this.bindChamber(cell);return}
  if(!l)this.add(box(x,0,z,8,.45,8,'floor',team));
@@ -694,7 +698,13 @@ class World{
  }
  }
  get baseTarget(){return Math.max(0,this.entry.y-H)}
- get outlet(){let level=this.height(dropOut.i,dropOut.j);return {x:dropOut.i*S+(level&&Room.cross?2.5:0),z:dropOut.j*S+(level&&Room.cross?2.5:0),y:level?level*H:-1.5}}
+ get outlet(){
+ if(!this.lowest)return {x:dropOut.i*S,z:dropOut.j*S,y:-1.5};
+ const [i,j,l]=this.lowest;
+ return Room.cross?{x:i*S-Math.sign(i)*2.35,z:j*S-Math.sign(j)*2.35,y:l*H+Room.cross.T}:{x:i*S,z:j*S,y:l*H}
+ }
+ // Look along the strip of floor beside the hatch on return.
+ get exitYaw(){return this.lowest?Math.sign(this.lowest[0])*Math.PI/2:Math.PI/2}
  updateFlag(){
  let b=this.entry,roof=this.highest;
  if(Room.cross)b.w=b.d=roof?1.95:3.2;
@@ -744,9 +754,7 @@ class World{
  if(Math.abs(gap)<=Math.abs(this.baseSpeed)*dt+.001){this.baseY=this.baseTarget;this.baseSpeed=0}
  else this.baseY+=this.baseSpeed*dt
  }
- for(let i=0;i<this.flagLift;i++){
- let b=this.lifts[i],y=elevator(this.t,i,this.baseY);b.dy=y-b.y;b.y=y
- }
+ this.moveDecks(this.t);
  this.updateDoors(doors);
  for(let b of this.returns){
  const old=b.y;
@@ -762,6 +770,13 @@ class World{
  }
  }
  b.dy=b.y-old
+ }
+ }
+ moveDecks(t){
+ this.deckTime=t;
+ for(let i=0;i<this.flagLift;i++){
+ const b=this.lifts[i],y=elevator(t,i,this.baseY);
+ b.dy=y-b.y;b.y=y
  }
  }
  canSwitchClass(p){
@@ -824,7 +839,7 @@ class World{
  board.levels.set(k,Math.max(h+1,board.levels.get(k)||0));
  board.cells.push([i,j,h]);
  if(++counts[h]===100)full.push(h);
- if(!board.highest||h+1>board.highest.level||h+1===board.highest.level&&(i!==dropOut.i||j!==dropOut.j))
+ if(!board.highest||h+1>=board.highest.level)
  board.highest={x:i*S,z:j*S,level:h+1}
  }
  if(!full.length)continue;
@@ -944,7 +959,8 @@ class World{
  let p=this.players[this.control];if(!p)return;
  let exit=this.outlet,launch=exit.y<0;
  Object.assign(p,{...exit,lift:-1,kx:0,kz:0,vx:0,vy:launch?14:0,vz:0,shield:1.2,lock:1.5,ground:!launch,jet:p.jet,charge:0,dash:0,wall:0,wallFace:0,braked:0,safeFall:0,guide:null,hop:null,ride:null});
- if(launch){p.vx=6;p.yaw=Math.PI/2;p.pitch=.24}
+ p.compact=0;p.yaw=this.exitYaw;p.pitch=launch?.24:0;
+ if(launch)p.vx=6
  this.event('out',p.id);this.control=-1;
  if(this.cursor&&!transfer){
  if(this.drops.length<maxDrops&&this.landing().valid&&(!this.cursor.centered||this.cursor.hard)){
@@ -1060,7 +1076,7 @@ class World{
  // A collapse can replace a gate at the very same coordinates.
  for(const p of this.players)stopUnseal(p);
  let fixed=this.boxes.slice(0,this.fixedCount);
- this.grid={};this.bands={};this.floors={};this.boxes=[];this.cells=[];this.levels.clear();this.gates.clear();this.highest=null;this.layout++;
+ this.grid={};this.bands={};this.floors={};this.boxes=[];this.cells=[];this.levels.clear();this.gates.clear();this.highest=this.lowest=null;this.layout++;
  for(let b of fixed)this.add(b);
  for(let c of cells)this.room(...c);
  this.updateFlag();this.revision++
@@ -1435,8 +1451,9 @@ class World{
  this.ride(p,u);
  let yaw=p.yaw=u.yaw,pitch=p.pitch=u.pitch;
  let x=u.x||0,z=u.z||0,len=Math.max(1,Math.hypot(x,z)),c=Math.cos(yaw),s=Math.sin(yaw);
- if(p.lift>=0){
- let b=this.lifts[p.lift];p.y=b.y;if(b.k==='flag'){p.x+=b.dx;p.z+=b.dz}
+ const carried=p.lift;
+ if(carried>=0){
+ let b=this.lifts[carried];p.y=b.y;if(b.k==='flag'){p.x+=b.dx;p.z+=b.dz}
  }
  // Input controls locomotion independently of kick. Recombine before all
  // sweeps, so wall sliding, rotating hulls and ledges see the full velocity.
@@ -1524,11 +1541,12 @@ class World{
  if(fullSweep(p)){
  pull=6*easeBlade((p.strike-8)/9)*easeBlade((26-p.strike)/9)
  }else{
- const force=16*fangMotion(p).pull;
+ const force=fangMotion(p).stride/dt;
  pull=force*Math.cos(p.strikePitch);bladeLift=force*Math.sin(p.strikePitch)
  }
  }
  let list=this.movementBand(p);
+ const footX=p.x,footZ=p.z;
  const side=p.z<0?1:0,gate=this.doors[side];
  if(Math.abs(p.x)<11&&Math.abs(p.z)>43&&p.y>=this.baseY-2.5&&p.y<=this.baseY+7){
  list=list.concat(gate.walls);
@@ -1545,7 +1563,10 @@ class World{
  let other=axis==='x'?'z':'x',cross=(axis==='x'?b.d:b.w)/2+rad;
  if(d-Math.abs(p[axis]-b[axis])>cross-Math.abs(p[other]-b[other])+.00001&&
  Math.abs(p[axis]-step-b[axis])<d-.00001)continue;
- p[axis]=b[axis]+(p[axis]>=b[axis]?d:-d);p[v]=p["k"+axis]=0
+ // A fast thrust can reach past the midpoint of a thin panel in one tick.
+ const before=p[axis]-step-b[axis];
+ const side=Math.abs(before)>=d-.00001?before:p[axis]-b[axis];
+ p[axis]=b[axis]+(side>=0?d:-d);p[v]=p["k"+axis]=0
  }}
  p.x=clamp(p.x,-44.58,44.58);p.z=clamp(p.z,-54.6,54.6);
  if(Math.abs(p.z)>44.6&&Math.abs(p.x)>9.15){
@@ -1563,20 +1584,35 @@ class World{
  let i=p.flight-p.dash;p.y+=p.skim*(skim((i+1)/p.flight)-skim(i/p.flight))
  }
  let vertical=p.vy+bladeLift,impact=-p.vy;p.y+=vertical*dt;p.ground=false;p.lift=-1;
- const land=(b,i)=>{
- if(b.k==='return'&&b.y===this.baseY)return;
- if(!overlap(p,b,b.interior?rad-.00001:.27))return;
- if(vertical<=0&&prev>=b.y-(i>=0?.16:.001)&&p.y<=b.y+.000001){
- p.y=b.y;p.vy=0;p.ground=true;p.lift=i
- }else if(i<0&&vertical>0&&prev+ht<=b.y-b.h+.01&&p.y+ht>b.y-b.h){p.y=b.y-b.h-ht;p.vy=Math.min(p.vy,0)}
- };
- for(let b of list)if(b.k!=='field')land(b,-1);
+ const endY=p.y;
+ for(let b of list){
+ if(b.k==='field'||!overlap(p,b,b.interior?rad-.00001:.27))continue;
+ if(vertical<=0&&prev>=b.y-.001&&p.y<=b.y+.000001){
+ p.y=b.y;p.vy=0;p.ground=true
+ }else if(vertical>0&&prev+ht<=b.y-b.h+.01&&p.y+ht>b.y-b.h){p.y=b.y-b.h-ht;p.vy=Math.min(p.vy,0)}
+ }
  // Huntjump shrinks the collision hull for hatches, never for the vault.
  const fullHeight=p.crouch?1.12:1.82;
  if(p.y+fullHeight>vaultLimit){
  p.y=vaultLimit-fullHeight;p.vy=Math.min(0,p.vy);p.dash=0;p.guide=null
  }
- this.lifts.forEach(land);this.flightContact(p,start,predict);
+ // Sweep feet against the moving top in its own frame. An express deck
+ // can overtake even a rising jumper. Riders already received this tick's
+ // deck displacement before takeoff, so never count it twice.
+ for(let i=0;i<this.lifts.length;i++){
+ const b=this.lifts[i];
+ if((b.k==='return'&&b.y===this.baseY)||p.y>b.y+.000001)continue;
+ const old=prev-b.y+(i===carried?0:b.dy),end=endY-b.y;
+ if(old<-.006||end>.000001||end>old+.000001)continue;
+ // Standing contact uses the end of the step so walking off releases
+ // the deck immediately. An airborne contact uses the crossing instant.
+ const f=i===carried?1:clamp(old/(old-end||1),0,1);
+ const x=footX+(p.x-footX)*f+(i===carried?0:(b.dx||0)*(1-f));
+ const z=footZ+(p.z-footZ)*f+(i===carried?0:(b.dz||0)*(1-f));
+ if(Math.abs(x-b.x)>=b.w/2+.27||Math.abs(z-b.z)>=b.d/2+.27)continue;
+ p.y=b.y;p.vy=0;p.ground=true;p.lift=i
+ }
+ this.flightContact(p,start,predict);
  if(p.ground){
  if(!predict&&!p.safeFall&&impact>22&&!(p.ground&&Math.abs(p.z)>=45&&Math.abs(p.x)<9.5&&(p.y===rimY||p.lift>this.flagLift))){
  this.hurt(p,p,Math.ceil((impact-22)*6),false,null,false,null,true);this.event('impact',p.id)
@@ -1612,7 +1648,7 @@ class World{
  if(!q.hp){
  q.stats.streak=0;
  for(let [key,t] of Object.entries(q.wounds||{}))if(+key!==p.id&&this.t-t<=8)this.players[key].stats.assists++;
- q.wounds=null;q.deaths++;q.dead=3.2;leaveWall(q);q.rail=q.heavy=0;this.disarm(q.id);
+ q.wounds=null;q.deaths++;q.dead=respawnTime;leaveWall(q);q.rail=q.heavy=0;this.disarm(q.id);
  // Remove every incoming and outgoing line immediately, even for lethal
  // hook impacts or kills after this tick's cable update. No respawn links.
  if(this.hooks.length)this.hooks=this.hooks.filter(h=>{
@@ -1653,7 +1689,7 @@ class World{
  if(q.dead||q.id===this.control||q.shield>0||p.team===q.team)return;
  let force=gunForce(p,true)*(q.guard?.6:1)*(q.ground&&q.crouch&&!q.slide?.72:1);
  let push=[v.x*force,v.y*force,v.z*force];
- this.hurt(p,q,d,head,push,false,at?[gunType(p),from,at]:null,false,true);
+ this.hurt(p,q,d,head,push,false,at?[gunType(p),from,at,[p.yaw,p.pitch,p.crouch,p.role,p.form]]:null,false,true);
  // In a tick, defer the physical response until every player has moved.
  if(this.pushes)this.pushes.push({q,v,force});else impulse(q,v,force)
  }
@@ -2124,9 +2160,8 @@ class World{
  const placed={};
  for(let [i,j,l] of d.pts){
  const h=d.y+l;
- // settle() orders from bottom to top, then uses the last roof on
- // a tie, except for the reserved DropOut column.
- if(h+1>top||h+1===top&&(i!==dropOut.i||j!==dropOut.j)){
+ // Match the last roof on a tie in room() and the queued landing preview.
+ if(h+1>=top){
  top=h+1;capX=i;capZ=j
  }
  if(front(i,j))rise=Math.max(rise,h+1);
@@ -2647,6 +2682,9 @@ class World{
  }
  }
  predict(p,u){
+ // Replay against the same timed lift positions as the host. A snapshot
+ // resets deckTime before unacknowledged inputs are applied again.
+ this.moveDecks(this.deckTime+dt);
  updateBrace(p,u);
  p.jet=Math.min(huntTicks,p.jet+1);
  this.weaponTimers(p);this.move(p,u,true);
@@ -2762,7 +2800,7 @@ class World{
  }
 }
 World.token=0;
-return {unsealTicks,crownY,crownRadius,vaultLimit,wallLimit,wallSide,warhead,missile,missileLength,rocketPower,maxDrops,fangTicks,fangMotion,updateBrace,facingGuard,bladeContacts,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
+return {respawnTime,replaySeconds,reverseSeconds,unsealTicks,crownY,crownRadius,vaultLimit,wallLimit,wallSide,warhead,missile,missileLength,rocketPower,maxDrops,fangTicks,fangMotion,updateBrace,facingGuard,bladeContacts,fullSweep,sweepStart,sweepEnd,fangYaw,ropePath,spearFlex,gunForce,frameOf,local,globalVector,deepestContact,H,S,R,railSeconds,railTicks,railRadius,gunType,dropIn,dropOut,reserved,lavaY,rimY,bladeDuration,bladePose,bladeInput,palette,huntTicks,spiralStats,chargeTicks,tapTicks,maxRange,launchPlan,movingBoxes,Room,World,aim,clamp,dist,actor,dt,box,ray,overlap,elevator}
 })();
 if(typeof module!=='undefined')module.exports=Sim;
 

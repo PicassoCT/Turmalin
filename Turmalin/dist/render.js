@@ -1181,7 +1181,10 @@ function feast(variant,guest,bay){
 }
 // Bake a distant view of each feast once. Keep the actual pose, colours and
 // lifted cup, but leave the upholstery stitching, fruit skins and webs up close.
-const guestPaint=new T.MeshBasicMaterial({vertexColors:true});
+// Use the same lighting path on both sides of the detail boundary. Store
+// world-independent normals, so the moving lamps and lava still light the
+// single merged mesh. Never bake a second, unlit exposure into the colours.
+const guestPaint=physical({vertexColors:true,roughness:.82,metalness:.025});
 const guestBall=new T.SphereGeometry(.5,6,4),guestRing=new T.TorusGeometry(.5,.047,3,10);
 const guestShapes=new Map([...coarse,[cushion,cube],[husk,guestBall],[trim,guestRing]]);
 function distantFeast(detail){
@@ -1200,7 +1203,7 @@ function distantFeast(detail){
  add(geo,a.m,a.color)
  }
  if(effigy&&effigy.parent===detail)add(effigyLevels[2],effigy.matrix,0xfff1de);
- const xyz=new Float32Array(points*3),rgb=new Uint8Array(points*3);
+ const xyz=new Float32Array(points*3),rgb=new Uint8Array(points*3),norms=new Int8Array(points*3);
  const ids=points>65535?new Uint32Array(indices):new Uint16Array(indices);
  let base=0,cursor=0;
  for(const {geo,m,color} of pieces){
@@ -1210,10 +1213,10 @@ function distantFeast(detail){
  const offset=(base+i)*3;
  v.fromBufferAttribute(position,i).applyMatrix4(m).toArray(xyz,offset);
  v.fromBufferAttribute(n,i).applyNormalMatrix(normal);
- const light=.63+.31*v.y+.22*v.z;
- rgb[offset]=Math.min(255,235*light*ink.r*(tint?tint.getX(i):1));
- rgb[offset+1]=Math.min(255,201*light*ink.g*(tint?tint.getY(i):1));
- rgb[offset+2]=Math.min(255,185*light*ink.b*(tint?tint.getZ(i):1))
+ v.multiplyScalar(127).round().toArray(norms,offset);
+ rgb[offset]=Math.round(255*ink.r*(tint?tint.getX(i):1));
+ rgb[offset+1]=Math.round(255*ink.g*(tint?tint.getY(i):1));
+ rgb[offset+2]=Math.round(255*ink.b*(tint?tint.getZ(i):1))
  }
  const index=geo.index;
  for(let j=0,count=index?index.count:position.count;j<count;j++)ids[cursor++]=base+(index?index.getX(j):j);
@@ -1222,6 +1225,7 @@ function distantFeast(detail){
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.BufferAttribute(xyz,3));
  geo.setAttribute('color',new T.BufferAttribute(rgb,3,true));
+ geo.setAttribute('normal',new T.BufferAttribute(norms,3,true));
  geo.setIndex(new T.BufferAttribute(ids,1));geo.computeBoundingSphere();
  return new T.Mesh(geo,guestPaint)
 }
@@ -3870,7 +3874,17 @@ function event(e,me){
  // separate slow-motion pose. For a lava death the camera follows the drift.
  if(fallen.length>=16)fallen.shift();
  fallen.push(body);
- if(e[2]===me)lastDeath={body:rig.death(world.players[me],e,world.t),live:body,info:e[6],head:e[3],lava:e[4][1]<=Sim.lavaY+.06&&!e[6]}
+ if(e[2]===me){
+ const info=e[6];
+ lastDeath={body:rig.death(world.players[me],e,world.t),live:body,info,head:e[3],lava:e[4][1]<=Sim.lavaY+.06&&!info};
+ // Preserve the firing pose even if the killer moves, dies or changes class.
+ // Sentries and cables have their own impact records without a firing pose.
+ if(info&&info[0]>=0&&info[3]){
+ const [yaw,pitch,crouch,role,form]=info[3],[x,y,z]=info[1];
+ lastDeath.shooter={...world.players[e[1]],x,y:y-(crouch?.94:1.58),z,yaw,pitch,crouch,role,form,
+ vx:0,vy:0,vz:0,step:0,dash:0,wall:0,dead:0,blade:false,strike:0,shield:0,spiral:info[0]===3,launcher:0}
+ }
+ }
  }
  if(e[0]==='sever'){
  contact(e[4],'clang');burst(e[4],e[3]==='rail'?glowColors[4]:ivory,9)
@@ -3971,10 +3985,60 @@ function event(e,me){
 }
 function burst(pt,c,n){for(let i=0;i<n;i++)effects.push({pt:pt.slice(),vel:[rand()*9-4.5,rand()*8,rand()*9-4.5],c,life:.13+rand()*.32})}
 
-// Final 1.15 seconds use the server's fatal ray, including lag-compensated
-// contact, to stage a slow-motion side angle. It does not fire a second shot.
-function fatalView(dead,dt){
- let d=lastDeath,progress=Sim.clamp(1-dead/1.15,0,1);
+// Ride the recorded ray backwards, then hold the shooter in frame. A
+// penetrating shot can cross cover. Keep the final camera on the gun side.
+function reverseShot(d,progress){
+ const {at,from,shooter}=d;
+ const travel=T.MathUtils.smoothstep(progress,0,.83);
+ if(!d.stop){
+ const ray=at.clone().sub(from),distance=ray.length();
+ if(distance<.01)ray.set(0,0,1);
+ ray.normalize();
+ const side=new V(ray.z,0,-ray.x);
+ if(side.lengthSq()<.001)side.set(1,0,0);
+ side.normalize();
+ // The outer wall is a movement limit, not a collider in blockRay.
+ // Start with the inward shoulder, and keep both camera ends off the trim.
+ if(side.dot(from)>0)side.negate();
+ const reach=Sim.clamp(distance*.78,1.35,3.15);
+ const clearance=(origin,dir,limit)=>{
+ const base=Math.abs(origin.z)>45&&Math.abs(origin.x)<9.5;
+ const bound=(a,v,max)=>Math.abs(v)<.00001?Infinity:(Math.sign(v)*max-a)/v;
+ return Math.min(world.blockRay(origin,dir,limit+.14)-.14,
+ bound(origin.x,dir.x,base?9.12:44.45),bound(origin.z,dir.z,base?54.45:44.45))
+ };
+ let best=-1,shoulder=1;
+ for(const angle of [.36,-.36,0,.89,-.89]){
+ const dir=ray.clone().addScaledVector(side,angle).normalize();
+ const clear=Math.max(.35,clearance(from,dir,reach));
+ if(clear>best+.01){
+ best=clear;shoulder=Math.sign(angle)||1;d.stop=from.clone().addScaledVector(dir,clear)
+ }
+ }
+ // Stay alongside the projectile through narrow lanes. Swing out to
+ // frame the shooter only once the camera has reached the last metres.
+ d.approach=from.clone().addScaledVector(ray,best);
+ const offset=side.clone().multiplyScalar(shoulder*.18).addScaledVector(ray,-Math.min(distance*.15,.35));
+ const length=offset.length();offset.normalize();
+ d.start=at.clone().addScaledVector(offset,Math.max(0,clearance(at,offset,length)));
+ d.start.y+=.16;
+ d.focus=from.clone();d.focus.y-=(shooter.crouch?.18:.32)*Math.min(1,best/2);
+ d.fov=Sim.clamp(2*Math.atan(.94/best)*180/Math.PI,34,83)
+ }
+ camera.position.lerpVectors(d.start,d.approach,travel);
+ camera.position.lerp(d.stop,T.MathUtils.smoothstep(travel,.86,1));
+ camera.lookAt(from.clone().lerp(d.focus,travel));
+ camera.fov=77+(d.fov-77)*travel;
+ fighter(shooter);
+ if(progress<.83){
+ const front=at.clone().lerp(from,travel);
+ const tracer=front.clone().lerp(from,.87);
+ rod(front.toArray(),tracer.toArray(),.025,d.tint,plume);
+ rod(front.toArray(),tracer.toArray(),.009,ivory,flat)
+ }
+}
+function fatalView(dead){
+ let d=lastDeath,progress=Sim.clamp(1-dead/Sim.reverseSeconds,0,1);
  let {body,info}=d;
  if(d.lava){
  const a=d.live.j[0],b=d.live.j[1],focus=a.clone().lerp(b,.45);
@@ -3986,6 +4050,8 @@ function fatalView(dead,dt){
  if(!d.at){
  d.at=info?new V(...info[2]):body.j[1].clone();
  d.from=info?new V(...info[1]):null;
+ d.tint=info&&info[0]>=0?glowColors[info[0]]:hot;
+ if(!d.shooter){
  let back=d.from?d.from.clone().sub(d.at):new V(0,.35,1);
  if(back.lengthSq()<.001)back.set(.1,.35,1);
  back.normalize();
@@ -4000,9 +4066,10 @@ function fatalView(dead,dt){
  let score=length+.4*Math.abs(a);
  if(score>best){best=score;d.offset=v.multiplyScalar(length)}
  }
- d.tint=info&&info[0]>=0?glowColors[info[0]]:hot;
  d.prev=0
  }
+ }
+ if(d.shooter)return reverseShot(d,progress);
  const zoom=progress*progress*(3-2*progress);
  const focus=d.at.clone();
  if(progress>.6){
@@ -4049,7 +4116,10 @@ let previousFloor=null,stepOffset=0,lastDeath=null;
 function frame(p,dt,u){
  let w=world,t=w.t,god=p.id===w.control;shiftMosaic(t);
  if(count!==w.boxes.length||layout!==w.layout)terrain();showRooms(dt,p,god);
- if(C)flags[0].scale.set(w.highest?.58:1,1,w.highest?.58:1);
+ if(C){
+ flags[0].scale.set(w.highest?.58:1,1,w.highest?.58:1);
+ flags[1].scale.set(w.lowest?.64:1,1,w.lowest?.64:1)
+ }
  [w.entry,w.outlet].forEach((b,i)=>flags[i].position.set(b.x,b.y,b.z));
  if(updateCradle)updateCradle(p,w,god,qualityFactor);
  for(let {leaf,b} of leaves)leaf.position.x=b.x;
@@ -4125,6 +4195,7 @@ function frame(p,dt,u){
  // armor at range, independently of the adaptive scenery budget.
  const range=28*Sim.clamp(.81/slope,1,3.8);
  for(let q of w.players)if(!q.dead&&p.id!==q.id&&q.id!==w.control){
+ if(p.dead&&p.dead<=Sim.reverseSeconds&&q.id===lastDeath?.shooter?.id)continue;
  let x=q.x-p.x,y=q.y-p.y,z=q.z-p.z,dist2=x*x+y*y+z*z;
  if(!god&&!p.dead&&view.x*x+view.y*y+view.z*z<Math.sqrt(dist2)*cone-3)continue;
  if(god||dist2>range*range)distantFighter(q);
@@ -4253,7 +4324,7 @@ function frame(p,dt,u){
  camera.fov=settings.fov-ads*(Sim.gunType(p)===4&&!p.blade?settings.fov*.65:24)+motion*(zoom*4+Math.abs(bank)*2+rush)
  }
  if(!p.dead)lastDeath=null;
- else if(p.dead<=1.15&&lastDeath)fatalView(p.dead,dt);
+ else if(p.dead<=Sim.reverseSeconds&&lastDeath)fatalView(p.dead);
  camera.updateProjectionMatrix();flush();renderer.clear();wasKeeper=god;
  if(cities.length){
  camera.updateMatrixWorld();
@@ -4333,7 +4404,7 @@ renderer.compile?.(spall.mesh,camera,scene);
 function clearImpacts(){
  beams.length=effects.length=0;impactLight.intensity=0;spall.clear()
 }
-return {adapt,fatal:()=>lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard,clearImpacts}
+return {adapt,fatal:()=>lastDeath?.shooter?'SHOT ORIGIN':lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard,clearImpacts}
 }
 
 
@@ -4418,6 +4489,8 @@ function fossilFinish(material,tile,normals){
  #include <project_vertex>`);
  shader.fragmentShader='varying vec3 vFossil; uniform sampler2D fossilTile;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
  #include <normal_fragment_maps>
+ // Ease the patina into the same base colour and finish used by distantFeast.
+ float relief=1.-smoothstep(7.,13.,length(vViewPosition));
  vec3 boneN=normal*mat3(viewMatrix);
  vec3 bw=boneN*boneN;bw*=bw;bw/=max(.001,bw.x+bw.y+bw.z);
  vec4 fxBone=texture2D(fossilTile,vFossil.yz);
@@ -4429,14 +4502,18 @@ function fossilFinish(material,tile,normals){
  float chalk=smoothstep(.05,.97,boneTex.b);
  vec3 boneTone=mix(vec3(.12,.054,.027),vec3(1.33,1.32,1.25),chalk);
  boneTone=mix(boneTone,vec3(.39,.66,.57)*(.58+.48*chalk),salt*.74);
+ vec3 baseBone=diffuseColor.rgb;
  diffuseColor.rgb*=mix(boneTone,vec3(1.63,.88,.29),gild);
+ diffuseColor.rgb=mix(baseBone,diffuseColor.rgb,relief);
  ${material.isMeshStandardMaterial?`
  roughnessFactor=mix(.94-.28*chalk+.04*salt,.33,gild);
- metalnessFactor=mix(.018,.83,gild);`:''}
+ metalnessFactor=mix(.018,.83,gild);
+ roughnessFactor=mix(.82,roughnessFactor,relief);
+ metalnessFactor=mix(.025,metalnessFactor,relief);`:''}
  ${normals?`
  vec2 sxBone=fxBone.rg*2.-1.00392,syBone=fyBone.rg*2.-1.00392,szBone=fzBone.rg*2.-1.00392;
  vec3 slope=vec3(0.,sxBone)*bw.x+vec3(syBone.y,0.,syBone.x)*bw.y+vec3(szBone,0.)*bw.z;
- normal=normalize(normal+mat3(viewMatrix)*(slope-boneN*dot(slope,boneN))*.76);`:''}`);
+ normal=normalize(normal+mat3(viewMatrix)*(slope-boneN*dot(slope,boneN))*.76*relief);`:''}`);
  };
  return material
 }

@@ -58,7 +58,7 @@ The short team banners on the shaft face ride with the two doors. The long banne
 
 Start at the edge for direct access from the galleries or place a stepping stone over open lava. Use the arrow keys to orbit and tilt the perspective camera. Scroll to zoom toward the active stone. The target grid and dashed guides show the destination. The moving formation is already solid. All six center apertures start open, so steer sideways after entering from above. Ride inside or jump onto the rim. A descending floor can crush you against a fixed surface.
 
-The blue OUT cell starts over open lava. On a return with no room there, hold W immediately to use your launch to reach the east gallery. Build on that cell and the flag moves onto its roof.
+DropOut is the blue flag inside the lowest settled room. You land on a solid corner of its floor, clear of the hatch. If more rooms land above it, the exit stays put. When a layer clears, look for the blue OUT marker again. While the shaft is empty, DropOut hangs over the lava. Hold W on return to reach the east gallery.
 
 ### Steering a stone
 
@@ -110,7 +110,7 @@ Every class also carries Spiral. Tracers overlap as it spins up, and solid impac
 
 ![An android raises the Fang for a duel on a narrow roof](images/duel.jpg)
 
-**Fang.** Tap left-click for a 105-damage thrust. The blade pulls you up to 1.6 m along your release aim without consuming Huntjump energy or granting fall protection. Watch your footing near ledges. Hold for 0.4 seconds to haul the blade over your shoulder. Your footwork slows as you load the swing. Release for a single 360° cut. You can look around freely.
+**Fang.** Tap left-click for a 105-damage thrust. The blade pulls you one cube (8 m) in the direction you aim at release. A wall or a parry can stop you short. The thrust uses no Huntjump energy and offers no fall protection. Watch your footing near ledges. Hold for 0.4 seconds to haul the blade over your shoulder. Your footwork slows as you load the swing. Release for a single 360° cut. You can look around freely.
 
 **Watch your teammates.** A charged sweep deals 110 damage once to each fighter in its path, including allies. A lethal sweep splits the ragdoll along the blade’s path. Friendly kills award no points, ammo, energy or kill credit. Armor reduces damage and shields still protect their wearers. The stab and Trapper’s Lance spare allies.
 
@@ -178,7 +178,7 @@ Only the four narrow sills at 283.65 m are reachable. A strip underneath each si
 
 ## Replay and match results
 
-During the 3.2-second respawn wait the local client replays up to 3.1 seconds of your own view. It holds a short, silent ring of frames in memory. The final 1.15 seconds reconstruct the recorded fatal trajectory and zoom in on contact. Environmental deaths focus on the impact. On lava deaths the camera follows the floating body. Each joint follows the molten surface as the body rolls, chars, smokes and sinks. The body drifts for about six seconds and disappears by eight seconds. Bodies cannot block fire, snag players or cause damage. Articulated death physics are local visual effects. The end screen shows Combat, Arsenal and Shaft breakdowns. Match statistics belong to team slots, so a player who takes over from a bot inherits that slot’s totals.
+During the 3.2-second respawn wait, you see the last 1.5 seconds of your own view. For a fatal gunshot, the camera follows the shot backwards to the shooter’s firing position, even if they have moved on. Melee and environmental deaths focus on the impact. On lava deaths the camera follows the floating body. Each joint follows the molten surface as the body rolls, chars, smokes and sinks. The body drifts for about six seconds and disappears by eight seconds. Bodies cannot block fire, snag players or cause damage. Articulated death physics are local visual effects. The end screen shows Combat, Arsenal and Shaft breakdowns. Match statistics belong to team slots, so a player who takes over from a bot inherits that slot’s totals.
 
 ## Graphics and performance
 

@@ -72,7 +72,8 @@ let field=empty(),builder=field.players[0];field.enter(builder);
 for(let y=0;y<32;y+=2){
  field.cursor={x:4.5,z:.5,shape:1,r:0,tilt:1,fall:5};assert(field.landing().valid);resolve(field,builder)
 }
-assert.equal(field.outlet.y,256);field.cursor={x:4.5,z:.5,shape:2,r:0,fall:5};assert(!field.landing().valid);field.exit();assert.equal(builder.y,256);
+assert.equal(field.outlet.y,.375);assert.equal(field.entry.y,256);field.cursor={x:4.5,z:.5,shape:2,r:0,fall:5};assert(!field.landing().valid);field.exit();assert.equal(builder.y,.375);
+tick(field,10);assert(builder.ground&&!builder.dead&&builder.y===.375);
 for(let x of [-4.5,4.5])for(let z of [-4.5,4.5]){field.cursor={x,z,shape:2,r:0,fall:5};assert(field.landing().valid)}
 console.log('10 × 10 × 32 reach, vertical rotation and safe return passed');
 console.log('Flag takeover, clear aisles, protected paths, stacked rooms and buried loot passed');
@@ -89,6 +90,84 @@ console.log('Silent first miss, lethal repeat, roof protection, mines, ammo and 
 w=empty();a=w.players[0];let go={0:{yaw:0,pitch:0,z:1,run:true}};tick(w,54,go);assert(a.z<44&&a.z>40&&a.y===0);
 // Aiming is sampled on release. Check neighboring times, saturation and different pitches.
 const Sim=require('../Turmalin/dist/sim.js');
+{
+ const arena=empty(),p=arena.players[0],client=empty();
+ arena.room(-2.5,-1.5,2,0);
+ assert.equal(arena.outlet.y,16+Sim.Room.cross.T);
+ arena.room(1.5,3.5,0,1);
+ const first=arena.outlet;
+ arena.room(1.5,3.5,1,1);
+ arena.room(4.5,.5,0,0);
+ assert.deepEqual(arena.outlet,first);
+ assert(Math.abs(first.x-12)<3&&Math.abs(first.z-28)<3);
+ client.syncRooms(Net.unpack(Net.pack(arena,true).buffer).cells);
+ assert.deepEqual(client.outlet,first);
+ arena.control=0;arena.exit();tick(arena,30);
+ assert(p.ground&&!p.dead&&p.y===first.y&&p.x===first.x&&p.z===first.z);
+ tick(arena,34,{0:{yaw:arena.exitYaw,pitch:0,z:1}});
+ assert(p.ground&&!p.dead&&p.y===first.y&&p.x>first.x+2,'forward path avoids the floor hatch');
+ arena.rebuild(arena.cells.slice(-1));assert(arena.outlet.x>32);
+ arena.rebuild([]);assert.equal(arena.outlet.y,-1.5);
+ console.log('DropOut tracks a solid floor inside the lowest room, through rebuilds and snapshots')
+}
+{
+ // Cross an ascending service/express deck between two ticks, including
+ // when the deck is moving faster than the jumper's upward velocity.
+ for(const [id,tick0,vy] of [[6,252,-18],[6,252,9],[2,191,0],[6,1602,-50],[6,164, -20]]){
+ const m=empty(),p=m.players[0],b=m.lifts[id];
+ m.tick=tick0;m.t=tick0*Sim.dt;m.updateLifts();
+ const dy=Sim.elevator(m.t+Sim.dt,id)-b.y;
+ const start=(dy-vy*Sim.dt)*.65;
+ assert(start>0);
+ place(p,b.x,b.z,b.y+start);
+ Object.assign(p,{ground:false,compact:1,safeFall:1,dash:8,flight:8,vy});
+ const client=empty(),q=client.players[0];
+ client.t=m.t;client.updateLifts(m.baseY);Object.assign(q,p);
+ tick(m,1);
+ client.predict(q,{yaw:0,pitch:0});
+ assert.equal(q.lift,id);assert(Math.abs(q.y-p.y)<.00001);
+ assert.equal(p.lift,id,'moving deck missed a crossing at '+tick0);
+ assert(p.ground&&!p.compact&&!p.dash&&p.y===b.y&&p.hp===100);
+ tick(m,4);assert(p.lift===id&&p.y===b.y);
+ }
+ for(const id of [0,2,6]){
+ const m=empty(),p=m.players[0],b=m.lifts[id];
+ place(p,b.x,b.z,b.y+2);
+ Object.assign(p,{ground:false,charge:90});
+ m.step({0:{launch:true,yaw:0,pitch:-1.52}});
+ tick(m,9);assert.equal(p.lift,id);assert(!p.dead&&p.ground&&p.hp===100);
+ m.step({0:{jump:true,yaw:0,pitch:0}});
+ assert(!p.ground&&p.y>b.y,'ordinary takeoff is free');
+ place(p,b.x,b.z,b.y-.1);Object.assign(p,{ground:false,vy:16});
+ tick(m,1);assert(!p.ground&&p.lift===-1,'no capture from below')
+ }
+ // A rider takes off during the fastest part of an express ascent.
+ const m=empty(),p=m.players[0],b=m.lifts[6];
+ m.tick=252;m.t=m.tick*Sim.dt;m.updateLifts();
+ place(p,b.x,b.z,b.y);p.lift=6;p.charge=90;
+ m.step({0:{launch:true,yaw:0,pitch:1.52}});
+ assert(!p.ground&&p.y>b.y);
+ tick(m,2);assert(p.ground&&p.lift===6&&p.y===b.y);
+ console.log('Huntjump, takeoff, rising and descending lift crossings passed')
+}
+{
+ for(const wall of [true,false]){
+ const m=empty(),p=m.players[0],client=empty(),q=client.players[0];
+ for(const a of [m,client]){
+ a.add(box(0,20,0,32,1,32));
+ if(wall)a.add(box(0,24,-3.6,6,4,.375));
+ place(a.players[0],0,0,20)
+ }
+ for(let i=0;i<36;i++){
+ const u={blade:true,cut:i?0:1,pitch:0,yaw:i?1:0};
+ m.step({0:u});client.predict(q,u);
+ assert(Math.abs(q.z-p.z)<.00001);
+ if(wall)assert(p.z>=-3.6+.375/2+.36-.001)
+ }
+ assert(Math.abs(p.x)<.001&&Math.abs(p.z+(wall?3.6-.375/2-.36:Sim.S))<.001);
+ }
+ console.log('Fang travels one cube on the release bearing and respects thin panels in prediction and play')
+}
 function reopen(arena,p,gate){
  const held={yaw:p.yaw,pitch:p.pitch,unseal:true};
  arena.step({[p.id]:{...held,hatch:true}});
@@ -883,6 +962,8 @@ console.log('Both spawn doors open for allies only, remain clear, close, ride an
  w.step({0:{fire:true,yaw:0,pitch:-.09}});
  const event=Net.unpack(Net.pack(w,true).buffer).events.find(e=>e[0]==='kill');
  assert(event&&event[6][0]===0&&Math.abs(event[6][2][2]-41.39)<.01);
+ assert.deepEqual(event[6][1],[0,9.58,44]);
+ assert.deepEqual(event[6][3],[0,-.09,false,shooter.role,shooter.form]);
  let d=rig.death(victim,event,w.t);assert.equal(d.j.length,form===2?43:15);
  for(let i=0;i<36;i++)assert(rig.advance(d,w,1/60,[]));
  assert(d.j[1].z<40.95&&d.j.every(v=>Number.isFinite(v.length())));

@@ -474,13 +474,13 @@ function manual(exit){
  <dl><dt>W A S D</dt><dd>Move</dd><dt>Mouse / LMB</dt><dd>Look / fire</dd><dt>RMB / R</dt><dd>Aim or use secondary fire / reload</dd><dt>Shift / C</dt><dd>Sprint / crouch or slide</dd><dt>Space</dt><dd>Tap to jump / hold to charge</dd><dt>F / T</dt><dd>Class ability / lay mine</dd><dt>Tab / P</dt><dd>Scores / menu</dd></dl>
  <p>Tap Space for a normal jump. Hold to charge Huntjump, then release to launch where you aim. Full charge takes 1.5 seconds. Full range is 23.6 m. The line under health shows energy. Shorter launches use less. Energy refills in eight seconds or instantly on a kill. Steer with WASD in the air. Huntjump protects your next landing. Even at zero charge, tap Space just before touching down to brake and avoid all fall damage.</p>
  <p>Wall run • Huntjump at a shallow angle along a shaft wall or a settled cube. Hold Shift as you make contact. Keep aiming and firing while you run. Tap Space to kick away, even with no energy. Release Shift to drop. A full jump gives up to 1.6 seconds on the wall. Gaps, corners and landing end the run.</p>
- <p>V toggles the Fang or the Trapper’s Lance. Both thrust, sweep and parry. With the Fang, hold right-click to deflect incoming bullets while facing the shooter. A block stops a blade mid-swing. Attacking opens your guard. Rails and explosives get through. A charged sweep can kill teammates. Use 1 for your class gun, 2 for the blade and 3 for Spiral. Hold fire with Spiral to ramp from 240 to 900 rounds per minute. Body hits rise from 10 to 22 damage. Release to reset. All guns draw from your ammunition pool. Tap primary fire with the Fang for a forward stab. Hold for 0.4 seconds until the meter fills and release for one complete 360° swing. You can turn while charging. With the Trapper’s Lance, hold still for a thrust or drag to sweep. The swing pulls you forward. Leave space near ledges. A blade can intercept another active blade.</p>
+ <p>V toggles the Fang or the Trapper’s Lance. Both thrust, sweep and parry. With the Fang, hold right-click to deflect incoming bullets while facing the shooter. A block stops a blade mid-swing. Attacking opens your guard. Rails and explosives get through. A charged sweep can kill teammates. Use 1 for your class gun, 2 for the blade and 3 for Spiral. Hold fire with Spiral to ramp from 240 to 900 rounds per minute. Body hits rise from 10 to 22 damage. Release to reset. All guns draw from your ammunition pool. Tap primary fire with the Fang to thrust one cube along your aim. Walls stop the lunge. Hold for 0.4 seconds until the meter fills and release for one complete 360° swing. You can turn while charging. With the Trapper’s Lance, hold still for a thrust or drag to sweep. The swing pulls you forward. Leave space near ledges. A blade can intercept another active blade.</p>
  <p>Gunfire pushes you back and hits push enemies along the shot. Crouch or aim down sights to brace. Spiral kicks harder as it spins up. Watch your footing near open hatches.</p>
  <p>Choose Sniper in Class for the Railgun. Hold fire for ${Sim.railSeconds} seconds. It fires automatically through cover and every enemy in line. Release early to cancel. Right click for magnification. Press F for a two-second Echo scan out to 80 m. Particle trails draw attention from 16 m around the muzzle. Keep moving to avoid the spear.</p>
  <p>Trapper 4 fires a four-round harpoon. Hold fire to reel. Move or drop to drag your catch. The line stays attached until either fighter dies, a blade (2) cuts the cable or a Railgun hits it. Cover and shields pause the pull. A hooked fighter can still shoot. Press 5 on firm ground to build a sentry for 45 rounds. One per Trapper, 42 seconds, 22 m range. Shots can destroy it.</p>
  <p>Trappers can aim at the center opening of any settled face within 6.5 m and press G to seal it. To reopen it, keep your feet on a surface and aim at the same hatch while holding G for ${Sim.unsealTicks*Sim.dt} seconds. Releasing G, losing your footing or aiming away cancels the attempt. Both sides lock together. A seal requires a clear doorway. Every seventh cube carries a floating mechanism. The central floor opening goes straight through.</p>
  <p>Warriors select rockets with 4 or bouncing grenades with 5. Hold right-click on 4 to charge a heavy rocket. Release to fire at any charge, or hold for ten seconds to fire automatically. Each shot uses 30 rounds. A direct hit while charging detonates it on you. The first second carries a normal payload. Damage and blast width then increase until launch. The primary rocket leads the stack. Four sections lock in behind it as you charge. Watch for a red nose flare. Shoot down incoming heavy rockets before the 24 m wide blast reaches you. The shockwave can fling survivors off a ledge. Right-click on 5 fires a sticky charge (15 rounds). It arms after 0.75 seconds, triggers on nearby enemies and expires when you die. Shoot incoming projectiles to detonate them. Cover blocks the blast. Kills recover enemy ammo into reserve up to 90 rounds total. Walk toward your team's gate to open it. Its field blocks shots both ways. Ride your base for ammo. Mines cost 60 rounds, or 50 for trappers. Shoot enemy mines to disarm them. Green drops heal, blue protects, gold boosts speed. Check inside rooms for buried drops.</p>
- <p>The shaft starts empty. Race to the orange DropIn platform to start building. DropIn moves to the highest settled roof. Both bases follow one storey below that roof, starting at the lowest gallery. Use a Huntjump through an open ceiling hatch to reach the flag. Cyan express lifts stop every fourth level. Orange locals stop on every gallery. Build beneath the blue OUT marker to raise DropOut above the lava. Without a floor, hold W during the return launch to reach the east gallery. A teammate can defend DropIn without replacing you. An enemy capture sends you to the blue DropOut flag. Each reign lasts up to 25 seconds.</p>
+ <p>The shaft starts empty. Race to the orange DropIn platform to start building. DropIn moves to the highest settled roof. Both bases follow one storey below that roof, starting at the lowest gallery. Use a Huntjump through an open ceiling hatch to reach the flag. Cyan express lifts stop every fourth level. Orange locals stop on every gallery. The blue DropOut flag sits inside the lowest settled room. While the shaft is empty, hold W during the return launch to reach the east gallery. A teammate can defend DropIn without replacing you. An enemy capture sends you to the blue DropOut flag. Each reign lasts up to 25 seconds.</p>
  <dl><dt>Arrow keys</dt><dd>Orbit and tilt the view</dd><dt>Wheel</dt><dd>Zoom toward the stone</dd><dt>W A S D</dt><dd>Position rooms</dd><dt>Q E / R Z</dt><dd>Turn / tip on two axes</dd><dt>Space / X</dt><dd>Fast Fall / relinquish</dd></dl>
  <p>Each enemy crushed beneath your falling stone earns you one spear. While controlling DropIn, aim with the mouse and left-click to throw. Lead moving targets. Roofs, hatches and falling stones can intercept the spear. Unspent spears stay yours for the match.</p>
  <p>Build on the 10 × 10 field, up to 32 levels high. Each room is an 8 m cube. Stones spawn in the center of the top storey. Bots compete to raise a tower near home, build flanking positions and fill the lowest layer. After the first placement you can build on the original platform cell. Start at the edge for a walkable route from a gallery. The first contact stops the whole stone. You can bridge a gap or bury a hole. Clear the roof above a hole before you can fill it. Red means blocked. A quarter-turn takes 2.4 seconds. Space commits a stone to Fast Fall and gives you the next one immediately. Up to three drops can be active. You can aim a fourth while the slots are full. Press Space when a slot opens. The next stone becomes solid when the spawn is clear. Dropped stones keep their original owner after a takeover. X leaves DropIn. A stone costs 10 team points unless it completes a layer. Fill all 100 cells of a horizontal layer to dissolve it for 2,000 points. Higher rooms drop into place. Blocking the next central spawn loses the match, regardless of score. Individual lines stay in place. Gallery doors open on landing. A lower guard stays over lift gaps. Jump through a roof hatch and steer onto the rim inside. Wall contact lets you slide as the cube turns. A descending floor can crush you. Solid roofs stop spears. Aim above the lip of a roof and release a charged jump to reach it.</p>
@@ -656,8 +656,11 @@ function playEvent(e){
  say(mine?'YOU HOLD THE SHAFT':w.players[a].team===p.team?'DEFEND DROPIN   /   '+w.players[a].name:w.players[a].name+' TOOK DROPIN')
  }
  else if(mine){
- if(k==='out'){delete keys.Space;delete edge.launch;fire=heavyHeld=ads=false;pointerAim=null}
- if(k==='out'&&w.outlet.y<0){yaw=Math.PI/2;pitch=.24;say('DROPOUT   /   HOLD W TO REACH THE GALLERY',2);return}
+ if(k==='out'){
+ delete keys.Space;delete edge.launch;fire=heavyHeld=ads=false;pointerAim=null;
+ yaw=w.exitYaw;pitch=w.lowest?0:.24;
+ if(!w.lowest){say('DROPOUT   /   HOLD W TO REACH THE GALLERY',2);return}
+ }
  if(k==='loot')say(['HEALTH RESTORED','SHIELD   /   6 S','HASTE   /   12 S'][b]);
  if(k==='skill')say(skills[b]);
  if(k==='load'){sample('bolt',.51,.72);sample('return',.5,.8,0,1.19);fx(0,.12,.3,1800)}
@@ -1459,7 +1462,7 @@ function killcam(p){
  if(replaying||w.control===id){emptyFilm();if(w.control===id)return}
  if(paused||film.length&&w.t-film[film.length-1].time<.061)return;
  const scale=Math.min(1,768/view.width,432/view.height);
- const frame=film.length>=49?film.shift():spares.pop()||document.createElement('canvas');
+ const frame=film.length>=Math.ceil(Sim.replaySeconds/.061)+1?film.shift():spares.pop()||document.createElement('canvas');
  let width=Math.max(1,Math.round(view.width*scale)),height=Math.max(1,Math.round(view.height*scale));
  if(frame.width!==width||frame.height!==height){frame.width=width;frame.height=height}
  frame.getContext('2d',{alpha:false}).drawImage(view,0,0,width,height);
@@ -1468,11 +1471,11 @@ function killcam(p){
  }
  replaying=true;
  if(tab)return;
- let X=innerWidth,Y=innerHeight,progress=clamp(1-p.dead/3.2,0,1);
- const finish=p.dead<=1.15;
+ let X=innerWidth,Y=innerHeight,progress=clamp(1-p.dead/Sim.respawnTime,0,1);
+ const finish=p.dead<=Sim.reverseSeconds;
  if(film.length&&!finish){
- let end=film[film.length-1].time,start=Math.max(end-3.1,film[0].time);
- let t=start+(end-start)*clamp((3.2-p.dead)/2.05,0,1),frame=film.find(f=>f.time>=t)||film[film.length-1];
+ let end=film[film.length-1].time,start=Math.max(end-Sim.replaySeconds,film[0].time);
+ let t=start+(end-start)*clamp((Sim.respawnTime-p.dead)/Sim.replaySeconds,0,1),frame=film.find(f=>f.time>=t)||film[film.length-1];
  g.drawImage(frame,0,0,X,Y);
  }else g.clearRect(0,0,X,Y);
  rect(0,0,X,54,'#040a12d9');rect(0,Y-54,X,54,'#040a12d9');
