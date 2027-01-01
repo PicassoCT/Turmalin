@@ -376,7 +376,7 @@ function railBoom(e,p){
  for(let i=0;i<3;i++)sample('shot',power*.46/(i+1),.47-i*.053,i%2?-.79:.79,.19+i*.25,2100-i*410)
 }
 function audio(){
- try{if(!ac){ac=new AudioContext();loadSamples();noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);let v=noise.getChannelData(0);for(let i=0;i<v.length;i++)v[i]=Math.random()*2-1}ac.resume()}catch{}
+ try{if(!ac){ac=new AudioContext();loadSamples();noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);let v=noise.getChannelData(0);for(let i=0;i<v.length;i++)v[i]=Math.random()*2-1}if(ac.state!=='running')ac.resume().catch(()=>{})}catch{}
 }
 function fx(freq=.0,gain=.1,length=.14,lo=0){
  if(!ac||!opts.sound)return;
@@ -408,7 +408,7 @@ function quench(p,at){
  sample('quench',.82/(1+.24*d),1,(x*Math.cos(p.yaw)+z*Math.sin(p.yaw))/Math.max(.5,d),0,10000/(1+.12*d))
 }
 function click(){audio();fx(920,.07,.07)}
-$('sound').onclick=()=>{opts.sound=!opts.sound;save();click()};
+$('sound').onclick=()=>{opts.sound=!opts.sound;save();click();menuMusic()};
 $('full').onclick=()=>{click();if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>modal('Fullscreen','<p>Use your browser’s fullscreen shortcut.</p>'))};
 let back=null;
 function modal(title,body,close=()=>panel.close(),tag='Turmalin  /  The Shaft'){
@@ -462,13 +462,13 @@ function settings(exit){
  <label>Normal maps <input type="checkbox" id="normals" ${opts.normals?'checked':''}></label>
  <label>Camera motion <input type="checkbox" id="motion" ${opts.motion?'checked':''}></label>
  <label>Sound effects <input type="checkbox" id="audio" ${opts.sound?'checked':''}></label>
- <label>Shaft choir <input type="checkbox" id="music" ${opts.music?'checked':''}></label>
+ <label>Menu &amp; shaft music <input type="checkbox" id="music" ${opts.music?'checked':''}></label>
  <label>Arena commentator <input type="checkbox" id="commentary" ${opts.commentary?'checked':''}></label>`+button('apply','Apply')+(!w?button('testFps','Benchmark   ·   50 players',true):''),exit);
  if(!w)$('testFps').onclick=()=>{$('apply').click();beginTest()};
  $('apply').onclick=()=>{
  let materials=opts.adaptive!==$('adaptive').checked||opts.pbr!==$('pbr').checked||opts.normals!==$('normals').checked;
  Object.assign(opts,{adaptive:$('adaptive').checked,pbr:$('pbr').checked,normals:$('normals').checked,sens:+$('sens').value,fov:+$('fov').value,motion:$('motion').checked,sound:$('audio').checked,music:$('music').checked,commentary:$('commentary').checked,quality:[.6,.8,1][+$('quality').value]});
- save();if(arena&&materials){arena.dispose();arena=Arena(view,w,opts)}else if(arena)arena.resize();if(exit)exit();else panel.close()
+ save();menuMusic();if(arena&&materials){arena.dispose();arena=Arena(view,w,opts)}else if(arena)arena.resize();if(exit)exit();else panel.close()
  }}
 $('settings').onclick=()=>settings();
 $('multi').onclick=()=>{
@@ -680,6 +680,7 @@ function teachHud(){
 }
 let acc=0,roomName='',startTime=0;
 function start(count,room){
+ choir?.stop();
  online=!!count;if(!online)id=0;
  roomName=room||'';w=new Sim.World(lesson?2:count||opts.count,opts.skill);w.remote=online;
  Net.setup(w.players[id],opts);
@@ -694,6 +695,18 @@ function start(count,room){
  say((w.players[id].team?'EMBER':'TIDE')+'    /    FIRST TO '+w.goal,3.8)
 }
 function musicEnabled(){return opts.sound&&opts.music&&!lesson&&!document.hidden}
+function menuMusic(){
+ if(w||typeof ChoirBank==='undefined'||!ChoirBank.menu)return;
+ if(!musicEnabled()){choir?.stop();return}
+ if(ac?.state!=='running')audio();
+ choir?.play('menu',0,1)
+}
+// A browser may leave the initial audio context suspended until a real
+// gesture. Resume that same context before the clicked button runs.
+function unlockMenu(){
+ if(!w&&ac?.state!=='running')menuMusic()
+}
+for(const event of ['pointerdown','pointerup','keydown'])document.addEventListener(event,unlockMenu,true);
 function singIntro(){
  if(paused||!musicEnabled())choir?.stop();
  else choir?.play('intro',w.t,shaftGain(w,id),herald?.active())
@@ -769,7 +782,9 @@ function menu(){
  $('finale').hidden=true;outro=null;
  ending=false;paused=false;let socket=net;net=null;if(socket)socket.close();online=false;
  lesson=null;emptyFilm();spares=[];w=null;ungrabbed=shotPending=false;if(arena)arena.dispose();arena=null;clear();panel.close();home.hidden=false;
- if(document.pointerLockElement)document.exitPointerLock();g.clearRect(0,0,innerWidth,innerHeight)
+ if(document.pointerLockElement)document.exitPointerLock();g.clearRect(0,0,innerWidth,innerHeight);
+ // Play again goes straight into a match in the same task.
+ requestAnimationFrame(menuMusic)
 }
 function resume(){panel.close();ungrabbed=paused=false;clear();capture()}
 function classChanged(p,oldRole,oldNext){
@@ -884,8 +899,8 @@ function showResults(score){
 }
 $('skip').onclick=()=>{if(outro)showResults(outro.score)};
 document.addEventListener('pointerlockchange',()=>{let was=locked;locked=document.pointerLockElement===view;if(was&&!locked&&w&&!paused&&!ending)releaseMouse()});
-window.addEventListener('blur',()=>{clear();if(!bench&&w&&!paused&&!ending)releaseMouse()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){pods?.stop();herald?.stop();choir?.stop();if(outro)outro.previous=null}});
+window.addEventListener('blur',()=>{if(!w)return;clear();if(!bench&&!paused&&!ending)releaseMouse()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pods?.stop();herald?.stop();choir?.stop();if(outro)outro.previous=null}else menuMusic()});
 view.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('wheel',e=>{
  if(w&&!paused&&!ending&&w.control===id){e.preventDefault();arena.zoomBoard(e.deltaY*(e.deltaMode===1?16:1))}
@@ -1503,5 +1518,6 @@ function loop(now){
  }
  requestAnimationFrame(loop)
 }
+menuMusic();
 requestAnimationFrame(loop)
 })();

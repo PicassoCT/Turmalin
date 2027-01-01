@@ -1,6 +1,6 @@
-"""Master three vocal renders for Turmalin with Python 3, NumPy, SciPy and FFmpeg.
+"""Master the match and menu recordings for Turmalin with Python 3, NumPy, SciPy and FFmpeg.
 
-Run python3 tools/import-choir.py INTRO WIN LOSS [--output DIR].
+Run python3 tools/import-choir.py INTRO WIN LOSS [--menu LOOP] [--output DIR].
 Each argument is a local audio file. FFmpeg needs loudnorm. This produces
 choirbank.js in the same 16 kHz mono PCM16LE format as the Herald.
 """
@@ -72,13 +72,23 @@ def master(cue, source, throat):
     audio = np.frombuffer(data, dtype="<f4").copy()
     if len(audio) < RATE // 2 or not np.isfinite(audio).all():
         raise ValueError(f"Invalid audio in {source}")
-    # Center the odd-length filter on the original samples to preserve sync.
+    # All match cues retain their attacks and final note. The menu WAV is
+    # already looped, so process across its seam instead of fading to zero.
+    looping = cue == "menu"
+    pad = 3072  # longer than the FIR half-length, aligned to the 3:1 decimator
+    if looping:
+        if len(audio) % 3:
+            raise ValueError("The menu loop must contain a whole number of 16 kHz samples")
+        audio = np.pad(audio, pad, mode="wrap")
     audio += signal.oaconvolve(audio, throat, mode="same")
     audio = signal.resample_poly(audio, 1, RATE // BANK_RATE, window=("kaiser", 8.6))
-    # Smooth both cut points without moving a syllable or extending the cue.
-    attack, release = BANK_RATE // 100, round(BANK_RATE * 0.30)
-    audio[:attack] *= 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, attack))
-    audio[-release:] *= 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, release))
+    if looping:
+        trim = pad // 3
+        audio = audio[trim:-trim]
+    else:
+        attack, release = BANK_RATE // 100, round(BANK_RATE * 0.30)
+        audio[:attack] *= 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, attack))
+        audio[-release:] *= 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, release))
     level, peak = measure(audio.astype("<f4").tobytes(), "f32le")
     gain = min(-18 - level, -2.5 - peak)
     samples = np.rint(audio * (32768 * 10 ** (gain / 20)))
@@ -96,9 +106,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for cue in ("intro", "win", "loss"):
         parser.add_argument(cue, type=Path)
+    parser.add_argument("--menu", type=Path, default=ROOT / "design/audio/snippets/choir/menu.wav",
+                        help="Pre-looped menu mix, defaults to the bundled menu.wav")
     parser.add_argument("--output", type=Path, default=ROOT / "Turmalin/dist")
     args = parser.parse_args()
-    sources = {"intro": args.intro, "win": args.win, "loss": args.loss}
+    sources = {"intro": args.intro, "win": args.win, "loss": args.loss, "menu": args.menu}
     for path in sources.values():
         if not path.is_file():
             parser.error(f"No input file at {path}")

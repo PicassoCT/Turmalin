@@ -1,6 +1,6 @@
 # The Mouth of Stone
 
-Three original, unaccompanied stadium hymns for Turmalin. The same congregation sings as the crowd, the state and a single fighter. Only the spectators get names. Every fighter gets the same first-person pronoun. Even the winning gladiator has misunderstood what the crowd wants.
+Three unaccompanied stadium hymns and an orchestral menu hymn for Turmalin. The same congregation sings as the crowd, the state and a single fighter. Only the spectators get names. Every fighter gets the same first-person pronoun. Even the winning gladiator has misunderstood what the crowd wants.
 
 ## I · How Beautiful My Number
 
@@ -147,6 +147,74 @@ Sen nu khaar al.
 > My number, my number.\
 > My number is already on its feet.
 
+## IV · While I Still Answer Alone (The Gate)
+
+**Main menu** · Before the spectacle, the fighter can still hear a single voice calling from outside. The gate takes attendance. This is the one hymn with an orchestra. The brass belongs to the gate. When it falls silent, the fighter asks to hear their name once more.
+
+**Suno style**
+
+```text
+Original orchestral arena hymn for a dark sci-fi game's main menu, stately slow triple meter. Alien choir always foremost. The Herald is an ancient speaking machine with a living throat. Ranks of identical beings sing every syllable: impossibly low double-voiced basses, wet uvular growls, hard beaked consonants, high silver overtone choir. No human soloist. Start with six seconds of sustained closed-mouth hum over a hollow fifth in low strings. Distant French horns answer the mother's calls. On “Dur kor sen nu” the gates part: a grand original brass chorale, massed horns, trumpets and trombones, timpani and a single solemn snare roll. “Aiar kha tal” swells in terrifying imperial unison, a Roman arena full of worshippers. Cut the brass away for the soft final plea, leaving voices exposed and heartbreaking. Return to the opening pitch, low strings and hum for six sustained seconds, even level, seamless loop. Beautiful, inevitable, merciless.
+```
+
+**Sung text**
+
+```text
+[Low choir humming]
+Mmm...
+
+[Whisper-soft choir]
+Uun, dur, uun.
+Uun, dur, uun.
+
+[High choir]
+Ava kor nai nu.
+[Low choir]
+Nu tal.
+
+[High choir]
+Ava kor nai nu.
+[Low choir]
+Nu tal, nu tal.
+
+[Deep choir and brass]
+Dur kor sen nu.
+[All voices]
+Aiar kha tal.
+Aiar kha tal.
+
+[Unaccompanied choir, very softly]
+Ava, kor nai nu vei.
+Saa nu vun tal.
+
+Da kha vun.
+Uun, dur, uun.
+
+[Low choir humming]
+Mmm...
+```
+
+**English**
+
+> Hush, gate, hush.\
+> Hush, gate, hush.
+>
+> Mother calls my name.\
+> I answer.
+>
+> Mother calls my name.\
+> I answer, I answer.
+>
+> The gate calls my number.\
+> A thousand mouths answer.\
+> A thousand mouths answer.
+>
+> Mother, call my name again,\
+> while I still answer alone.
+>
+> One mouth of stone.\
+> Hush, gate, hush.
+
 ## The sung register of the Herald
 
 The [Herald](../herald/README.md) has sound patterns for events. This ritual dialect gives those sounds words for the first time. The descending hiss of `tide1` becomes **Siiru es**. The rising rasp and cut of `ember1` becomes **Kraa ra dak**. Both calls end with the same chain of sounds, here sung as **da kha vun, tek nu**. The shudder at the start of `layer1` returns in **oru**.
@@ -163,16 +231,20 @@ Stretch doubled vowels, roll r, and let kh rasp at the back of the throat. The l
 | en · zaa · kor · vei | on · tongue · cry aloud · again |
 | thal · va · siir · aa | thought · they meant · song · open |
 | aru · luu · uun · ava · khaar · al | fire · wash clean · hush · mother · stand · already |
+| tal · saa · vun | answer · while still · one or alone |
 
 ## Game recordings
 
-Suno performed these three texts. The [editable mixes](../snippets/choir/) are mono 48 kHz WAV files. The opening and defeat begin with a single voice rising out of the choir. The victory mix uses the second vocal separation. Much of the answering choir landed in the backing stem, so the mix restores those voices with a high-pass filter on that stem, reduces the bright attack on “Tek” and gives the last “Vei” room to peak.
+Suno performed all four texts. The [editable mixes](../snippets/choir/) are mono 48 kHz WAV files. The opening and defeat begin with a single voice rising out of the choir. The victory mix uses the second vocal separation. Much of the answering choir landed in the backing stem, so the mix restores those voices with a high-pass filter on that stem, reduces the bright attack on “Tek” and gives the last “Vei” room to peak.
 
 | Cue | Source | Length | Camera |
 | --- | --- | ---: | --- |
+| [Main menu](../snippets/choir/menu.wav) | While I Still Answer Alone (The Gate) | 59.04 s | Title screen and menu dialogs |
 | [Entrance](../snippets/choir/intro.wav) | How Beautiful My Number | 37.20 s | The player crosses the gallery |
 | [Victory](../snippets/choir/win.wav) | They Meant the Fight | 24.92 s | Up from the lava to the highest roof |
 | [Defeat](../snippets/choir/loss.wav) | Already on Its Feet | 27.76 s | Down from the roof to the lava |
+
+The menu mix uses [The Gate](https://suno.com/song/f2203b02-7ebd-445f-85ec-7ab05ca97bba). The last drum stroke leads back into the opening hum. A 2.5-second equal-power crossfade blends the tail at 59.335125 seconds with the opening at 0.30 seconds. The loop starts just before that stroke, at 58.26 seconds in the original take. It measures −18.8 LUFS in the game.
 
 ## Rebuilding the bank
 
@@ -183,6 +255,8 @@ python3 tools/import-choir.py design/audio/snippets/choir/intro.wav design/audio
 node tools/bundle.js --public
 ```
 
-The importer measures shared resonances in the nine Herald recordings after the relay pulses and applies a subtle filter to the singers. It keeps the original duration and tapers the cut points. A constant gain targets −18 LUFS while leaving 2.5 dB of true peak headroom. The final readings for entrance, victory and defeat are −18.0, −19.7 and −18.0 LUFS.
+The importer measures shared resonances in the nine Herald recordings after the relay pulses and applies a subtle filter to the singers. It keeps the original duration and tapers the cut points of the three match hymns. A constant gain targets −18 LUFS while leaving 2.5 dB of true peak headroom. The final readings for entrance, victory and defeat are −18.0, −19.7 and −18.0 LUFS.
 
-The importer replaces `Turmalin/dist/choirbank.js` only after all three recordings pass validation. It uses the same base64-encoded, signed 16-bit little-endian mono PCM at 16 kHz as the Herald. The standalone build includes the bank, so all three hymns work offline. The client decodes each cue on first use and reuses it on replay.
+The importer looks for the loop-ready `design/audio/snippets/choir/menu.wav` alongside the three match recordings. Use `--menu PATH` for another mix. The menu goes through the same filter with the ends wrapped around the cut. This keeps the sound continuous through the loop point. Use a 48 kHz source whose sample count is divisible by three.
+
+The importer replaces `Turmalin/dist/choirbank.js` only after every recording passes validation. It uses the same base64-encoded, signed 16-bit little-endian mono PCM at 16 kHz as the Herald. The standalone build includes the bank, so all four hymns work offline. The client decodes each cue on first use and reuses it on replay.

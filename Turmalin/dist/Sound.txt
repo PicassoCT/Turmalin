@@ -59,4 +59,4 @@ The Herald
 Original phonetic fragments, creature and relay effects generated with OpenAI Sound. Filterbank vocoding, pitched throat layers and shaft reflections are baked into nine 16 kHz mono calls. The voice uses invented syllables without intelligible dialogue.
 
 The Mouth of Stone
-Three original hymns created for Turmalin with Suno. How Beautiful My Number opens the match. They Meant the Fight accompanies victory. Already on Its Feet accompanies defeat. The choir uses the Herald's measured vocal resonances. The game plays 16 kHz mono PCM from choirbank.js. Lyrics and translations are in design/audio/choir.
+Four original hymns created for Turmalin with Suno. While I Still Answer Alone (The Gate) loops on the title screen. How Beautiful My Number opens the match. They Meant the Fight accompanies victory. Already on Its Feet accompanies defeat. The choir uses the Herald's measured vocal resonances. The game plays 16 kHz mono PCM from choirbank.js. Lyrics and translations are in design/audio/choir.
