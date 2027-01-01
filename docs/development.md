@@ -105,19 +105,19 @@ Run `node design/title/bundle.cjs` to create `exports/viewers/Turmalin-Title-Com
 
 The [README logo](images/turmalin.svg) uses the title screen lettering and team colours. The README and field manual show staged gameplay from the public 0.5.17 build. Use a public build for repository screenshots so they show the assets players get from a fresh clone.
 
-After making the personal build, run `node tools/gallery-review.cjs` from the project root with Playwright available to Node and Chrome installed at `/usr/bin/google-chrome` (or set `CHROME` to its executable) to capture the thirteen views and write `exports/viewers/Turmalin-0.5.23-Gallery.html`. Run `node tools/gallery-review.cjs Oblique Atlach` to compare the layered edge with the view straight through the glass.
+After making the personal build, run `node tools/gallery-review.cjs` from the project root with Playwright available to Node and Chrome installed at `/usr/bin/google-chrome` (or set `CHROME` to its executable) to capture the thirteen views and write `exports/viewers/Turmalin-0.5.24-Gallery.html`. Run `node tools/gallery-review.cjs Oblique Atlach` to compare the layered edge with the view straight through the glass.
 
-To compare the city art with a previous build, keep its captures in `screenshots/` and run `node tools/gallery-review.cjs --compare 0.5.21` after the new captures. Open `exports/viewers/Turmalin-0.5.23-Cities.html` and drag the divider in any of the six matching views.
+To compare the city art with a previous build, keep its captures in `screenshots/` and run `node tools/gallery-review.cjs --compare 0.5.21` after the new captures. Open `exports/viewers/Turmalin-0.5.24-Cities.html` and drag the divider in any of the six matching views.
 
 The flooded city and ceiling use the paintings in [design/city](../design/city). The game loads their JPEG copies from `dist`. The east wall uses a flat backdrop behind the aqueducts. The sea mirrors the district across Y = −2.36 m in a capped render target when the breach and sea are in view. Only the water material samples animated distortion. Keep the shoreline 19% above the bottom when replacing the painting. The falling shadows and the mask for the leaning tower use coordinates from the 1774 × 887 original. The overhead painting wraps around a curved vault with its eye at the centre.
 
-After building the public HTML, run `node tools/equipment-review.cjs` to create `exports/viewers/Turmalin-0.5.23-Studies.html`. The silent viewer shows the far shaft, wind, shields, Crucible, Reflux and sea. Use the arrow keys to switch views and Space to pause. Open with `#stills` for repeatable comparison frames. Run `node tests/devices.cjs` to check the simulation and multiplayer inputs.
+After building the public HTML, run `node tools/equipment-review.cjs` to create `exports/viewers/Turmalin-0.5.24-Studies.html`. The silent viewer shows the far shaft, wind, planted shields, Crucible, Reflux, sea and carried Aegis. Use the arrow keys to switch views and Space to pause. Open with `#crucible` or `#aegis` for a specific animation, or `#stills` for repeatable comparison frames. Run `node tests/devices.cjs` to check the simulation and multiplayer inputs.
 
 The moving gallery shares a seamless bone material across the skeletal guests and all three Atlach meshes. Pores, shrinkage cracks, mineral stains and traces of gilding follow the rack as it rises. PBR controls the variable surface roughness and metallic flecks. Normal Maps controls the relief independently.
 
 ### Railgun impacts
 
-After `node tools/bundle.js --public`, run `node tools/rail-review.cjs` to build `exports/viewers/Turmalin-0.5.23-Obsidian.html`. Use the arrow keys to switch between the gallery floor, a viewing pane and the outer wall. Space replays the shot. Each view uses the game's Railgun and renderer.
+After `node tools/bundle.js --public`, run `node tools/rail-review.cjs` to build `exports/viewers/Turmalin-0.5.24-Obsidian.html`. Use the arrow keys to switch between the gallery floor, a viewing pane and the outer wall. Space replays the shot. Each view uses the game's Railgun and renderer.
 
 The client traces the server's shot segment against the fixed gallery geometry and outer panels. Each exposed face sheds fragments. One instanced mesh holds up to 192 shards across all shots. The debris is cosmetic and adds no network messages.
 

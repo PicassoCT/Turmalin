@@ -4048,16 +4048,19 @@ function drawFields(dt){
  for(const m of world.wards){
  const pose=m.carried?{...m}:m;
  if(m.carried)Sim.carryWard(pose,world.players[m.owner]);
- const {x,y,z,yaw}=pose,s=Math.sin(yaw),c=Math.cos(yaw);
+ const {x,y,z,yaw}=pose,{right,up,normal}=Sim.wardBasis(pose);
+ const center=new V(x,y+height/2,z),back=new V().copy(normal).negate();
+ const frame=new T.Matrix4().makeBasis(right,up,back).scale(new V(width,height,1)).setPosition(center);
  const tint=m.mirror?0xe50a24:0x54cdff;
- part(x,y+height/2,z,width,height,1,new T.Color(+m.mirror,m.hp/Sim.aegis.hp,0),wardSurface,plane,0,-yaw);
+ stash.push({geo:plane,material:wardSurface,color:new T.Color(+m.mirror,m.hp/Sim.aegis.hp,0),m:frame});
+ const edge=(u,v)=>center.clone().addScaledVector(right,u).addScaledVector(up,v).toArray();
  for(const d of [-1,1]){
- const X=x+d*width*.5*c,Z=z+d*width*.5*s;
- rod([X,y,Z],[X,y+height,Z],.035,tint,flat);
- for(const b of [0,height]){
- const Y=y+b;
- rod([X,Y,Z],[X-d*.37*c,Y,Z-d*.37*s],.078,brassEdge);
- rod([X,Y,Z],[X,Y+(b?-.24:.24),Z],.084,iron)
+ const u=d*width*.5;
+ rod(edge(u,-height*.5),edge(u,height*.5),.035,tint,flat);
+ for(const sign of [-1,1]){
+ const v=sign*height*.5;
+ rod(edge(u,v),edge(u-d*.37,v),.078,brassEdge);
+ rod(edge(u,v),edge(u,v-sign*.24),.084,iron)
  }
  }
  if(!m.carried){
@@ -4075,7 +4078,7 @@ function drawFields(dt){
  orb(b.x,b.y,b.z,1.2+beat,1.2+beat,1.2+beat,b.open?hot:red,plume);
  for(const f of C.faces){
  const pt=d=>[b.x+d*f.dir[0],b.y+d*f.dir[1],b.z+d*f.dir[2]];
- const live=b.jets[f.i*9+4];
+ const live=b.jets[f.i];
  rod(pt(1.15),pt(1.54+beat*.22),.24,brassEdge);
  orb(...pt(1.55+beat*.22),.236,.236,.236,live?0xffc558:0xed2021,flat)
  }
@@ -4085,11 +4088,11 @@ function drawFields(dt){
  for(let i=eruptions.length-1;i>=0;i--){
  const e=eruptions[i],b=e.b;
  if((e.age+=dt)>.93){eruptions.splice(i,1);continue}
- for(const f of C.faces)for(let a=-1;a<=1;a++)for(let d=-1;d<=1;d++){
- const count=b.jets[f.i*9+4+a+3*d];
+ for(const f of C.faces){
+ const count=b.jets[f.i];
  if(!count)continue;
  const p=[b.x,b.y,b.z],len=8*count;
- p[f.u]+=a*8;p[f.v]+=d*8;p[f.n]+=f.s*(len/2+4);
+ p[f.n]+=f.s*(len/2+4);
  const color=new T.Color(e.age/.93,count,b.power);
  for(const axis of [f.u,f.v]){
  const right=new V().setComponent(axis,1),up=new V(...f.dir);

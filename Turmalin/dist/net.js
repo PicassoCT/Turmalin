@@ -92,7 +92,7 @@ class Host{
  w.events.length=0;this.finished=w.over
  }}
 }
-return {Host,pack,unpack,setup,safeName,version:'24/'+game.Room.version}
+return {Host,pack,unpack,setup,safeName,version:'25/'+game.Room.version}
 })();
 if(typeof module!=='undefined')module.exports=Net;
 

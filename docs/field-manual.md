@@ -30,7 +30,7 @@ Press **F8** during play or while paused to download a PNG with the HUD and no m
 | 5 as Trapper | Place one sentry on solid ground for 45 rounds |
 | 6 as Trapper | Hold in a settled floating-core chamber, then release to arm a Crucible |
 | 2 as Medic | Hold right-click toward incoming fire to catch it. Left-click to return it. |
-| 6 as Medic | Raise, plant or recall the blue Aegis |
+| 6 as Medic | Raise, plant or recall the blue Aegis. Look up while carrying it to cover your head |
 | 7 as Medic | Plant a red mirror facing the direction you look |
 | 4, 5 as Warrior | Rocket launcher, grenade launcher |
 | V | Switch between your close combat weapon and your last gun |
@@ -154,19 +154,30 @@ Press 5 to deploy a sentry away from lifts, bases and flags. One sentry per Trap
 
 **Crucible.** Look for the suspended machine inside every seventh room. Inside a settled room with a machine, hold 6 for up to two seconds and release. A bomb costs 60 rounds. You can have one live at a time. Listen for six seconds of accelerating pulses. Leave the line of fire before the last one.
 
-The blast travels up, down, left, right, forward and back. Each arm covers a 3 × 3 square of rooms. Fire passes through ordinary walls. It damages enemies and the Trapper who placed it. Damage falls with distance. At full charge each arm reaches six rooms with all six hatches open. Sealing three hatches doubles the range of the remaining arms. A sealed hatch farther down a lane stops that lane.
+Each open hatch fires a straight ray **one cube wide**. Step one room sideways to escape it. A longer charge increases damage, which falls with distance. Fire passes through ordinary walls and hurts enemies and the Trapper who placed the bomb. A closed hatch farther down the path stops the ray.
 
-Use G to change the route before the last pulse. If **all six hatches** are shut when the fuse expires, the blast destroys the core room and drops the rooms above it one level. That demolition earns no layer points. If any hatch is open, the structure survives.
+Use G before the last pulse to change the reach. The fuse display shows the maximum distance beyond the core room. The hatches on that room determine the result at detonation.
+
+| Open hatches | Maximum reach per ray |
+| --- | --- |
+| 1 | 10 cubes |
+| 2 | 5 cubes each |
+| 3 to 6 | 3 cubes each |
+| 0 | Contained demolition |
+
+If **all six hatches** are shut when the fuse expires, the blast destroys only the core room and drops the rooms above it one level. That demolition earns no layer points. If any hatch is open, the structure survives.
 
 ### Medic equipment
 
 **Reflux** replaces the blade in slot 2. Face the shooter and hold right-click. Each bullet you catch lights one of eight ports. Left-click to fire the stored pellets in a spread. An empty Reflux can catch one incoming rocket or grenade instead. Its original fuse keeps running, even if you switch weapons. Throw it before it detonates in your hands. Rail beams and melee attacks go through your guard.
 
-**Aegis** is the crystalline blue shield. Tap 6 to carry it in front of you, tap again on clear ground to plant it, and tap again to recall it. It has 300 HP. Your squad can fire through it. If it breaks, a new shield is ready after 18 seconds.
+**Aegis** is the crystalline blue shield. Tap 6 to carry it. It follows your aim as you run. Look straight up to cover your head against shots and falling spears. That leaves your front exposed. Tap 6 on clear ground to plant it upright, then again to recall it. Your squad can fire through it. Aegis has 300 HP and takes 200 damage from a spear. If it breaks, a new shield is ready after 18 seconds.
 
 **Mirror** is the blood-red shield. Face the angle you want and press 7 on clear ground. It reflects shots from both teams, including Railgun beams. Watch the ripples to spot impacts. A melee strike or a charged rocket shatters it. Each Medic can have one Aegis and one mirror. Planted shields block both teams. Huntjump over the top or go around the edge.
 
-**Shelter from a Crucible.** Turn the broad face of either shield into a horizontal blast. It stops one of the nine lanes, even if it breaks. The blue shield takes one hit scaled by distance. A fully charged Aegis survives a single bomb. The mirror ripples and stays intact. The other lanes and vertical jets remain dangerous.
+**Impact.** A carried Aegis passes the hit’s momentum to you. Crouch on solid ground to brace. A charged rocket can throw you off a ledge even if the shield takes all the damage. Behind a planted shield, leave a gap. Pressing against the panel transfers the shove to you. A mirror kicks hardest on a head-on reflection.
+
+**Shelter from a Crucible.** Turn the broad face of either shield into the fire to stop one ray, even if the shield breaks. A carried Aegis can also tilt to intercept a vertical ray. It takes one hit scaled by charge and distance. An undamaged Aegis survives a single bomb. The mirror ripples and stays intact.
 
 ## Navigating the shaft
 

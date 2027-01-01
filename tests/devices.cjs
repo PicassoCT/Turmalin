@@ -30,24 +30,32 @@ function core(){
  w.rigBomb(p,{rig:true,prime:true});w.rigBomb(p,{prime:true,repeated:true});
  assert.equal(p.rigTicks,1);
  const armed=Net.unpack(Net.pack(w,true).buffer).players[0];assert.equal(armed.rigId,7);
- const b=rig(w,p);assert.equal(p.res,0);assert.equal(b.range,6);
- for(let i=0;i<6;i++)assert(b.jets[i*9+4]>=4);
- for(const dx of [-8,0,8])for(const dz of [-8,0,8])assert(S.inFire(b,{x:4+dx,y:112,z:4+dz}));
- assert(!S.inFire(b,{x:20,z:4,y:112}));assert(!S.inFire(b,{x:4,y:144,z:4}));
- seal(w,cell,3,true);w.stepBombs();assert(!S.inFire(b,{x:4,z:4,y:96}));
- for(let i of [1,2])seal(w,cell,i,true);
- w.stepBombs();assert.equal(b.open,3);assert.equal(b.range,12);
- for(let i=0;i<6;i++)seal(w,cell,i,i!==3);
- w.stepBombs();assert.equal(b.range,36);assert(S.inFire(b,{x:4,z:4,y:252}));
+ const b=rig(w,p);assert.equal(p.res,0);assert.equal(b.range,3);
+ assert.deepEqual(b.jets,[3,3,3,3,3,3]);
+ for(const {dir} of S.Room.cross.faces){
+ const [x,y,z]=dir;
+ for(const n of [1,2,3,4])assert.equal(S.inFire(b,{x:4+x*8*n,y:83+y*8*n,z:4+z*8*n}),n<=3)
+ }
+ for(const dx of [-8,0,8])for(const dz of [-8,0,8]){
+ assert.equal(S.inFire(b,{x:4+dx,y:96,z:4+dz}),!dx&&!dz)
+ }
+ assert(!S.inFire(b,{x:12,y:83,z:12}));
+ for(const i of [0,1,4,5,2]){
+ seal(w,cell,i,true);w.stepBombs();
+ assert.equal(b.range,[0,10,5,3,3,3,3][b.open]);
+ assert.equal(b.jets[i],0);assert.equal(b.jets[3],b.range)
+ }
+ assert(S.inFire(b,{x:4,z:4,y:163}));assert(!S.inFire(b,{x:4,z:4,y:171}));
  w.room(.5,.5,12,0,0,3,9);seal(w,w.cells.at(-1),3,true);w.stepBombs();
- assert(!S.inFire(b,{x:4,y:112,z:4}));assert(S.inFire(b,{x:12,y:112,z:4}));
+ assert(!S.inFire(b,{x:4,y:112,z:4}));assert(!S.inFire(b,{x:12,y:112,z:4}));
+ seal(w,w.cells.at(-1),3,false);w.stepBombs();
  const peers=Net.unpack(Net.pack(w,true).buffer);assert.deepEqual(peers.bombs[0].jets,b.jets);
  const [owner,near,friend,far,safe]=w.players;
- place(near,4,94,4);place(friend,4,94,4);place(far,12,220,4);place(safe,28,140,4);
+ place(near,4,94,4);place(friend,4,94,4);place(far,4,162,4);place(safe,12,96,4);
  w.t=b.end;w.stepBombs();
  assert(owner.dead&&near.dead);assert.equal(friend.hp,100);assert(far.hp<100&&far.hp>0);
  assert.equal(safe.hp,100);assert.equal(w.cells.length,3);
- console.log('Six 3×3 arms, charge, ammo, distance, routing, friendly immunity, self-damage, snapshots passed')
+ console.log('Single-room rays, 10/5/3 reach, charge, ammo, distance, routing, friendly immunity, self-damage, snapshots passed')
 }
 for(const before of [true,false]){
  const w=core(),p=w.players[0],cell=w.cells[0];
@@ -96,6 +104,41 @@ function rocket(heavy=false){
  assert(!w.wards.length,'melee must shatter a mirror')
 }
 console.log('Aegis, rail return, specular angle, explosive and melee counters passed');
+for(const crouch of [false,true]){
+ const w=gallery(),[p,q]=w.players;
+ p.crouch=crouch;w.toggleWard(p);
+ w.step({0:{yaw:0,pitch:0,crouch},1:{yaw:Math.PI,pitch:0,fire:true,ads:true}});
+ assert.equal(p.hp,100);assert.equal(w.wards[0].hp,272);
+ assert(Math.abs(p.kz-S.gunForce(q,true)*(crouch?.72:1))<.01);
+ const snap=Net.unpack(Net.pack(w,true).buffer).players[0];
+ assert(Math.abs(snap.vz-p.vz)<.01&&Math.abs(snap.kz-p.kz)<.01)
+}
+{
+ const w=gallery(),[p,q]=w.players;
+ w.toggleWard(p);w.railShot(q,{});
+ assert.equal(p.hp,100);assert.equal(p.kz,13);
+ assert.equal(w.wards[0].hp,150)
+}
+for(const mirror of [false,true]){
+ const w=arena(),[owner,shooter,leaning]=w.players;
+ place(owner,43,16,6);owner.role=2;
+ place(shooter,43,16,-3,Math.PI);shooter.role=0;
+ w.toggleWard(owner,mirror);if(!mirror)w.toggleWard(owner);
+ const m=w.wards[0];place(leaning,m.x,16,m.z+.4);
+ w.fire(shooter,{ads:true});
+ assert.equal(leaning.hp,100);assert.equal(owner.kz,0,'a distant owner feels no shove');
+ assert(Math.abs(leaning.kz-S.gunForce(shooter,true)*(mirror?2:1))<.01);
+ assert.equal(m.hp,mirror?300:272)
+}
+for(const heavy of [false,true]){
+ const w=arena(),[p,q,friend]=w.players;
+ p.role=2;place(p,43,16,6);place(q,43,16,-22);place(friend,43,16,7);
+ w.toggleWard(p);w.stepRound(rocket(heavy));
+ assert.equal(p.hp,100);assert.equal(friend.hp,100);assert.equal(friend.vz,0);
+ assert.equal(p.kz,14);assert.equal(p.vz,heavy?22:14); // Shared blast speed limit
+ assert.equal(p.ground,!heavy);assert.equal(w.wards.length,heavy?0:1)
+}
+console.log('Shield impulse, crouching, network momentum, planted contact, reflection and rocket throws passed');
 {
  const w=gallery(),[p,q]=w.players;
  p.blade=true;p.brace=3;
@@ -154,13 +197,76 @@ for(const mirror of [false,true]){
  const backup={...screen,x:24,hp:300};
  w.wards=[backup,screen];
  w.stepBombs();
- assert(!S.inFire(b,covered));assert(S.inFire(b,exposed)&&S.inFire(b,front));assert.equal(screen.hp,300);
+ assert(!S.inFire(b,covered));assert(!S.inFire(b,exposed)&&S.inFire(b,front));assert.equal(screen.hp,300);
  screen.yaw=0;w.stepBombs();assert(S.inFire(b,covered),'edge-on shields leave a lane open');
  screen.yaw=-Math.PI/2;w.t=b.end;w.stepBombs();
- assert.equal(covered.hp,100);assert(exposed.dead&&front.dead);
+ assert.equal(covered.hp,100);assert(exposed.hp===100&&front.dead);
  assert.equal(backup.hp,300,'only the first screen takes the blast');
  assert.equal(screen.hp,mirror?300:300-Math.ceil(230/(1+Math.hypot(9,4-S.aegis.height/2)/23)));
- assert.equal(b.jets[13],.625);assert.equal(b.jets[14],4);
+ assert.equal(b.jets[1],.625);assert.equal(b.jets[5],3);
  if(mirror)assert(w.events.some(e=>e[0]==='ripple'))
 }
-console.log('Crucible stops at first facing shield, leaves adjacent lanes live and drains Aegis once')
+console.log('Crucible stops at first facing shield, spares adjacent lanes and drains Aegis once')
+{
+ const w=core(),p=w.players[0];
+ for(const i of [0,1,2,4,5])seal(w,w.cells[0],i,true);
+ const b=rig(w,p,60);
+ assert.equal(b.range,10,'half charge into one vent');
+ seal(w,w.cells[0],1,false);w.stepBombs();
+ assert.equal(b.range,5,'two open vents share the reach at any charge');
+ seal(w,w.cells[0],1,true);w.stepBombs();assert.equal(b.range,10)
+}
+{
+ const hp=[1,60,120].map(ticks=>{
+ const w=core(),[owner,target]=w.players;
+ for(const i of [0,1,2,4,5])seal(w,w.cells[0],i,true);
+ const b=rig(w,owner,ticks);
+ place(target,4,163,4);place(owner,30,16,-24);
+ w.t=b.end;w.stepBombs();
+ assert.equal(b.jets[3],10);
+ return target.hp
+ });
+ assert(hp[0]<100&&hp[0]>hp[1]&&hp[1]>hp[2],'more charge deals more damage in the tenth cube')
+}
+{
+ const w=gallery(),[p,q]=w.players;
+ w.toggleWard(p);const m=w.wards[0];
+ for(const pitch of [0,.38,1.52,-.72,-1.52]){
+ for(const yaw of [0,1.2,2.1,-.8]){
+ p.yaw=yaw;p.pitch=pitch;S.carryWard(m,p);
+ const {normal:n,right,up}=S.wardBasis(m),v={x:-n.x,y:-n.y,z:-n.z};
+ const eye=(u,h)=>({x:m.x+right.x*u+up.x*h+4*n.x,y:m.y+S.aegis.height/2+up.y*h+4*n.y,z:m.z+right.z*u+up.z*h+4*n.z});
+ assert(Math.abs(w.wardHit(eye(2.39,1.27),v,6,q.team).t-4)<1e-6);
+ assert(!w.wardHit(eye(2.41,0),v,6,q.team));assert(!w.wardHit(eye(0,-1.28),v,6,q.team));
+ assert(!w.wardHit(eye(0,0),v,6,p.team))
+ }}
+ p.yaw=0;p.pitch=1.52;S.carryWard(m,p);
+ const down={x:0,y:-1,z:0};
+ assert(w.wardHit({x:p.x,y:25,z:p.z},down,10,q.team));
+ assert(!w.wardHit({x:p.x,y:17,z:0},{x:0,y:0,z:1},8,q.team));
+ assert.equal(Net.unpack(Net.pack(w,true).buffer).wards[0].pitch,1.52);
+ p.ground=false;w.toggleWard(p);assert(m.carried&&m.pitch===1.52);
+ p.ground=true;w.toggleWard(p);assert(!m.carried&&!m.pitch);
+ assert(!w.wardHit({x:p.x,y:25,z:p.z},down,10,q.team));
+ w.toggleWard(p);const spear={x:p.x,y:20,z:p.z,wait:0,owner:q.id,team:q.team};
+ for(let i=0;i<4&&spear.wait>=0;i++)w.stepSpear(spear);
+ assert.equal(p.hp,100);assert.equal(m.hp,100);assert(spear.wait<0);assert(p.vy<0)
+}
+{
+ const w=arena(2),[p]=w.players;
+ place(p,4,10,4);p.role=2;w.toggleWard(p);
+ w.spears.push({serial:8,id:p.id,x:4,y:10,z:4,wait:.01,miss:false});
+ w.step({0:{yaw:0,pitch:1.52}});
+ assert.equal(p.hp,100);assert.equal(w.wards[0].hp,100);
+ assert(!w.spears.length&&!w.events.some(e=>e[0]==='impale'))
+}
+{
+ const w=core(),[owner,medic]=w.players;medic.role=2;
+ place(medic,4,65,4);medic.pitch=1.52;w.toggleWard(medic);
+ const b=rig(w,owner);assert(!S.inFire(b,medic));assert(b.jets[2]<2);
+ medic.pitch=0;S.carryWard(w.wards[0],medic);w.stepBombs();assert(S.inFire(b,medic));
+ medic.pitch=1.52;S.carryWard(w.wards[0],medic);w.t=b.end;w.stepBombs();
+ assert(medic.vy<0,'overhead Aegis transmits vertical fire pressure');
+ assert.equal(medic.hp,100);assert(medic.stats.absorbed>0)
+}
+console.log('Partial charge, tilted corners, overhead fire, exposed front, placement, return, spear and vertical Crucible protection passed')

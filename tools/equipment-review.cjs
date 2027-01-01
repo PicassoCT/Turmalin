@@ -1,5 +1,5 @@
 'use strict';
-// Six reproducible camera setups. The page uses the game's renderer and
+// Seven reproducible camera setups. The page uses the game's renderer and
 // collision code from the public, single-file build, without a match loop.
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),version=require('../Turmalin/package.json').version;
@@ -12,21 +12,26 @@ function preview(){
  const options={quality:Math.min(1,1180/innerWidth),fov:57,pbr:true,normals:true,adaptive:false,motion:false,hideWeapon:true};
  const w=new Sim.World(2),[eye,q]=w.players;
  const shots=[[44.22,8,4,2.005,.285,19],[3,2,27,Math.PI,.09,46],[0,17,20,Math.PI,-.12,45],
- [35,37,35,-Math.PI/4,-.41,69],[43,16,6,0,-.038,65],[44.22,8,4,Math.PI/2,-.102,36]];
- const times=[2.37,1.31,.29,1.03,1.1,2.37];
+ [28,69,36,-Math.atan2(24,32),-.35,75],[43,16,6,0,-.038,65],[44.22,8,4,Math.PI/2,-.102,36],
+ [39.6,18.45,5.3,.80,-.51,49]];
+ const times=[2.37,1.31,.29,1.03,1.1,2.37,1.3];
  let view,index,age=0,last=0,paused=location.hash==='#stills',bomb=null;
  function select(i,still=paused){
  index=i;age=still?times[i]:i===0?2.37:0;last=0;
  view.clearImpacts();w.bombs=[];w.wards=[];w.drops=[];w.rebuild([]);
  const [x,y,z,yaw,pitch,fov]=shots[i];
  Object.assign(eye,{x,y,z,yaw,pitch,shield:0,lift:-1,blade:i===4,role:2,brace:i===4?8:0,bot:false});
- Object.assign(q,{x:43,y:16,z:-5,yaw:Math.PI,pitch:0,shield:0,lift:-1,dead:i===4?0:10,bot:false});
+ Object.assign(q,{x:43,y:16,z:-5,yaw:Math.PI,pitch:0,shield:0,lift:-1,role:0,dead:i===4?0:10,bot:false});
  options.fov=fov;
  if(i===2)w.wards=[-1,1].map((s,owner)=>({x:2.55*s,y:16,z:29,yaw:.14*s,mirror:s>0,hp:300,owner,team:0}));
  if(i===3){
- w.room(.5,.5,2,0,0,5,7);
- for(const d of [-1,1])for(const l of [0,1,2])w.room(.5+d*3,.5,l,0,0,d<0?4:1);
- bomb={x:4,y:20,z:4,id:7,power:1,owner:1,team:1,end:.8};w.routeFire(bomb);
+ w.room(.5,.5,6,0,0,5,7);
+ for(const d of [-1,1])for(const l of [4,5,6])w.room(.5+d*3,.5,l,0,0,d<0?4:1);
+ bomb={x:4,y:52,z:4,id:7,power:1,owner:1,team:1,end:.8};w.routeFire(bomb);
+ }
+ if(i===6){
+ Object.assign(q,{role:2,z:2,yaw:Math.PI+.35,dead:0});
+ w.toggleWard(q)
  }
  tabs.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));
  render(-1,still?age:.001)
@@ -48,6 +53,10 @@ function preview(){
  if(prev<.8&&age>=.8)view.event(['crucible',bomb],0)
  }
  if(index===4)eye.pellets=Math.min(8,Math.floor(age*8));
+ if(index===6){
+ q.pitch=.76*(1-Math.cos(2*Math.PI*age/2.65));
+ Sim.carryWard(w.wards[0],q)
+ }
  view.frame(eye,Math.min(dt,.36),{x:0,ads:false})
  }
  function draw(now){
@@ -68,7 +77,8 @@ function preview(){
  if(e.code==='ArrowLeft')select((index+shots.length-1)%shots.length)
  });
  THREE.DefaultLoadingManager.onLoad=()=>{
- select(0);document.querySelector('aside').hidden=true;requestAnimationFrame(draw)
+ const first=tabs.findIndex(b=>b.textContent.toLowerCase()===location.hash.slice(1).toLowerCase());
+ select(Math.max(0,first));document.querySelector('aside').hidden=true;requestAnimationFrame(draw)
  };
  view=Arena(canvas,w,options);
  window.addEventListener('resize',()=>{view.resize();if(paused)select(index)})
@@ -87,7 +97,7 @@ button[aria-pressed=true]{background:#b4edec;border-color:#b4edec;color:#071418}
 @media(max-width:680px){footer,header{gap:6px}button{font-size:12px;padding:7px}header,nav{flex-wrap:wrap}}
 </style><canvas></canvas><aside>Opening the gallery…</aside>
 <header><b>TURMALIN</b><span>STUDIES &nbsp; / &nbsp; ${version}</span></header>
-<footer><nav aria-label="View"><button>Far shaft</button><button>Gust</button><button>Shields</button><button>Crucible</button><button>Reflux</button><button>Sea</button></nav>
+<footer><nav aria-label="View"><button>Far shaft</button><button>Gust</button><button>Shields</button><button>Crucible</button><button>Reflux</button><button>Sea</button><button>Aegis</button></nav>
 <button id="pause">Pause</button></footer>
 ${modules.slice(0,final+1).join('\n')}
 <script>(${preview.toString()})();</script>
