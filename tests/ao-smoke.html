@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>AO smoke test</title>
+<script src="../Turmalin/dist/three.min.js"></script>
+<script src="../Turmalin/dist/ao.js"></script><body><pre id="result">running</pre>
+<script>
+try{
+ const T=THREE,renderer=new T.WebGLRenderer({preserveDrawingBuffer:true,antialias:false});
+ renderer.setSize(256,256);renderer.autoClear=false;document.body.appendChild(renderer.domElement);
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.1,80);
+ camera.position.set(3.4,2.4,4.2);camera.lookAt(0,.35,0);camera.updateMatrixWorld();
+ scene.add(new T.AmbientLight(0xffffff,2));
+ const geo=new T.BoxGeometry(1,1,1),mat=new T.MeshStandardMaterial({color:0xbcbcbc,roughness:1});
+ const floor=new T.Mesh(geo,mat);floor.scale.set(8,.2,8);floor.position.y=-.1;scene.add(floor);
+ const block=new T.InstancedMesh(geo,mat,1);block.setMatrixAt(0,new T.Matrix4().makeTranslation(0,.5,0));scene.add(block);
+ const wall=new T.Mesh(geo,new T.MeshPhongMaterial({color:0xbcbcbc}));wall.scale.set(5,2,.25);wall.position.set(0,1,-1.7);scene.add(wall);
+ const lamp=new T.Mesh(geo,new T.MeshStandardMaterial({color:0,emissive:0xff5500,emissiveIntensity:2}));lamp.scale.setScalar(.3);lamp.position.set(.9,.2,.3);scene.add(lamp);
+ const ao=ArenaAO(T,renderer,true);
+ if(!ao)throw Error('WebGL2 required');
+ const gl=renderer.getContext(),off=new Uint8Array(256*256*4),on=new Uint8Array(off.length),again=new Uint8Array(off.length);
+ function draw(active,out){
+  renderer.clear();ao.prepare(scene,camera,256,256,active);
+  try{renderer.render(scene,camera)}finally{ao.finish()}
+  gl.readPixels(0,0,256,256,gl.RGBA,gl.UNSIGNED_BYTE,out)
+ }
+ const errors=[];const original=console.error;console.error=(...args)=>{errors.push(args.join(' '));original(...args)};
+ draw(false,off);draw(true,on);draw(false,again);
+ let dark=0,bright=0,largest=0,restored=0;
+ for(let i=0;i<off.length;i+=4){let d=off[i]-on[i];if(d>3)dark++;if(d< -3)bright++;largest=Math.max(largest,d);if(Math.abs(off[i]-again[i])>2)restored++}
+ const status={dark,bright,largest,restored,webglError:gl.getError(),errors};
+ ao.dispose();renderer.dispose();
+ if(dark<50||bright>2||restored>2||status.webglError||errors.length)throw Error(JSON.stringify(status));
+ document.getElementById('result').textContent='PASS '+JSON.stringify(status);
+}catch(e){document.getElementById('result').textContent='FAIL '+e.stack}
+</script>
