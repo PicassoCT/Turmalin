@@ -1372,6 +1372,7 @@ const glyph=plateMaterial(vaultShader);
 const brass=0x9c7951;
 // The Max shell and four orbital assemblies share their geometry across the arena.
 const C=Sim.Room.cross;
+const shellAO=ao&&C&&CubeShellAO(T,Sim.Room.parts.TM_Shell);
 function imported(name,centerY=0){
  const [verts,sets]=Sim.Room.parts[name],pos=[],colors=[],emit=[];
  for(let [m,ids] of sets){
@@ -1385,7 +1386,9 @@ function imported(name,centerY=0){
  g.computeVertexNormals();
  let m=physical({vertexColors:true,metalness:.39,roughness:.48,side:T.DoubleSide});
  if(name==='TM_Shell'){
- planarUV(g,4);m.normalMap=paving.normalMap;m.normalScale.set(.49,.49);warmStone(m)
+ planarUV(g,4);
+ if(shellAO&&shellAO.assign(g,centerY)){m.aoMap=shellAO.map;m.aoMapIntensity=.85}
+ m.normalMap=paving.normalMap;m.normalScale.set(.49,.49);warmStone(m)
  }
  else m.onBeforeCompile=s=>{
  s.vertexShader='attribute float lumen;varying float pulse;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\npulse=lumen;');
@@ -4966,7 +4969,7 @@ function spearPoint(x,y){
 }
 function project(x,y,z){origin.set(x,y,z).project(wasKeeper?topView:camera);return origin.z>1||origin.z< -1?null:[(origin.x+1)*innerWidth/2,(1-origin.y)*innerHeight/2]}
 function dispose(){
- ao?.dispose();tribunal.dispose();updateCradle?.dispose();
+ ao?.dispose();shellAO?.dispose();tribunal.dispose();updateCradle?.dispose();
  if(lance){lance.geo.dispose();for(let key of ['map','normalMap','emissiveMap'])if(lance.material[key])lance.material[key].dispose();lance.material.dispose()}
  for(let g of effigyLevels)g.dispose();
  fossilMap.dispose();chronicle.dispose();
