@@ -107,7 +107,12 @@ ws.on('connection',(s,req)=>{
  s.send(JSON.stringify({id,count:room.w.players.length,room:key}))
  }catch(e){s.close(1007)}
  });
- const timer=setInterval(()=>{limit=0},1000);
+ const timer=setInterval(()=>{
+  limit=0;
+  // Clients keep the final scoreboard locally. Release the old world even
+  // if someone leaves that screen open while the next match is underway.
+  if(room?.finished&&s.readyState===WS.OPEN)s.close(1000,'Match ended')
+ },1000);
  s.on('close',()=>{clearTimeout(deadline);clearInterval(timer);if(room){room.leave(s);if(!room.clients.size&&rooms.get(key)===room)rooms.delete(key)}})
 });
 function send(s,ack,frame){

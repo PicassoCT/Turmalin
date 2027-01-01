@@ -77,6 +77,8 @@ Use the same build for the host and all clients. The host validates inputs, adva
 
 ### Check a room with two browsers
 
+For an automated deployment check, run `node tools/check-public.cjs https://YOUR-SERVICE.onrender.com` from the repository root with the game’s dependencies installed. Substitute the assigned address. With an empty public lobby the check connects two temporary players, verifies their shared roster and input acknowledgements, then disconnects both.
+
 1. Open the public HTTPS address in two browser profiles. Pick a different callsign in each.
 2. Select **Find a match** in the first profile. Press **P → Copy invite link**. Open the link in the second profile and join. In an otherwise empty 5v5 room, **Tab** should show two people and eight bots.
 3. Switch class on the base deck, move and fire in one window. Check the other window for the same action. Close the second window and check that a bot takes the empty slot.
