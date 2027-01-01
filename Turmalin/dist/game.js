@@ -529,9 +529,11 @@ if(publicSite){
 }
 $('multi').onclick=()=>{click();multiplayer()};
 function multiplayer(invite=''){
+ const codec=typeof DecompressionStream==='function'?Net.shaftCodec:undefined;
+ const onlineSizes=codec&&document.documentElement.dataset.shaft100==='1'?[...sizes,100]:sizes;
  const serverField=publicSite?'':'<label>Match server <input id="host" type="text" style="text-transform:none;width:62%;font-size:14px" placeholder="wss://host/match"></label>';
  const coded='<label>Room code <input id="room" type="text" maxlength="8" autocomplete="off" placeholder="3–8 letters or digits"></label>'+
- select('cap','New room size',sizes.map(n=>n/2+' vs '+n/2),publicSite?0:4)+
+ select('cap','New room size',onlineSizes.map(n=>n/2+' vs '+n/2),publicSite?0:4)+
  button('join','Join or create',publicSite);
  modal(invite?'Join '+invite:publicSite?'Play online':'Multiplayer',
  '<label>Callsign <input type="text" id="netNick" maxlength="14"></label>'+select('netRole','Class',roles,opts.role)+
@@ -549,7 +551,7 @@ function multiplayer(invite=''){
   $('join').onclick=()=>{
    const room=$('room').value.trim().toUpperCase();
    if(!roomCode(room)){info.textContent='Enter a room code of 3–8 letters or digits.';return}
-   connect({room,count:sizes[+$('cap').value]})
+   connect({room,count:onlineSizes[+$('cap').value]})
   };
   if(publicSite){
    info.textContent='Bots fill open slots until more players arrive.';
@@ -574,26 +576,34 @@ function multiplayer(invite=''){
   const cancel=()=>{net=null;socket.close();panel.close()};
   back=$('close').onclick=cancel;
   const timeout=setTimeout(()=>{if(net===socket&&!w)socket.close()},20000);
-  socket.onopen=()=>{if(net===socket)socket.send(JSON.stringify({asset:Net.version,name:opts.name,form:opts.form,role:opts.role,...request}))};
+  let readShaft,lastRead;
+  socket.onopen=()=>{if(net===socket)socket.send(JSON.stringify({asset:Net.version,codec,name:opts.name,form:opts.form,role:opts.role,...request}))};
   socket.onmessage=e=>{
    if(net!==socket)return;
    if(typeof e.data==='string'){
     clearTimeout(timeout);
     const hello=JSON.parse(e.data),code=hello.room||request.room;
-    if(w||!roomCode(code)||!sizes.includes(hello.count)||!Number.isInteger(hello.id)||hello.id<0||hello.id>=hello.count){socket.close();return}
+    const large=hello.count===100&&codec&&hello.codec===codec;
+    if(w||!roomCode(code)||(!large&&!sizes.includes(hello.count))||!Number.isInteger(hello.id)||hello.id<0||hello.id>=hello.count){socket.close();return}
+    if(large)readShaft=Net.shaftReader((ack,s)=>{
+     if(net===socket&&w&&!ending)receive(ack,s)
+    },err=>{console.warn('Shaft snapshot failed',err);socket.close(4006,'Invalid or delayed snapshot')});
     id=hello.id;start(hello.count,code);return
    }
    if(!w||ending)return;
+   if(readShaft){lastRead=readShaft(e.data);return}
    receive(new DataView(e.data).getInt32(0,true),Net.unpack(e.data.slice(4)))
   };
-  socket.onclose=e=>{
+  socket.onclose=async e=>{
    clearTimeout(timeout);
+   if(lastRead&&e.code===1000)await lastRead;
    if(socket!==net)return;net=null;
    if(w&&!ending){menu();modal('Disconnected','<p>Connection to the match server ended.</p>')}
    else if(!w){
     controls.forEach(e=>e.disabled=false);
     info.className='notice';
     info.textContent=e.code===4001?'Refresh the page to match the server version.':
+     e.code===4005?'50 vs 50 requires an enabled host and a browser with DEFLATE support.':
      e.code===4004?'This match has ended. Choose another match.':
      e.code===1013?(e.reason==='Host at capacity'?'No room available. Try again shortly.':'Match full. Try another room.'):
      e.code===1008?'Open the game on the match server’s website.':'Could not reach the match server. Try again shortly.'

@@ -4,6 +4,9 @@ const {randomBytes}=require('crypto');
 const http=require('http'),fs=require('fs'),path=require('path'),WS=require('ws'),Net=require('./dist/net.js');
 const root=path.join(__dirname,'dist'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf','.jpg':'image/jpeg','.mp3':'audio/mpeg','.txt':'text/plain'};
 const rooms=new Map();
+const {deflateSync}=require('node:zlib');
+const shaft100=process.env.TURMALIN_SHAFT100==='1';
+function encodeShaft(frame){return deflateSync(frame,{level:1})}
 const publicSite=process.env.TURMALIN_PUBLIC==='1',sizes=[10,20,30,40,50];
 const publicSlots=sizes.includes(+process.env.TURMALIN_PUBLIC_SLOTS)?+process.env.TURMALIN_PUBLIC_SLOTS:10;
 const maxRooms=Math.min(8,Math.max(1,parseInt(process.env.TURMALIN_MAX_ROOMS,10)||8));
@@ -28,13 +31,18 @@ function findRoom(u){
   do{key=randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(key))
  }else{
   if(!validRoom(key))return [null,null,1008,'Invalid room'];
-  if(rooms.has(key))return [key,rooms.get(key)];
+  // Require the codec for both create and join, including invite URLs.
+  const existing=rooms.get(key);
+  if((existing?existing.w.players.length:u.count)===100&&(!shaft100||u.codec!==Net.shaftCodec))
+   return [null,null,4005,'50v50 unavailable'];
+  if(existing)return [key,existing];
   if(u.invite===true)return [null,null,4004,'Match ended']
  }
  // Keep a public slot available when the first arrivals use room codes.
  const reserve=publicSite&&u.quick!==true&&!lobby().matches?1:0;
  if(rooms.size>=maxRooms-reserve)return [null,null,1013,'Host at capacity'];
- const r=new Net.Host(u.quick===true?publicSlots:sizes.includes(u.count)?u.count:publicSite?10:50);
+ const count=u.quick===true?publicSlots:u.count===100?100:sizes.includes(u.count)?u.count:publicSite?10:50;
+ const r=new Net.Host(count,1,count===100?encodeShaft:null);
  r.listed=u.quick===true;rooms.set(key,r);return [key,r]
 }
 // Never expose the development folder as a static route. Only direct
@@ -74,6 +82,7 @@ const server=http.createServer((req,res)=>{
  fs.readFile(asset,(err,data)=>{
  if(err){res.writeHead(404);return res.end()}
  res.setHeader('Cache-Control','private, no-store');
+ if(shaft100)data=data.toString().replace('<html ','<html data-shaft100="1" ');
  if(publicSite)return res.end(data.toString().replace('<html ','<html data-public="1" '));
  if(!localArt(req))return res.end(data);
  fs.readFile(artFile,'utf8',(err,js)=>{
@@ -104,7 +113,9 @@ ws.on('connection',(s,req)=>{
  room=target;key=code;
  let id=room.join(s,u);if(id===null)return s.close(1013,'Match full or complete');
  clearTimeout(deadline);
- s.send(JSON.stringify({id,count:room.w.players.length,room:key}))
+ const hello={id,count:room.w.players.length,room:key};
+ if(hello.count===100)hello.codec=Net.shaftCodec;
+ s.send(JSON.stringify(hello))
  }catch(e){s.close(1007)}
  });
  const timer=setInterval(()=>{
@@ -120,7 +131,7 @@ function send(s,ack,frame){
  if(s.bufferedAmount>256*1024)return s.close(1013,'Slow connection');
  const packet=Buffer.allocUnsafe(4+frame.length);packet.writeInt32LE(ack);packet.set(frame,4);s.send(packet,{binary:true})
 }
-module.exports={ws,rooms,send,server};
+module.exports={ws,rooms,send,server,encodeShaft};
 if(require.main===module){
 setInterval(()=>{for(let s of ws.clients){if(!s.alive){s.terminate();continue}s.alive=false;s.pingTime=Date.now();s.ping()}},5000);
 let last=performance.now(),due=0;

@@ -141,7 +141,7 @@ function launchPlan(p){
 const dropIn={i:-4.5,j:-.5},dropOut={i:4.5,j:.5};
 const reserved=(i,j)=>i===dropIn.i&&j===dropIn.j;
 function box(x,y,z,w,h,d,k='deck',team=-1){return {x,y,z,w,h,d,k,team}}
-function actor(i,bot=true){return {id:i,stats:{duels:0,assists:0,streak:0,best:0,damage:0,taken:0,healed:0,shots:0,hits:0,heads:0,hooks:0,sentries:0,sentryHits:0,bombs:0,absorbed:0,rockets:0,grenades:0,intercepts:0,fang:0,mines:0,spears:0,jumps:0,wallRuns:0,wallKicks:0,caps:0,control:0,stones:0,cubes:0,crushes:0,layers:0,cost:0,paid:0},name:names[i],team:i%2,bot,form:i%3,role:Math.floor(i/2)%4,kills:0,deaths:0,spearCount:0,wardCD:0}}
+function actor(i,bot=true){return {id:i,stats:{duels:0,assists:0,streak:0,best:0,damage:0,taken:0,healed:0,shots:0,hits:0,heads:0,hooks:0,sentries:0,sentryHits:0,bombs:0,absorbed:0,rockets:0,grenades:0,intercepts:0,fang:0,mines:0,spears:0,jumps:0,wallRuns:0,wallKicks:0,caps:0,control:0,stones:0,cubes:0,crushes:0,layers:0,cost:0,paid:0},name:names[i]||'Rook '+(i+1),team:i%2,bot,form:i%3,role:Math.floor(i/2)%4,kills:0,deaths:0,spearCount:0,wardCD:0}}
 function overlap(p,b,r=.36){return !b.off&&Math.abs(b.x-p.x)<b.w/2+r&&Math.abs(b.z-p.z)<b.d/2+r}
 function ray(o,v,b,limit,hit,stone,pose){
  if(b.off)return limit;
@@ -852,7 +852,10 @@ class World{
  p.nextRole=-1;
  p.releaseReel=false;
  let side=sign(p.team),slot=Math.floor(p.id/2);
- Object.assign(p,{x:((slot+2)%5-2)*3,y:this.lifts[p.team].y,z:side*(50+Math.floor(slot/5)*1.05),yaw:p.team?Math.PI:0,pitch:-.035,kx:0,kz:0,vx:0,vy:0,vz:0,hp:100,mag:30,res:60,launcher:0,compact:0,guide:null,hop:null,spiral:false,spin:0,rail:0,heavy:0,cd:0,load:0,dead:0,blade:false,draw:0,cut:0,strike:0,recovery:0,sxCut:0,syCut:0,ground:true,lift:p.team,jet:huntTicks,charge:0,dash:0,wall:0,wallFace:0,braked:0,safeFall:0,crouch:false,slide:0,shield:2.5,hurt:0,boost:0,air:0,blocked:0,leaping:false,plan:null,ascent:null,watch:null,railMark:null,tubeReady:0,post:0,perch:null,takeoff:null,routeLift:null,patrol:slot%2?(p.team?2:3):p.team,direction:(slot%2?-1:1)*side,brain:null,node:null,seen:0,delay:0,goal:null,skillCD:0,scan:0,guard:0,ride:null,step:0,lock:0,still:0,sx:0,sz:0})
+ // Interleave a second set of five columns on the same lift. Preserve
+ // the original 25 places per team, including the first-person start.
+ const x=((slot+2)%5-2)*3+(slot>=25?1.5:0),row=Math.floor((slot%25)/5);
+ Object.assign(p,{x,y:this.lifts[p.team].y,z:side*(50+row*1.05),yaw:p.team?Math.PI:0,pitch:-.035,kx:0,kz:0,vx:0,vy:0,vz:0,hp:100,mag:30,res:60,launcher:0,compact:0,guide:null,hop:null,spiral:false,spin:0,rail:0,heavy:0,cd:0,load:0,dead:0,blade:false,draw:0,cut:0,strike:0,recovery:0,sxCut:0,syCut:0,ground:true,lift:p.team,jet:huntTicks,charge:0,dash:0,wall:0,wallFace:0,braked:0,safeFall:0,crouch:false,slide:0,shield:2.5,hurt:0,boost:0,air:0,blocked:0,leaping:false,plan:null,ascent:null,watch:null,railMark:null,tubeReady:0,post:0,perch:null,takeoff:null,routeLift:null,patrol:slot%2?(p.team?2:3):p.team,direction:(slot%2?-1:1)*side,brain:null,node:null,seen:0,delay:0,goal:null,skillCD:0,scan:0,guard:0,ride:null,step:0,lock:0,still:0,sx:0,sz:0})
  }
  event(k,...a){this.events.push([k,...a])}
  rain(n=3){

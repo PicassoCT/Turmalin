@@ -6,7 +6,7 @@ const ArenaVerdict=(()=>{
  const interval=180,windowSeconds=6,penalty=60,reach=8,gap=2.1,bonusPoints=2,hasteSeconds=6;
  const windup=.35,protection=3,showSeconds=1.35;
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
- const key=(a,b)=>Math.min(a,b)*64+Math.max(a,b);
+ const key=(a,b)=>Math.min(a,b)*128+Math.max(a,b);
  function close(a,b){
   const x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;
   return x*x+y*y+z*z<=reach*reach

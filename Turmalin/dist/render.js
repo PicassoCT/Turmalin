@@ -1972,9 +1972,18 @@ bake(scene,true);
 const batches={};
 function flush(){
  for(let mesh of Object.values(batches))mesh.count=0;
+ // The title arena may already own small batches when 50v50 starts.
+ const wide=world.players.length>50;
  for(let p of stash){
- let k=p.geo.id+'_'+p.material.id,m=batches[k];
- if(!m){m=batches[k]=new T.InstancedMesh(p.geo,p.material,p.material.userData.capacity||p.geo.userData.capacity||(p.material.vertexColors?64:4096));m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);m.count=0}
+ const perKit=p.geo.userData.capacity||(p.material.vertexColors?64:0);
+ const extra=wide&&perKit&&!p.material.userData.capacity;
+ const k=p.geo.id+'_'+p.material.id+(extra?'_wide':'');
+ let m=batches[k];
+ if(!m){
+ const capacity=p.material.userData.capacity||(extra?2*perKit:perKit)||4096;
+ m=batches[k]=new T.InstancedMesh(p.geo,p.material,capacity);
+ m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(m);m.count=0
+ }
  if(m.count<m.instanceMatrix.count){m.setMatrixAt(m.count,p.m);m.setColorAt(m.count++,tmp.set(p.color))}
  }
  for(let m of Object.values(batches)){if(!m.count)continue;for(let attr of [m.instanceMatrix,m.instanceColor]){if(attr.clearUpdateRanges){attr.clearUpdateRanges();attr.addUpdateRange(0,m.count*attr.itemSize)}attr.needsUpdate=true}}

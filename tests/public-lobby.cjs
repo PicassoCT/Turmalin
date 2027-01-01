@@ -7,6 +7,7 @@ process.env.TURMALIN_PUBLIC='1';
 process.env.TURMALIN_MAX_ROOMS='2';
 process.env.TURMALIN_PUBLIC_SLOTS='10';
 delete process.env.GAME_ORIGIN;
+delete process.env.TURMALIN_SHAFT100;
 class Host{
  constructor(count){this.clients=new Map();this.w={players:new Array(count)}}
  hasSpace(){return this.clients.size<this.w.players.length}
@@ -47,6 +48,8 @@ function join(data,from=origin){
  }
  assert.equal((await http('/healthz',{},'POST')).status,405);
  const page=await http('/?room=ABC',{host:'localhost:8080'});
+ assert.doesNotMatch(page.body,/data-shaft100/);
+ assert.equal(join({room:'SHAFT',count:100,codec:'shaft-z1'}).status,4005);
  assert.match(page.body,/<html data-public="1"/);assert.match(page.headers['Cache-Control'],/no-store/);
  const css=await http('/style.css');
  assert.equal(css.headers['Content-Type'],'text/css');assert.match(css.body,/.coded summary/);

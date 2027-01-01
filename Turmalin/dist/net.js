@@ -52,7 +52,8 @@ function sanitize(u){
  return v
 }
 class Host{
- constructor(count=50,skill=1){
+ constructor(count=50,skill=1,encodeFrame=null){
+ this.encodeFrame=encodeFrame;
  this.w=new game.World(count,skill);this.clients=new Map();this.history=[];this.dirty=true;this.lastRev=-1;this.finished=false
  }
  available(p){
@@ -100,11 +101,54 @@ class Host{
  this.history.push(w.players.map(p=>({x:p.x,y:p.y,z:p.z,yaw:p.yaw,crouch:p.crouch})));if(this.history.length>13)this.history.shift();
  if(w.tick%3===0||w.over){
  let frame=pack(w,this.dirty||this.lastRev!==w.revision||w.tick%60===0);this.dirty=false;this.lastRev=w.revision;
+ // A room has exactly one wire format. Do this work once per snapshot,
+ // keeping the per-socket input acknowledgement outside the frame.
+ if(this.encodeFrame)frame=this.encodeFrame(frame);
  for(let [id,c] of this.clients)send(id,c.ack,frame);
  w.events.length=0;this.finished=w.over
  }}
 }
-return {Host,pack,unpack,setup,safeName,version:'28/'+game.Room.version}
+// Negotiated only for a 100-seat shaft. Each body is its own zlib stream.
+// Serialize asynchronous decoding so a later pose can never overtake a
+// placement or a verdict. Do not silently drop event-bearing snapshots.
+const shaftCodec='shaft-z1';
+function shaftReader(receive,fail){
+ let waiting=0,stopped=false,tail=Promise.resolve();
+ function abort(error){
+  if(!stopped){stopped=true;fail(error)}
+ }
+ async function read(data){
+  if(stopped)return;
+  const ack=new DataView(data).getInt32(0,true);
+  // Feed the socket buffer directly. Async Blob reads can fall behind
+  // when the first rendered frame delays the browser's main thread.
+  const bytes=new ReadableStream({start(controller){
+   controller.enqueue(new Uint8Array(data,4));controller.close()
+  }}).pipeThrough(new DecompressionStream('deflate'));
+  const reader=bytes.getReader(),parts=[];
+  let size=0;
+  for(;;){
+   const {done,value}=await reader.read();
+   if(done)break;
+   size+=value.length;
+   if(size>2*1024*1024){await reader.cancel();throw Error('Oversized shaft snapshot')}
+   parts.push(value)
+  }
+  const body=new Uint8Array(size);
+  let at=0;
+  for(const part of parts){body.set(part,at);at+=part.length}
+  if(size<4||new DataView(body.buffer).getInt16(0,true)!==100)throw Error('Wrong shaft roster');
+  if(!stopped)receive(ack,unpack(body.buffer))
+ }
+ return data=>{
+  if(stopped)return;
+  if(waiting>=8)return abort(Error('Shaft decoder fell behind'));
+  waiting++;
+  tail=tail.then(()=>read(data)).catch(abort).finally(()=>{waiting--});
+  return tail
+ }
+}
+return {Host,pack,unpack,setup,safeName,shaftCodec,shaftReader,version:'28/'+game.Room.version}
 })();
 if(typeof module!=='undefined')module.exports=Net;
 
