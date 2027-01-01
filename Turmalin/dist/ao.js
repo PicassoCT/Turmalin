@@ -11,7 +11,7 @@ function ArenaAO(T,renderer,enabled){
   arenaSize:{value:new T.Vector2(1,1)},arenaFull:{value:new T.Vector2(1,1)},
   arenaNearFar:{value:new T.Vector2(.1,390)},arenaStrength:{value:0}};
  const uniforms={depthTex:{value:depth.depthTexture},size:state.arenaSize,
-  invProjection:{value:new T.Matrix4()},projectionScale:{value:1},radius:{value:1.15}};
+  invProjection:{value:new T.Matrix4()},projectionScale:{value:1},radius:{value:.85}};
  const pass=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,
   vertexShader:`varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
   fragmentShader:`
@@ -34,12 +34,12 @@ function ArenaAO(T,renderer,enabled){
     if(dot(n,-p)<0.)n=-n;
     float reach=min(64.,radius*projectionScale/max(.15,-p.z));
     float occlusion=0.;
-    for(int i=0;i<8;i++){
-     float a=6.2831853*float(i)/8.;
+    for(int i=0;i<6;i++){
+     float a=6.2831853*float(i)/6.;
      vec2 dir=vec2(cos(a),sin(a));
      float horizon=0.;
-     for(int j=1;j<=4;j++){
-      vec2 uv=coord+dir*pixel*max(1.,reach*float(j)/4.);
+     for(int j=1;j<=3;j++){
+      vec2 uv=coord+dir*pixel*max(1.,reach*float(j)/3.);
       if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))continue;
       vec3 v=positionAt(uv)-p;
       float len=length(v);
@@ -50,7 +50,7 @@ function ArenaAO(T,renderer,enabled){
      }
      occlusion+=horizon;
     }
-    gl_FragColor=vec4(vec3(clamp(1.-1.4*occlusion/8.,.38,1.)),1.);
+    gl_FragColor=vec4(vec3(clamp(1.-1.4*occlusion/6.,.38,1.)),1.);
    }`});
  const quad=new T.Mesh(new T.PlaneGeometry(2,2),pass),post=new T.Scene(),postCamera=new T.Camera();
  quad.frustumCulled=false;post.add(quad);
@@ -89,15 +89,21 @@ function ArenaAO(T,renderer,enabled){
      }
      return mix(1.,sum/max(weight,.0001),arenaStrength*smoothstep(.02,.2,weight));
     }`).replace('#include <aomap_fragment>',`#include <aomap_fragment>
-    reflectedLight.indirectDiffuse*=arenaContact();`);
+    float contactAO=arenaContact();
+    #ifdef USE_AOMAP
+    // Avoid counting the same static crevice twice. Stronger of baked and dynamic.
+    reflectedLight.indirectDiffuse*=min(ambientOcclusion,contactAO)/max(.001,ambientOcclusion);
+    #else
+    reflectedLight.indirectDiffuse*=contactAO;
+    #endif`);
   }
   compile.arenaOriginal=old;compile.arenaKey=oldKey;
-  m.onBeforeCompile=compile;m.customProgramCacheKey=()=>oldKey+'|arena-ssao-v1';m.needsUpdate=true;
+  m.onBeforeCompile=compile;m.customProgramCacheKey=()=>oldKey+'|arena-ssao-hybrid-v1';m.needsUpdate=true;
  }
  function prepare(scene,camera,width,height,active){
   state.arenaStrength.value=0;
   if(!active)return;
-  const w=Math.max(1,Math.ceil(width*.5)),h=Math.max(1,Math.ceil(height*.5));
+  const w=Math.max(1,Math.ceil(width*.25)),h=Math.max(1,Math.ceil(height*.25));
   if(depth.width!==w||depth.height!==h){depth.setSize(w,h);mask.setSize(w,h)}
   state.arenaSize.value.set(w,h);state.arenaFull.value.set(width,height);
   state.arenaNearFar.value.set(camera.near,camera.far);
@@ -123,7 +129,7 @@ function ArenaAO(T,renderer,enabled){
   try{
    renderer.setRenderTarget(mask);renderer.render(post,postCamera);
   }finally{renderer.setRenderTarget(previous)}
-  state.arenaStrength.value=.85;
+  state.arenaStrength.value=.8;
  }
  function finish(){state.arenaStrength.value=0}
  function dispose(){depth.dispose();mask.dispose();depthMat.dispose();pass.dispose();quad.geometry.dispose()}
