@@ -46,6 +46,7 @@ function overview(w,dt,u){
 }
 const renderer=new T.WebGLRenderer({canvas,antialias:!(settings.adaptive&&seats>30),powerPreference:'high-performance'});
 renderer.autoClear=false;
+const ao=ArenaAO(T,renderer,settings.ao===true);
 const sky=0x233440;
 scene.background=new T.Color(sky);scene.fog=new T.FogExp2(sky,.0108);
 let qualityFactor=settings.adaptive&&seats>30?(world.cells.length>1800?.64:.8):1,period=0,framesMeasured=0,slowFrames=0,headroom=0;
@@ -4902,7 +4903,8 @@ function frame(p,dt,u,cinematic=false){
  lava.geometry=god||elevation>100*detailRange.value?lavaFlat:elevation>40*detailRange.value?lavaMid:lavaClose;
  ceremony.update(t,canvas.height,settings.quality*qualityFactor,!god,elevation);
  const drawing=profile?performance.now():0;
- renderer.render(scene,god?topView:camera);
+ ao?.prepare(scene,camera,canvas.width,canvas.height,!god&&qualityFactor>=.7);
+ try{renderer.render(scene,god?topView:camera)}finally{ao?.finish()}
  if(profile){
   profile.scene=drawing-begin-profile.rooms;profile.draw=performance.now()-drawing;
   profile.x=camera.position.x;profile.y=camera.position.y;profile.z=camera.position.z;
@@ -4964,7 +4966,7 @@ function spearPoint(x,y){
 }
 function project(x,y,z){origin.set(x,y,z).project(wasKeeper?topView:camera);return origin.z>1||origin.z< -1?null:[(origin.x+1)*innerWidth/2,(1-origin.y)*innerHeight/2]}
 function dispose(){
- tribunal.dispose();updateCradle?.dispose();
+ ao?.dispose();tribunal.dispose();updateCradle?.dispose();
  if(lance){lance.geo.dispose();for(let key of ['map','normalMap','emissiveMap'])if(lance.material[key])lance.material[key].dispose();lance.material.dispose()}
  for(let g of effigyLevels)g.dispose();
  fossilMap.dispose();chronicle.dispose();
