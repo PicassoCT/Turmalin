@@ -457,10 +457,15 @@ function relief(name,normals,scale){
  return physical({map,normalMap,normalScale:new T.Vector2(scale,scale),roughness:.68,metalness:.18,emissiveMap:map,emissive:0x71706e})
 }
 const shrine=relief('idol.jpg','idol-normal.jpg',1.18),paving=relief('basalt.jpg','basalt-normal.jpg',1.04);
-const cities=typeof Ruins==='undefined'?[]:[false,true].map(roof=>Ruins.district(T,roof,field,paving.map,clockHeat));
-// The flooded district's backing extends 180 m either way. Only the gap
-// in the east wall can reveal it. Draw the ruins after opaque scenery so
-// pixels covered by the galleries fail the depth test before shading.
+// The ruins shader writes display colour directly, including the two mattes.
+const cities=typeof Ruins==='undefined'?[]:[false,true].map(roof=>{
+ const vista=loader.load(roof?'oculus.jpg':'drowned.jpg');
+ if(!roof)vista.wrapS=T.MirroredRepeatWrapping;
+ vista.anisotropy=2;
+ return Ruins.district(T,roof,field,paving.map,clockHeat,vista)
+});
+// Only the gap in the east wall reveals the flooded district.
+// Draw after opaque scenery so the gallery masks hidden pixels early.
 const breach=new T.Box3(new V(54,-10,-9),new V(58,40,25));
 const cityFrustum=new T.Frustum(),cityProjection=new T.Matrix4();
 for(const city of cities){city.renderOrder=2;scene.add(city)}
@@ -597,7 +602,8 @@ shiftMosaic(0);
 function seal(x,y,z,size,rx=0,ry=0){
  part(x,y,z,size,size,1,0xffffff,mosaicMat,plane,rx,ry)
 }
-seal(0,330,0,20,Math.PI/2);
+// The moving mosaic surrounds the iris, leaving the pupil clear.
+part(0,333,0,32,32,1,0xffffff,mosaicMat,new T.RingGeometry(.36,.5,64),Math.PI/2);
 for(let s of [-1,1]){
  for(let y of [0,8,16]){
  seal(0,y+6.384,s*43.55,.97,0,s===1?0:Math.PI);
@@ -1253,9 +1259,6 @@ if(collection&&collection.lance){
  tex.colorSpace=fire.colorSpace=T.SRGBColorSpace;
  lance={geo:restored(d,8),material:physical({map:tex,normalMap:settings.normals===false?null:loader.load(d.Normal),roughness:.44,metalness:.35,emissive:0xef9047,emissiveMap:fire,emissiveIntensity:1.75})}
 }
-// The lidless eye watches from between the city's copper avenues.
-orb(0,337,0,26,13,26,black);orb(0,331,0,11,3,11,red,flat);orb(0,329.8,0,2,1,9,black);
-bake(scene,true);
 // The artist slot renders the same local mesh in flight and on the ground.
 // Atlas quadrants: fretted light, arched relief, bronze deck, ribbed side light.
 const glyphMap=loader.load('vault.jpg');glyphMap.colorSpace=T.SRGBColorSpace;glyphMap.anisotropy=4;
@@ -4393,6 +4396,7 @@ function dispose(){
  if(lance){lance.geo.dispose();for(let key of ['map','normalMap','emissiveMap'])if(lance.material[key])lance.material[key].dispose();lance.material.dispose()}
  for(let g of effigyLevels)g.dispose();
  fossilMap.dispose();
+ for(const city of cities)city.material.uniforms.vista.value.dispose();
  for(let tex of [relicColor,relicNormal,relicMR])if(tex)tex.dispose();
  for(let g of garments.values())g.dispose();
  relicShell.dispose();biolight.dispose();bladeMat.dispose();dome.dispose();

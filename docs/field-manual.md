@@ -168,13 +168,13 @@ The [listening room](../design/pods/index.html) lets you hear all eight takes an
 
 Look through the glass at the level of the base elevators. The public build features a skeletal spider. In the personal build, Atlach occupies the middle couch of the east gallery, opposite the tentacled host. Dried sinews bind the joints. Cobwebs stretch from the wine cups and bones to the upholstery and the window frame. The other couches hold a beaked diner, a horned king, a many-armed drinker and a sea creature. Each rides with the viewing gallery.
 
-At the start of a match, look past the spider through the split in the east wall. The gallery one level up gives a clearer view of the flooded city and its broken bridges. The cavern stays behind the glass as the banquet rises.
+At the start of a match, look past the spider through the split in the east wall. One gallery up, look between the lanterns on the broken bridge to see the drowned cathedral and its waterfalls. The cavern stays behind the glass as the banquet rises.
 
 ## The inverted city
 
 Ride a side lift to the last stop at 256 m, then Huntjump up one more gallery. Stand at the midpoint of any side, on the inner lip of the 264 m ring. Look inward and aim about 61° up at the hanging gate. Charge for the full 1.5 seconds and release. A shallow launch catches the underside.
 
-Only the four narrow sills at 283.65 m are reachable. A strip underneath each sill lights up in the occupying team's colour. Both colours show during a fight. The sky spears still hunt stationary players here. A second jump stops below the spires.
+Only the four narrow sills at 283.65 m are reachable. Once you land, look up and inward to see the eye above the hanging city. A strip underneath each sill lights up in the occupying team's colour. Both colours show during a fight. The sky spears still hunt stationary players here. A second jump stops below the spires.
 
 ## Replay and match results
 

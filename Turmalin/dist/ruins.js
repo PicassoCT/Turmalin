@@ -43,9 +43,9 @@ const Ruins=(()=>{
  }
  return {face,ring,tube,mesh}
  }
- function district(T,roof,field,basalt,clock){
+ function district(T,roof,field,basalt,clock,vista){
  const random=randomSource(roof?71830:4166),b=batch(T);
- const slate=0x304349,bronze=0x946549,light=0xe6a24d,jade=0x51c4af;
+ const slate=0x304349,bronze=0x946549,gilt=0xcc9b5b,light=0xe6a24d,jade=0x51c4af;
  // Leaning mortuary towers. Each shell steps back around a broken crown.
  function spire(x,z,y,h,r,lean,fine){
  const n=fine?8:5,angle=random()*tau,tilt=(random()-.5)*.24;
@@ -66,24 +66,62 @@ const Ruins=(()=>{
  if(random()<.63)b.tube([point(u,.34,.946),point(u,.65,.84)],[.044,.019],light,3,1)
  }
  if(random()>.64)continue;
- const a=.27+.36*random(),w=.085;
- const slit=(t,off)=>point(u+Math.PI/n+off,t,(.87-t*.23)*cos(Math.PI/n));
- b.face(slit(a,-w),slit(a,w),slit(a+.068,w),slit(a+.068,-w),random()>.42?light:jade,1)
+ const a=.27+.36*random(),c=random()>.42?light:jade;
+ // Build the lancets in the plane of the tapered wall. Recessed
+ // shadow, raised bronze rim and a narrow light share a pointed arch.
+ const panel=(t,off,lift)=>{
+ const radius=.82-.13*(t-.17)/.53;
+ const left=point(u,t,radius+lift),right=point(u+tau/n,t,radius+lift);
+ return mix(left,right,.5+off)
+ };
+ const lancet=(t,w,height,lift,ink,kind,center=0)=>{
+ const p=(x,y)=>panel(t+height*y,center+w*x,lift);
+ b.face(p(-1,0),p(1,0),p(1,.72),p(-1,.72),ink,kind);
+ b.face(p(-1,.72),p(1,.72),p(0,1),null,ink,kind)
+ };
+ if(fine){
+ lancet(a-.015,.28,.126,.012,gilt,0);
+ lancet(a-.011,.243,.113,.021,0x0b191e,0);
+ lancet(a,.087,.072,.031,c,1);
+ for(const side of [-1,1])lancet(a+.005,.022,.047,.033,c,1,side*.165)
+ }else lancet(a,.068,.051,.021,c,1)
  }
  }
  function bridge(x,z,y,span,count,broken=-1){
  for(let i=0;i<count;i++){
  const a=x+i*span,h=span*.42;
- const post=a=>b.tube([[a,-7,z],[a,y-h,z],[a,y,z]],[span*.12,span*.061,span*.073],slate,6);
+ const post=a=>{
+ b.tube([[a,-7,z],[a,y-h,z],[a,y,z]],[span*.12,span*.061,span*.073],slate,6);
+ if(roof)return;
+ // Lanterns atop flared capitals pick out the break across the water.
+ const at=t=>[a,y+t,z];
+ b.tube([at(-.63),at(-.2),at(.38),at(.54)],[.47,.76,.62,.27],bronze,6);
+ b.tube([at(.54),at(.84),at(1.11)],[.14,.12,.02],light,5,1);
+ for(const s of [-1,1])b.tube([at(.43),[a+s*.25,y+.87,z],at(1.28)],[.084,.055,.018],gilt,4)
+ };
  post(a);if(i===count-1)post(a+span);
  const pt=(t,r)=>[a+span*(.5+.5*r*cos(t)),y-h+h*r*sin(t),z];
  for(let k=0;k<12;k++){
  if(i===broken&&k>2&&k<10)continue;
  const t=k*Math.PI/12,t2=t+Math.PI/12;
+ // Offset each moulding toward the viewer. Keep adjacent stone
+ // courses edge to edge, with no overlapping coplanar faces.
+ const front=(a,r,d)=>{const p=pt(a,r);p[2]+=d;return p};
+ b.face(pt(t,1.067),[pt(t,1)[0],y+.2,z],[pt(t2,1)[0],y+.2,z],pt(t2,1.067),0x2d3e42);
  b.face(pt(t,.92),pt(t,1.067),pt(t2,1.067),pt(t2,.92),k%4?slate:bronze);
- b.face(pt(t,1.06),[pt(t,1)[0],y+.2,z],[pt(t2,1)[0],y+.2,z],pt(t2,1.06),0x2d3e42)
+ if(!roof){
+ b.face(front(t,.93,.04),front(t,.964,.04),front(t2,.964,.04),front(t2,.93,.04),gilt);
+ b.face(pt(t,.92),front(t,.92,-.38),front(t2,.92,-.38),pt(t2,.92),0x172025);
+ if(k%2===0)b.tube([front(t,.954,.03),front(t,.954,.27)],[.097,.026],bronze,4)
  }
- if(i!==broken)b.tube([[a,y+.27,z],[a+span,y+.27,z]],.16,bronze,4)
+ }
+ if(i!==broken){
+ b.tube([[a,y+.27,z],[a+span,y+.27,z]],.16,bronze,4);
+ if(!roof){
+ const chain=Array.from({length:9},(_,i)=>[a+span*i/8,y+.87-.58*sin(i*Math.PI/8),z+.11]);
+ b.tube(chain,.031,gilt,3)
+ }
+ }
  }
  }
  function halo(x,y,z,r,flat,phase,gaps){
@@ -98,20 +136,14 @@ const Ruins=(()=>{
  }
  }
  if(!roof){
- // A flooded trench opens out between the broken aqueduct and the far citadel.
- b.face([-180,-45,-136],[180,-45,-136],[180,140,-136],[-180,140,-136],0x142727,3);
- b.face([-170,-2.36,0],[170,-2.36,0],[170,-2.36,-140],[-170,-2.36,-140],0x124247,2);
- for(let row=0;row<4;row++)for(let i=-9;i<=9;i++){
- const x=i*7+(random()-.5)*7,z=-98+row*18-random()*7;
- spire(x,z,-6,9+(4-row)*random()*10,1.65+random()*3,(random()-.5)*9,false)
- }
- halo(7,21,-57,16,false,.25,true);
- for(const [x,z,h,r,lean] of [[-13,-35,31,4,-5],[-5,-31,17,2,2],[5,-34,29,3.54,2],[14,-36,38,3,-4],[23,-27,22,4,4],[33,-40,34,6,6],[1,-19,11,2,-1],[17,-16,16,2.4,-3],[-7,-13,15,2,-3]])spire(x,z,-6,h,r,lean,true);
- bridge(-38,-26,7.4,8,10,5);bridge(-12,-11,2.7,6,8,2);
- for(let i=0;i<32;i++){
- const x=-55+i*3.7,z=-18-random()*75;
- b.tube([[x,94,z],[x,62,z],[x+2,29+random()*36,z+5]],[10,5,.075],0x233434,6)
- }
+ // The cathedral and distant roofs live on the matte. Frame the view
+ // with real towers at different depths and two broken spans over the sea.
+ for(const [x,z,h,r,lean] of [[-25,-35,39,4,3],[-13,-28,22,2.4,-3],[27,-26,21,2.6,1],[37,-37,38,4,4],[19,-14,10,1.4,-1],[-6,-12,10,1.8,-1]])spire(x,z,-6,h,r,lean,true);
+ bridge(-38,-26,4.6,8,10,5);bridge(-12,-11,1.65,6,8,2);
+ // Both surfaces share a shoreline. The water samples its reflected
+ // sightline into the same painting, without rendering a second scene.
+ b.face([-180,-2.36,0],[180,-2.36,0],[180,-2.36,-72],[-180,-2.36,-72],0x124247,2);
+ b.face([-180,-5,-72],[180,-5,-72],[180,158,-72],[-180,158,-72],0x142727,3);
  // The missing wall panels leave an irregular split with several metres
  // of exposed, folded basalt. Coordinates match the 16 m shrine courses.
  const left=[6,1,-1,-5,-3,-5,-3,1,-2,3,1,6,4,9,7,10,11];
@@ -134,37 +166,44 @@ const Ruins=(()=>{
  }else{
  // Tendrils from the eye reach between the towers. The furrows use
  // the district material so distance fog doesn't flatten them out.
- for(let k=0;k<11;k++){
+ for(let k=0;k<8;k++){
  const path=[],width=[];
  for(let i=0;i<=30;i++){
- const t=i/30,r=7+t*(k%2?25:32),a=tau*k/11+.79*sin(t*4.3+.23*k);
- path.push([r*cos(a),15+14*t+sin(t*7+k)*4,r*sin(a)]);
+ const t=i/30,r=19+t*(k%2?22:28),a=tau*k/8+.79*sin(t*4.3+.23*k);
+ path.push([r*cos(a),7+17*t+sin(t*7+k)*4,r*sin(a)]);
  width.push((1-t)*1.48+.034)
  }
  b.tube(path,width,0x4a2d32,8);
  b.tube(path.map(([x,y,z],i)=>[x,y+width[i]*.95,z]),width.map(r=>r*.083),bronze,4)
  }
- // Hollow copper ribs hold the three concentric avenues apart.
- for(let i=0;i<24;i++){
- const a=i*tau/24;
+ // Hollow copper ribs hold the concentric avenues apart.
+ for(let i=0;i<16;i++){
+ const a=i*tau/16;
  const p=(r,h,phi)=>[r*cos(a+phi),h,r*sin(a+phi)];
  const arch=[];
  for(let j=0;j<11;j++){
  const t=j/10;
- arch.push(p(19+t*30,26-13*sin(t*Math.PI),.18*sin(Math.PI*t)))
+ arch.push(p(27+t*27,18-10*sin(t*Math.PI),.18*sin(Math.PI*t)))
  }
  b.tube(arch,.68,slate,6);b.tube(arch.map(([x,y,z])=>[x,y+.64,z]),.095,bronze,4)
  }
- // Broken concentric avenues hang from a cavern roof 351 m above the datum.
- b.face([-92,0,-94],[92,0,-94],[92,0,94],[-92,0,94],0x162733,4);
- for(let j=0;j<3;j++){
- const n=[11,21,32][j],rad=[15,32,49][j];
+ // The ceiling painting follows a shallow vault. Its central eye
+ // projects down toward the arena, ahead of the surrounding arches.
+ const course=(r,h)=>Array.from({length:64},(_,i)=>[r*cos(i*tau/64),h,r*sin(i*tau/64)]);
+ let inner=course(4,17);
+ for(let i=0;i<64;i++)b.face([0,17.4,0],inner[i],inner[(i+1)%64],null,0,4);
+ for(const [r,h] of [[9,15.8],[14,12.5],[21,10],[34,5],[52,2],[77,0],[113,0]]){
+ const outer=course(r,h);b.ring(inner,outer,0,4);inner=outer
+ }
+ // Leave the central line of sight open from the top gallery.
+ for(let j=0;j<2;j++){
+ const n=[16,26][j],rad=[36,54][j];
  for(let i=0;i<n;i++){
  const a=(i+.45)*tau/n+j*.42,r=rad+random()*5;
- const x=cos(a)*r,z=sin(a)*r,h=14+random()*(j===1?35:25);
- spire(x,z,0,h,1.6+random()*2.9,-x*.17+(random()-.5)*5,j===1||i%4===0)
+ const x=cos(a)*r,z=sin(a)*r,h=14+random()*(j?25:31);
+ spire(x,z,0,h,1.6+random()*2.9,-x*.09+(random()-.5)*5,!j||i%4===0)
  }
- halo(0,5+j*3,0,rad+4,true,.45*j,true)
+ halo(0,12+j*4,0,rad+4,true,.45*j,true)
  }
  for(let i=0;i<4;i++){
  const a=i*tau/4,s=sin(a),c=cos(a);
@@ -184,28 +223,79 @@ const Ruins=(()=>{
  }
  const path=[[29,39,side*9],[28,49,side*6.6],[27.5,55,side*4.8],[27.5,61.8,side*3.5]];
  b.tube(path.map(v=>orient(...v)),[2.7,2.2,1.15,.095],0x524338,7);
- b.tube(path.map(([x,y,z])=>orient(x-1,y,z)),[.19,.15,.11,.015],bronze,5)
+ // Gilded flutes follow the taper of the two stone tusks.
+ for(let j=0;j<7;j++){
+ const u=j*tau/7;
+ const rib=path.map(([x,y,z],i)=>{
+ const r=[2.69,2.18,1.13,.098][i];
+ return orient(x+r*cos(u),y,z+side*r*sin(u))
+ });
+ b.tube(rib,[.135,.099,.075,.016],j%2?bronze:gilt,4)
+ }
  }
  for(let j=-4;j<=4;j++){
  const u=j*.59,tip=69.7-.41*Math.abs(j);
  b.tube([orient(27.55,67.72,u),orient(27.55,68.18,u*.88),orient(27.55,tip,u*.81)],[.44,.32,.018],j%2?slate:bronze,6)
  }
  for(let k=0;k<2;k++){
- const arch=[];
- for(let t=0;t<=18;t++)arch.push(orient(27.5+k*1.6,58.4-5.8*sin(t*Math.PI/18),6.1*cos(t*Math.PI/18)));
- b.tube(arch,.53,slate,6);b.tube(arch.map(p=>[p[0],p[1]+.55,p[2]]),.054,light,4,1)
+ const arch=(t,r,d)=>orient(27.5+k*1.6+d,58.4-r*sin(t),1.052*r*cos(t));
+ const arc=(r,d)=>Array.from({length:25},(_,j)=>arch(j*Math.PI/24,r,d));
+ b.tube(arc(5.8,0),.53,slate,6);
+ b.tube(arc(5.27,0),.05,light,4,1);
+ b.tube(arc(6.32,0),.07,bronze,4);
+ // Stepped voussoirs and pendants on the exposed faces of the gateways.
+ const d=k?.55:-.55;
+ for(let j=0;j<24;j++){
+ const t=(j+.06)*Math.PI/24,u=(j+.94)*Math.PI/24;
+ const tip=(j===11||j===12)?6.97:6.48;
+ b.face(arch(t,5.39,d),arch(u,5.39,d),arch(u,tip,d),arch(t,tip,d),j%3?bronze:gilt);
+ b.face(arch(t,5.39,d),arch(u,5.39,d),arch(u,5.31,0),arch(t,5.31,0),slate);
+ if(j%3===1){
+ const a=(t+u)*.5;
+ b.tube([arch(a,5.59,d),arch(a,5.95,d*1.36),arch(a,6.39,d)],[.024,.128,.018],jade,5,1)
  }
  }
- bridge(-50,-18,20,10,10,4);bridge(-50,18,26,10,10,6);
- halo(0,21,0,11,true,0,false);halo(0,20,0,12.8,true,.05,true)
+ }
+ }
+ bridge(-50,-35,20,10,10,4);bridge(-50,35,26,10,10,6)
  }
  const material=new T.ShaderMaterial({
- side:T.DoubleSide,uniforms:{flow:{value:field},grain:{value:basalt},clock,roof:{value:roof?1:0}},
+ side:T.DoubleSide,uniforms:{flow:{value:field},grain:{value:basalt},vista:{value:vista},clock,roof:{value:roof?1:0}},
  vertexShader:`attribute vec4 pigment;varying vec4 tint;varying vec3 P,N;
  void main(){tint=pigment;P=position;N=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`varying vec4 tint;varying vec3 P,N;
- uniform sampler2D flow,grain;uniform float clock,roof;
+ uniform sampler2D flow,grain,vista;uniform float clock,roof;
+ // Local X runs along the east gallery. The shoreline in the painting
+ // is 19% from the bottom. Keep the facade upright when the viewer walks.
+ vec3 drowned(vec2 p){
+ vec2 uv=vec2(.385,.19)+(p-vec2(4.,-2.36))/vec2(144.,72.);
+ vec3 city=texture2D(vista,uv).rgb;
+ float rim=1.-smoothstep(.41,.69,abs(uv.x-.5));
+ rim*=1.-smoothstep(.93,1.07,uv.y);
+ return mix(vec3(.016,.052,.059),city,rim);
+ }
  void main(){
+ if(tint.a>3.5){
+ vec2 uv=vec2(P.x,-P.z)/145.;
+ float r=length(uv);
+ vec3 image=texture2D(vista,uv+.5).rgb;
+ vec3 col=mix(vec3(.017,.039,.047),image,1.-smoothstep(.43,.535,r));
+ float iris=1.-smoothstep(.053,.081,r);
+ col*=.85+iris*(.29+.065*sin(clock*.81));
+ gl_FragColor=vec4(mix(col,vec3(.136,.205,.251),smoothstep(80.,360.,gl_FragCoord.z/gl_FragCoord.w)*.68),1.);
+ return;
+ }
+ if(tint.a>2.5){
+ gl_FragColor=vec4(drowned(P.xy),1.);return;
+ }
+ if(tint.a>1.5){
+ vec3 eye=vec3(cameraPosition.z,cameraPosition.y,56.-cameraPosition.x);
+ float k=(72.+P.z)/max(.2,eye.z-P.z);
+ vec2 shore=P.xy+k*vec2(P.x-eye.x,eye.y-P.y);
+ vec2 chop=texture2D(flow,P.xz*vec2(.036,.35)+clock*vec2(.009,-.018)).gb;
+ vec3 reflection=drowned(shore+(chop-.5)*vec2(.85,3.8));
+ gl_FragColor=vec4(mix(vec3(.013,.08,.086),reflection,.65-.16*chop.x),1.);return;
+ }
  vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;
  vec3 absN=abs(n);
  vec2 uv=absN.y>.72?P.xz:(absN.x>.68?P.zy:P.xy);
@@ -213,26 +303,21 @@ const Ruins=(()=>{
  float tide=texture2D(flow,P.xz*.011+P.y*.017+clock*vec2(.0009,-.0017)).g;
  vec3 mist=mix(vec3(.115,.23,.26),vec3(.27,.59,.56),tide);
  float dist=max(0.,-P.z);
- float haze=roof>.5?.14+.26*(1.-P.y/65.):smoothstep(6.,112.,dist)*.92;
+ float haze=roof>.5?.065+.2*(1.-P.y/65.):smoothstep(6.,90.,dist)*.43;
  float light=.41+.68*max(0.,dot(n,normalize(vec3(.26,.64,-.51))));
  float trimGlow=pow(1.-abs(n.z),4.);
  vec3 col=tint.rgb*(light+stratum*2.28+.18*tide);
  col+=vec3(.039,.112,.098)*trimGlow*(.36+tide);
- if(tint.a>3.5){
- float r=length(P.xz);
- float glow=exp(-abs(r-10.)*.24)+.35*exp(-abs(r-35.)*.13);
- col=vec3(.015,.028,.041)+mist*(.11+glow*.73);
- }else if(tint.a>2.5){
- col=mist*(.58+.47*tide);
- }else if(tint.a>1.5){
- float water=texture2D(flow,P.xz*vec2(.074,.41)+clock*.021).b;
- col=mix(vec3(.029,.081,.09),mist,water*.69);
- }else{
- if(tint.a>.5)col=tint.rgb*(1.42+.2*tide);
- if(roof>.5){mist*=.64;col*=.78;}
- else haze+=.21*exp(-abs(P.y+1.)*.27)*smoothstep(6.,41.,dist);
- col=mix(col,mist,min(.96,haze));
+ // Warm glints and verdigris break up the close bronze work.
+ if(tint.a<.5&&tint.r>tint.b+.1){
+ float wear=texture2D(grain,fract(uv*.46)).r;
+ col=mix(col,vec3(.076,.224,.19),smoothstep(.049,.13,wear)*.6);
+ col+=vec3(.23,.18,.083)*pow(max(0.,dot(n,normalize(vec3(.58,.8,.24)))),6.)*(.52+tide);
  }
+ if(tint.a>.5)col=tint.rgb*(1.25+.22*tide);
+ if(roof>.5){mist*=.64;col*=.78;}
+ else haze+=.12*exp(-abs(P.y+1.)*.27)*smoothstep(6.,41.,dist);
+ col=mix(col,mist,min(.96,haze));
  if(roof>.5)col=mix(col,vec3(.136,.205,.251),smoothstep(24.,380.,gl_FragCoord.z/gl_FragCoord.w)*.60);
  gl_FragColor=vec4(col,1.);
  }`

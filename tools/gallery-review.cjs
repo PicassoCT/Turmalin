@@ -13,26 +13,34 @@ const shots={
  Inverted:[0,279,26,0,.53,74],
  Roof:[40.25,264,0,-Math.PI/2,1.05,78],
  Lookout:[0,283.65,-27.55,Math.PI,.17,31,true],
+ Sill:[0,283.65,27.55,0,1.10,59],
+ Gate:[0,274,20,Math.PI,1.07,72],
  Oculus:[4,255,1,-1.45,1.49,72]
 };
-function gallery(){
+function gallery(prior){
  const captions={
- Oculus:['The inverted city','Look up from the top of the playing field. Three rings of towers hang around the eye.'],
+ Drowned:['The drowned district','Climb one gallery to see the shell cathedral and its broken aqueducts through the breach in the east wall.'],
+ Oculus:['The inverted city','Look up from the top of the playing field. The pupil of the vault hangs below the streets.'],
+ Sill:['The lidless vault','From the narrow sill, look up toward the centre of the shaft. The bronze ribs frame the eye.'],
+ Gate:['The hanging arch','Look up during a Huntjump to see the bronze inlay and jade pendants.'],
  Inverted:['The four gates','Only the narrow stone sills are within reach. The gates have no parapets or rooms to hide in.'],
  Roof:['From the last gallery','Stand on the inner edge at the middle of a wall. Face inward, aim 61° up and release a fully charged Huntjump.'],
  Lookout:['Across the shaft','The underside of an occupied ledge lights up in team colours. Sky spears can still reach it.'],
  Oblique:['Behind the glass','Look along the rim of a window. Three layers of glass separate the gallery from the banquet.'],
  Atlach:['The last toast','Look through the east glass at the start of a match. Behind the raised cup the cavern wall has split.'],
- Rift:['The breach','A gap between the bones reveals a broken aqueduct and an arch of green light.'],
- Drowned:['The drowned district','Climb one gallery to see the flooded ruins through the cleft. The banquet rises past them as towers grow in the shaft.'],
+ Rift:['The breach','Beyond the banquet, lanterns mark the broken spans above the flooded streets.'],
  Court:['The host','Across the shaft the tentacled host still holds his cup. Dried tendons and cobwebs keep him company.']
  };
- const slides=Object.entries(captions).map(([key,[title,body]],i)=>{
- const src=fs.readFileSync(path.join(root,'screenshots','Turmalin-'+version+'-'+key+'.jpg'),'base64');
- return `<figure ${i?'hidden':''}><img src="data:image/jpeg;base64,${src}" alt="${title}">
+ const frame=(v,k)=>fs.readFileSync(path.join(root,'screenshots','Turmalin-'+v+'-'+k+'.jpg'),'base64');
+ const keys=prior?['Drowned','Oculus','Rift','Inverted','Roof','Lookout']:Object.keys(captions);
+ const slides=keys.map((key,i)=>{
+ const [title,body]=captions[key];
+ const before=prior?`<img class="before" src="data:image/jpeg;base64,${frame(prior,key)}" alt="${title} before">
+ <i></i><input aria-label="Reveal the older view from the left" type="range" min="0" max="100" value="28">`:'';
+ return `<figure ${i?'hidden':''}><div class="frame"><img src="data:image/jpeg;base64,${frame(version,key)}" alt="${title}">${before}</div>
  <figcaption><h1>${title}</h1><p>${body}</p></figcaption></figure>`
  }).join('');
- const out=path.join(root,'exports/viewers/Turmalin-'+version+'-Gallery.html');
+ const out=path.join(root,'exports/viewers/Turmalin-'+version+(prior?'-Cities':'-Gallery')+'.html');
  fs.mkdirSync(path.dirname(out),{recursive:true});
  fs.writeFileSync(out,`<!doctype html><html lang="en"><meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1"><title>Turmalin · The inverted city</title>
@@ -44,8 +52,17 @@ function gallery(){
  button:hover,button:focus{border-color:#e4ba83;color:white}figure{margin:0}img{width:100%;display:block}
  figcaption{padding:18px 0 0;align-items:baseline}h1{font:normal clamp(22px,3vw,34px) Georgia;min-width:34%;margin:0}
  p{margin:0;color:#a2b9ba;max-width:62ch}span{color:#8eaaa8}
+ .frame{position:relative;--split:28%}
+ .before,.frame i,.frame input{position:absolute;inset:0}
+ .before{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+ .frame i{left:var(--split);width:2px;background:#ffe5b4;box-shadow:0 0 6px #000b}
+ .frame i:after{content:'↔';position:absolute;left:1px;top:50%;transform:translate(-50%,-50%);background:#101f22;color:#ffe5b4;border:1px solid;text-align:center;border-radius:50%;width:32px;line-height:32px}
+ .frame input{cursor:ew-resize;opacity:0;width:100%;height:100%;margin:0}
+ .frame:focus-within{outline:2px solid #ffdc92}
+ aside{display:flex;justify-content:space-between;font:12px monospace;letter-spacing:.08em;color:#a6e2d5;margin-bottom:8px}
  @media(max-width:730px){figcaption{display:block}p{margin-top:8px}header{letter-spacing:.08em}nav{gap:7px}}
  </style><main><header>TURMALIN · ${version}<nav><button aria-label="Previous view">←</button><span></span><button aria-label="Next view">→</button></nav></header>
+ ${prior?`<aside><b>${prior}</b>DRAG TO COMPARE<b>${version}</b></aside>`:''}
  <section aria-live="polite">${slides}</section></main>
  <script>
  const slides=document.querySelectorAll('figure'),buttons=document.querySelectorAll('button');let i=0;
@@ -55,12 +72,20 @@ function gallery(){
  document.querySelector('span').textContent=(i+1)+' / '+slides.length
  }
  buttons[0].onclick=()=>show(i-1);buttons[1].onclick=()=>show(i+1);
- document.onkeydown=e=>{if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1)};
+ for(const slider of document.querySelectorAll('input')){
+ slider.oninput=()=>slider.parentNode.style.setProperty('--split',slider.value+'%')
+ }
+ document.onkeydown=e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1)};
  show(0)
  </script></html>`);
  console.log(out)
 }
 (async()=>{
+ if(process.argv[2]==='--compare'){
+ const prior=process.argv[3]||'';
+ if(!/^\d+\.\d+\.\d+$/.test(prior))throw Error('Provide a previous version such as 0.5.21');
+ return gallery(prior)
+ }
  const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/google-chrome',headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
  let errors=0;
  try{
