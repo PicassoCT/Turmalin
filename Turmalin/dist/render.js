@@ -3468,14 +3468,12 @@ for(let s of [-1,1])for(let x of [-4.85,4.85]){
 }
 bake(fireRoot);
 let lamps=[-4.85,4.85].map(x=>light(scene,0xff7929,10,x,1.45,43.8,7));
-// One GPU stream for the broad updraft and the shorter, hotter eddies
-// above each bowl. Every mote has a separate travel time and cooling curve.
+// Keep the short, hot eddies tied to their bowls, including the moving bases.
 const pixelHeight={value:canvas.height},deckHeight={value:world.baseY};
 const cinderPos=[],cinderAttr=[];
 function cinder(x,y,z,scale,raised){
  cinderPos.push(x,y,z);cinderAttr.push(rand(),rand(),scale,raised?1:0)
 }
-for(let j=0;j<3700;j++)cinder(rand()*88-44,0,rand()*88-44,0,false);
 for(const b of hearths)for(let j=0;j<36;j++)cinder(b.x,b.y,b.z,b.size,b.raised);
 const embers=new T.BufferGeometry();
 embers.setAttribute('position',new T.Float32BufferAttribute(cinderPos,3));
@@ -3491,16 +3489,9 @@ const ash=new T.Points(embers,new T.ShaderMaterial({
  void main(){
   float a=drift.x,b=drift.y,s=drift.z;
   vec3 p=position;
-  float cycle=fract(a+time*(.016+.025*b)),size=.065+.21*b*b;
-  if(s>0.){
-   cycle=fract(a+time*(.38+.64*b));
-   p.y+=drift.w*base+(.32+cycle*(1.15+1.95*b))*s;
-   p.xz+=s*(.12+cycle*.51)*vec2(sin(41.*a+cycle*5.),cos(94.*b+cycle*7.));
-   size=(.07+.083*b)*s;
-  }else{
-   p.y+=cycle*103.-2.;
-   p.xz+=vec2(sin(8.*b+time*.87),cos(31.*a+time*.54))*(.32+cycle);
-  }
+  float cycle=fract(a+time*(.38+.64*b)),size=(.07+.083*b)*s;
+  p.y+=drift.w*base+(.32+cycle*(1.15+1.95*b))*s;
+  p.xz+=s*(.12+cycle*.51)*vec2(sin(41.*a+cycle*5.),cos(94.*b+cycle*7.));
   float spin=sin(21.*a+time*2.7)*.49;
   slope=vec2(cos(spin),sin(spin));
   vec4 v=modelViewMatrix*vec4(p,1.);
@@ -3511,7 +3502,7 @@ const ash=new T.Points(embers,new T.ShaderMaterial({
   float fade=smoothstep(.0,.13,cycle)*(1.-smoothstep(.41,1.,cycle));
   fade*=smoothstep(.3,1.9,d)*(1.-smoothstep(38.,95.,d))*min(1.,diam*.42);
   float twinkle=.74+.26*sin(a*61.+time*(6.+5.*b));
-  energy=mix(vec3(1.84,.85,.18),vec3(.94,.11,.015),cycle)*fade*twinkle*(s>0.?1.45:.73);
+  energy=mix(vec3(1.84,.85,.18),vec3(.94,.11,.015),cycle)*fade*twinkle*1.45;
  }`,
  fragmentShader:`
  varying vec3 energy;
@@ -3526,6 +3517,7 @@ const ash=new T.Points(embers,new T.ShaderMaterial({
  }`
 }));
 ash.frustumCulled=false;scene.add(ash);
+const ceremony=ArenaEmbers(T,scene,world);
 let effects=[],kick=0,hit=0,hitRoll=0,hitPitch=0,ads=0,zoom=0,fall=0,lastVy=0,model='',sway=0,bank=0;
 const aura=new T.MeshBasicMaterial({transparent:true,opacity:.26,blending:T.AdditiveBlending,depthWrite:false,fog:false});
 const railLamp=light(scene,glowColors[4],0,0,0,0,11);
@@ -4540,8 +4532,19 @@ function fatalView(dead){
  }
 }
 let previousFloor=null,stepOffset=0,lastDeath=null;
-function frame(p,dt,u){
- let w=world,t=w.t,god=p.id===w.control;shiftMosaic(t);
+let finaleTime=0;
+function finale(won,progress,dt){
+ finaleTime+=dt;
+ const shot=ArenaSpiral(world,won,progress,settings.motion);
+ camera.position.set(shot.x,shot.y,shot.z);
+ camera.rotation.set(shot.pitch,-shot.yaw,0,'YXZ');
+ camera.fov=shot.fov;camera.near=shot.near;
+ // Reuse the world pass from this viewpoint. Never move a player or tick
+ // the finished match to animate the lava, fire and suspended petals.
+ frame({...shot,id:-2},dt,null,true)
+}
+function frame(p,dt,u,cinematic=false){
+ let w=world,t=w.t+(cinematic?finaleTime:0),god=p.id===w.control;shiftMosaic(t);
  if(count!==w.boxes.length||layout!==w.layout)terrain();showRooms(dt,p,god);
  if(C){
  flags[0].scale.set(w.highest?.58:1,1,w.highest?.58:1);
@@ -4606,7 +4609,7 @@ function frame(p,dt,u){
  lava.material.uniforms.time.value=t;
  const view=Sim.aim(p.yaw,p.pitch),slope=Math.tan(camera.fov*Math.PI/360);
  const cone=Math.cos(Math.atan(slope*Math.hypot(camera.aspect,1))+.16);
- const judged=judgedBody(w,p,dt);
+ const judged=!cinematic&&judgedBody(w,p,dt);
  const frames=fallen.length?shown.map(Sim.frameOf):[];
  for(let i=fallen.length-1;i>=0;i--){
  let d=fallen[i];
@@ -4720,13 +4723,17 @@ function frame(p,dt,u){
  }else{f.vel[1]-=18*dt;let end=f.pt.map((v,i)=>v+dt*f.vel[i]);fleck(end.map((v,i)=>v-f.vel[i]*.032),end,.021,f.c,Math.min(1,f.life*9));f.pt=end}
  f.life-=dt
  }effects=effects.filter(f=>f.life>0);
- let speed=Math.min(1,Math.hypot(p.vx,p.vz)/8.5),bob=p.step*1.45;
+ const bob=cinematic?0:p.step*1.45;
+ impactLight.intensity*=Math.exp(-24*dt);
+ if(!cinematic){
+ camera.near=.099;
+ let speed=Math.min(1,Math.hypot(p.vx,p.vz)/8.5);
  let motion=settings.motion?1:0;
  // Roll around the viewing axis so the reticle stays on the firing ray.
  bank+=((p.wall&&!god&&!p.dead?Sim.wallSide(p):0)-bank)*(1-Math.exp(-dt*12));
  zoom+=(speed-zoom)*(1-Math.exp(-7*dt));
  ads+=((u.ads?1:0)-ads)*(1-Math.exp(-19*dt));
- kick*=Math.exp(-20*dt);hit*=Math.exp(-9*dt);impactLight.intensity*=Math.exp(-24*dt);
+ kick*=Math.exp(-20*dt);hit*=Math.exp(-9*dt);
  if(lastVy<-6&&p.ground)fall=Math.min(.23,-lastVy*.01);lastVy=p.vy;fall*=Math.exp(-11*dt);
  sway+=((p.crouch?.64:0)-sway)*(1-Math.exp(-20*dt));
  const viewYaw=p.yaw,viewPitch=p.pitch;
@@ -4756,6 +4763,7 @@ function frame(p,dt,u){
  else if(!p.dead)lastDeath=null;
  else if(p.dead<=Sim.reverseSeconds&&lastDeath)fatalView(p.dead);
  projectVerdict(w,god?topView:camera,ceremonyClock);
+ }else tribunal.hide();
  drawFields(dt);
  camera.updateProjectionMatrix();flush();renderer.clear();wasKeeper=god;
  if(cities.length){
@@ -4770,9 +4778,11 @@ function frame(p,dt,u){
  sceneryLOD(god?topView:camera,god);
  const elevation=god?topView.position.y:camera.position.y;
  lava.geometry=god||elevation>100*detailRange.value?lavaFlat:elevation>40*detailRange.value?lavaMid:lavaClose;
+ ceremony.update(t,canvas.height,settings.quality*qualityFactor,!god);
  renderer.render(scene,god?topView:camera);
  if(!god)refract();
  if(god){renderer.clippingPlanes=[];scene.fog.density=.0108;scene.background.set(sky)}
+ if(cinematic)return;
  if(!god&&!p.dead&&!p.blade&&!p.observer&&!settings.hideWeapon){
  let type=Sim.gunType(p);
  if(model!==p.form+':'+type){model=p.form+':'+type;weapon(p.form,type)}
@@ -4841,7 +4851,7 @@ renderer.compile?.(spray.mesh,camera,scene);
 function clearImpacts(){
  ripples.length=eruptions.length=beams.length=effects.length=flashes.length=0;impactLight.intensity=0;spall.clear();spray.clear()
 }
-return {adapt,fatal:()=>lastDeath?.shooter?'SHOT ORIGIN':lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard,clearImpacts}
+return {adapt,finale,fatal:()=>lastDeath?.shooter?'SHOT ORIGIN':lastDeath&&lastDeath.lava?'LAVA':lastDeath&&lastDeath.info&&lastDeath.info[0]>=0?'KILL SHOT':'IMPACT',frame,resize,event,project,spearPoint,dispose,discharge,zoomBoard,clearImpacts}
 }
 
 

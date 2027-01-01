@@ -14,7 +14,7 @@ const icons={
 };
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+icons[k]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
-const opts={name:'Rook',form:0,role:0,count:10,skill:1,fov:78,sens:1,motion:true,quality:1,adaptive:true,pbr:true,normals:true,sound:true,commentary:true};
+const opts={name:'Rook',form:0,role:0,count:10,skill:1,fov:78,sens:1,motion:true,quality:1,adaptive:true,pbr:true,normals:true,sound:true,commentary:true,music:true};
 try{Object.assign(opts,JSON.parse(localStorage.turmalin||'{}'))}catch{}
 function save(){try{localStorage.turmalin=JSON.stringify(opts)}catch{}$('callsign').textContent=opts.name;$('sound').innerHTML=icon(opts.sound?'on':'off')}
 save();
@@ -62,7 +62,7 @@ function cradleSound(p){
  a.gain.gain.setTargetAtTime(inside*((p.hurt||guideVoice?.active()) ? .12 : .29),t,.115);
  Cradle.sync((t-a.start)%a.source.buffer.duration)
 }
-let mix,whizTime=-1,pods,herald,guideVoice,combat;
+let mix,whizTime=-1,pods,herald,guideVoice,combat,choir;
 function pcmBuffer(data,rate){
  const bytes=atob(data),buf=ac.createBuffer(1,bytes.length/2,rate),out=buf.getChannelData(0);
  for(let j=0;j<out.length;j++){
@@ -76,6 +76,7 @@ function loadSamples(){
  for(let [key,data] of Object.entries(ShotAudio))samples[key]=pcmBuffer(data,32000);
  combat=CombatAudio(ac,mix,CombatBank,pcmBuffer);
  if(typeof GuideBank!=='undefined'&&typeof TutorialVoice!=='undefined')guideVoice=TutorialVoice(ac,mix,GuideBank,pcmBuffer);
+ if(typeof ChoirBank!=='undefined')choir=ArenaChoir(ac,mix,ChoirBank,pcmBuffer);
  if(typeof HeraldBank!=='undefined'&&typeof ArenaHerald!=='undefined')herald=ArenaHerald(ac,mix,HeraldBank,pcmBuffer);
  if(typeof PodBank!=='undefined'&&typeof ElevatorPods!=='undefined')pods=ElevatorPods(ac,mix,PodBank,pcmBuffer,PleaBank);
  // Bake a short flexing shaft once. Its higher modes die before the low
@@ -412,7 +413,7 @@ function railBoom(e,p){
  for(let i=0;i<3;i++)sample('shot',power*.46/(i+1),.47-i*.053,i%2?-.79:.79,.19+i*.25,2100-i*410)
 }
 function audio(){
- try{if(!ac){ac=new AudioContext();loadSamples();noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);let v=noise.getChannelData(0);for(let i=0;i<v.length;i++)v[i]=Math.random()*2-1}ac.resume()}catch{}
+ try{if(!ac){ac=new AudioContext();loadSamples();noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);let v=noise.getChannelData(0);for(let i=0;i<v.length;i++)v[i]=Math.random()*2-1}if(ac.state!=='running')ac.resume().catch(()=>{})}catch{}
 }
 function fx(freq=.0,gain=.1,length=.14,lo=0){
  if(!ac||!opts.sound)return;
@@ -444,7 +445,7 @@ function quench(p,at){
  sample('quench',.82/(1+.24*d),1,(x*Math.cos(p.yaw)+z*Math.sin(p.yaw))/Math.max(.5,d),0,10000/(1+.12*d))
 }
 function click(){audio();fx(920,.07,.07)}
-$('sound').onclick=()=>{opts.sound=!opts.sound;save();click()};
+$('sound').onclick=()=>{opts.sound=!opts.sound;save();click();menuMusic()};
 $('full').onclick=()=>{click();if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>modal('Fullscreen','<p>Use your browser’s fullscreen shortcut.</p>'))};
 let back=null;
 function modal(title,body,close=()=>panel.close(),tag='Turmalin  /  The Shaft'){
@@ -502,12 +503,13 @@ function settings(exit){
  <label>Normal maps <input type="checkbox" id="normals" ${opts.normals?'checked':''}></label>
  <label>Camera motion <input type="checkbox" id="motion" ${opts.motion?'checked':''}></label>
  <label>Sound effects <input type="checkbox" id="audio" ${opts.sound?'checked':''}></label>
+ <label>Menu &amp; shaft music <input type="checkbox" id="music" ${opts.music?'checked':''}></label>
  <label>Arena commentator <input type="checkbox" id="commentary" ${opts.commentary?'checked':''}></label>`+button('apply','Apply')+(!w?button('testFps','Benchmark   ·   50 players',true):''),exit);
  if(!w)$('testFps').onclick=()=>{$('apply').click();beginTest()};
  $('apply').onclick=()=>{
  let materials=opts.adaptive!==$('adaptive').checked||opts.pbr!==$('pbr').checked||opts.normals!==$('normals').checked;
- Object.assign(opts,{adaptive:$('adaptive').checked,pbr:$('pbr').checked,normals:$('normals').checked,sens:+$('sens').value,fov:+$('fov').value,motion:$('motion').checked,sound:$('audio').checked,commentary:$('commentary').checked,quality:[.6,.8,1][+$('quality').value]});
- save();if(arena&&materials){arena.dispose();arena=Arena(view,w,opts)}else if(arena)arena.resize();if(exit)exit();else panel.close()
+ Object.assign(opts,{adaptive:$('adaptive').checked,pbr:$('pbr').checked,normals:$('normals').checked,sens:+$('sens').value,fov:+$('fov').value,motion:$('motion').checked,sound:$('audio').checked,music:$('music').checked,commentary:$('commentary').checked,quality:[.6,.8,1][+$('quality').value]});
+ save();menuMusic();if(arena&&materials){arena.dispose();arena=Arena(view,w,opts)}else if(arena)arena.resize();if(exit)exit();else panel.close()
  }}
 $('settings').onclick=()=>settings();
 const publicSite=document.documentElement.dataset.public==='1';
@@ -845,6 +847,7 @@ function teachHud(){
 let cradleGlance=false,glancePhase=0;
 let acc=0,roomName='',startTime=0;
 function start(count,room){
+ choir?.stop();
  online=!!count;if(!online)id=0;
  roomName=room||'';w=new Sim.World(lesson?2:count||opts.count,opts.skill);w.remote=online;w.noVerdicts=!!lesson;preview=null;watchId=-1;
  Net.setup(w.players[id],opts);
@@ -858,7 +861,25 @@ function start(count,room){
  }
  home.hidden=true;panel.close();ending=false;paused=false;clear();capture();
  pods?.begin();herald?.begin();
+ if(!online)singIntro();
  say((w.players[id].team?'EMBER':'TIDE')+'    /    FIRST TO '+w.goal,3.8)
+}
+function musicEnabled(){return opts.sound&&opts.music&&!lesson&&!document.hidden}
+function menuMusic(){
+ if(w||typeof ChoirBank==='undefined'||!ChoirBank.menu)return;
+ if(!musicEnabled()){choir?.stop();return}
+ if(ac?.state!=='running')audio();
+ choir?.play('menu',0,1)
+}
+// A browser may leave the initial audio context suspended until a real
+// gesture. Resume that same context before the clicked button runs.
+function unlockMenu(){
+ if(!w&&ac?.state!=='running')menuMusic()
+}
+for(const event of ['pointerdown','pointerup','keydown'])document.addEventListener(event,unlockMenu,true);
+function singIntro(){
+ if(paused||watching()||!musicEnabled())choir?.stop();
+ else choir?.play('intro',w.t,shaftGain(w,id),herald?.active()||pods?.pleading)
 }
 function announce(events,initial=false){
  herald?.update(w,events,opts.sound&&opts.commentary&&!lesson&&!paused&&!ending&&!document.hidden,initial)
@@ -943,14 +964,17 @@ function releaseMouse(){
  ungrabbed=paused=true;clear();
  if(document.pointerLockElement)document.exitPointerLock()
 }
-function clear(keepHerald=false){combat?.stop();if(!keepHerald)herald?.stop();for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();stopCradle();guideVoice?.stop();pods?.stop();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
+function clear(keepHerald=false){combat?.stop();choir?.stop();if(!keepHerald)herald?.stop();for(let k of whistles.keys())cutWhistle(k);stopHunt();stopStone();stopCradle();guideVoice?.stop();pods?.stop();pointerAim=null;stroke=release=null;keys={};edge={};fire=heavyHeld=ads=drag=tab=false}
 function capture(){
  try{let a=view.requestPointerLock();if(a&&a.catch)a.catch(()=>say('DRAG TO LOOK   /   CLICK TO FIRE'))}catch{}
 }
 function menu(){
+ $('finale').hidden=true;outro=null;
  ending=false;paused=false;let socket=net;net=null;if(socket)socket.close();online=false;
  lesson=null;emptyFilm();spares=[];w=null;ungrabbed=shotPending=false;if(arena)arena.dispose();arena=null;clear();panel.close();home.hidden=false;
- if(document.pointerLockElement)document.exitPointerLock();g.clearRect(0,0,innerWidth,innerHeight)
+ if(document.pointerLockElement)document.exitPointerLock();g.clearRect(0,0,innerWidth,innerHeight);
+ // Play again goes straight into a match in the same task.
+ requestAnimationFrame(menuMusic)
 }
 function resume(){panel.close();ungrabbed=paused=false;clear();capture()}
 function classChanged(p,oldRole,oldNext){
@@ -1031,17 +1055,43 @@ function report(){
  selectReport('Combat')
  }}
 }
+let outro=null;
 function finish(){
  // A layer payout usually ends the round on the very tick of the clear.
  if(ending)return;ending=true;clear(!!lastLayer&&lastLayer.t===w.t);if(document.pointerLockElement)document.exitPointerLock();
  let p=w.players[id],score=w.topOut==null?w.score[p.team]-w.score[1-p.team]:w.topOut===p.team?-1:1;
- let results=report();
+ panel.close();paused=ungrabbed=false;
+ g.clearRect(0,0,innerWidth,innerHeight);
+ if(score===0)return showResults(score);
+ const cue=score>0?'win':'loss';
+ // Use the exact take length, even when the final blow lands in a base.
+ const duration=opts.sound&&opts.music&&choir?choir.duration(cue):(score>0?12:16);
+ outro={score,cue,elapsed:0,duration,previous:null};
+ $('verdictTeam').textContent=(p.team?'Ember':'Tide')+'   /   '+w.score[p.team]+' – '+w.score[1-p.team]+(w.topOut==null?'':'   /   TOP OUT');
+ $('verdict').textContent=score>0?'Victory':'Defeat';
+ $('finale').style.setProperty('--team',colors[p.team]);
+ $('finale').hidden=false
+}
+function flyout(now,dt){
+ if(document.hidden){outro.previous=null;return}
+ const {cue,score,previous}=outro;
+ if(previous!==null)outro.elapsed+=(now-previous)/1000;
+ outro.previous=now;
+ if(musicEnabled())choir?.play(cue,outro.elapsed,1,herald?.active());
+ const progress=Math.min(1,outro.elapsed/outro.duration);
+ arena.finale(score>0,progress,dt);
+ if(progress===1)showResults(score)
+}
+function showResults(score){
+ outro=null;$('finale').hidden=true;choir?.stop();
+ const p=w.players[id],results=report();
  modal(score===0?'Draw':score>0?'Victory':'Defeat',(w.topOut==null?'':'<p>'+(w.topOut?'EMBER':'TIDE')+' BLOCKED THE SPAWN &nbsp; / &nbsp; TOP OUT</p>')+results.out+(lastLayer&&w.t-lastLayer.t<1?'<p>'+lastLayer.label+'</p>':'')+'<p>'+p.kills+' eliminations · '+p.deaths+' deaths</p>'+(!online?button('again','Play again'):'')+button('leave','Main menu',true),menu,'Rite complete');
  results.init();$('leave').onclick=menu;if($('again'))$('again').onclick=()=>{menu();start()}
 }
+$('skip').onclick=()=>{if(outro)showResults(outro.score)};
 document.addEventListener('pointerlockchange',()=>{let was=locked;locked=document.pointerLockElement===view;if(was&&!locked&&w&&!paused&&!ending)releaseMouse()});
-window.addEventListener('blur',()=>{clear();if(!bench&&w&&!paused&&!ending)releaseMouse()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopCradle();guideVoice?.stop();pods?.stop();herald?.stop()}});
+window.addEventListener('blur',()=>{if(!w)return;clear();if(!bench&&!paused&&!ending)releaseMouse()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopCradle();guideVoice?.stop();pods?.stop();combat?.stop();herald?.stop();choir?.stop();if(outro)outro.previous=null}else menuMusic()});
 view.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('wheel',e=>{
  if(w&&!paused&&!ending&&w.control===id){e.preventDefault();arena.zoomBoard(e.deltaY*(e.deltaMode===1?16:1))}
@@ -1099,6 +1149,9 @@ document.addEventListener('mousemove',e=>{
  yaw=(yaw+dx*scale)%(2*Math.PI);pitch=clamp(pitch-dy*scale,-1.52,1.52)
 });
 window.addEventListener('keydown',e=>{
+ if(outro&&e.code==='Escape'){
+  e.preventDefault();if(!e.repeat)showResults(outro.score);return
+ }
  if(!w||ending)return;
  let k=e.code;
  if(bench){if(k==='Escape'){e.preventDefault();endTest(true)}return}
@@ -1824,12 +1877,15 @@ function loop(now){
  let elapsed=now-last,dt=Math.min(.1,elapsed/1000);last=now;
  if(bench){benchmark(now);requestAnimationFrame(loop);return}
  if(!w)menuDraw(now);
+ else if(outro)flyout(now,dt);
  else if(!ending&&(!paused||online||shotPending)){
  if(paused&&!online)dt=0;
  if(!paused)arena.adapt(elapsed);
  acc+=dt;
  while(acc>=Sim.dt&&!ending){u=advance();acc-=Sim.dt}
+ if(ending){requestAnimationFrame(loop);return}
  if(online)interpolate(now);
+ if(!online||lastSnap)singIntro();
  if(watching()){
   if(!replaying||film.length){emptyFilm();replaying=true;pods?.stop()}
   watchView(dt);verdictHud();
@@ -1866,5 +1922,6 @@ function loop(now){
  requestAnimationFrame(loop)
 }
 if(sameServer&&roomCode(invited))multiplayer(invited);
+menuMusic();
 requestAnimationFrame(loop)
 })();

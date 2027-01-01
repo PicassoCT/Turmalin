@@ -110,6 +110,6 @@ function ElevatorPods(ac,mix,bank,decode,plea){
   // Keep the foreground clear for the arena loudspeakers.
   if(voice)place(voice,p,lift,announcing||captive?volume*.19:volume,now)
  }
- return {begin,update,stop,get speaker(){return voice?.speaker}}
+ return {begin,update,stop,get pleading(){return !!captive},get speaker(){return voice?.speaker}}
 }
 if(typeof module!=='undefined')module.exports=ElevatorPods;

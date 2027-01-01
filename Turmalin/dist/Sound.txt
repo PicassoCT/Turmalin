@@ -69,3 +69,6 @@ Original effects and wordless panic cry generated with OpenAI Sound for Turmalin
 
 The arena vote
 Original captive voice generated with OpenAI Sound, mixed with the Cradle heartbeat, a pod valve and a faint anticipation of the last phrase. A single mono 16 kHz cue is packed into pleabank.js.
+
+The Mouth of Stone
+Four original hymns created for Turmalin with Suno. While I Still Answer Alone (The Gate) loops on the title screen. How Beautiful My Number opens the match. They Meant the Fight accompanies victory. Already on Its Feet accompanies defeat. The choir uses the Herald's measured vocal resonances. The game plays 16 kHz mono PCM from choirbank.js. Lyrics and translations are in design/audio/choir.

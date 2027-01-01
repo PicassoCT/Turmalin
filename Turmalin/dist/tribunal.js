@@ -115,5 +115,5 @@ function Tribunal(T,scene,lit){
    a.material=figures;a.m.premultiply(basis)
   }
  }
- return {show,project,figures,map}
+ return {show,project,figures,map,hide(){halo.visible=false}}
 }

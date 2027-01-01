@@ -52,6 +52,12 @@ Reach the score limit or lead after ten minutes to win. If you block the next pi
 
 Press `L` to change class and `P` for the menu. The [field manual](docs/field-manual.md) covers [controls](docs/field-manual.md#controls), [classes](docs/field-manual.md#classes) and [scoring](docs/field-manual.md#scoring).
 
+## Arena sound and the final spiral
+
+[The Mouth of Stone](design/audio/choir/README.md) includes the four hymns and translations. The opening choir fades in as you leave the base. Switch off **Menu & shaft music** in Settings to keep just the sound effects and voices.
+
+At the end of the round the camera spirals up for the winners and down for the losing team. Press **Esc** for the report or turn off **Camera motion** for a gentler arc. Draws go straight to the report.
+
 ## Development
 
 Start the [local server](#play-with-friends) and edit [Turmalin/dist/](Turmalin/dist/) directly. This directory contains the browser source. Refresh the page to see client changes. Restart the server after changing shared rules or server code.
