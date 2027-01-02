@@ -5,7 +5,7 @@ function ArenaAO(T,renderer,enabled){
  if(!enabled||!renderer.capabilities.isWebGL2)return null;
  const depth=new T.WebGLRenderTarget(1,1,{minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:true});
  depth.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
- const mask=new T.WebGLRenderTarget(1,1,{minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:false});
+ const mask=new T.WebGLRenderTarget(1,1,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false});
  const depthMat=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false});
  const state={arenaAO:{value:mask.texture},arenaDepth:{value:depth.depthTexture},
   arenaSize:{value:new T.Vector2(1,1)},arenaFull:{value:new T.Vector2(1,1)},
@@ -15,11 +15,14 @@ function ArenaAO(T,renderer,enabled){
  const pass=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,
   vertexShader:`varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
   fragmentShader:`
-   varying vec2 coord;uniform sampler2D depthTex;uniform vec2 size;
+   varying vec2 coord;uniform highp sampler2D depthTex;uniform vec2 size;
    uniform mat4 invProjection;uniform float projectionScale,radius;
    vec3 positionAt(vec2 uv){
-    float z=texture2D(depthTex,clamp(uv,vec2(0.),vec2(1.))).r;
-    vec4 p=invProjection*vec4(uv*2.-1.,z*2.-1.,1.);
+    // Nearest-filtered depth belongs to the texel center, not the
+    // requested off-center ray coordinate. Reconstruct the same ray.
+    vec2 sampleUv=(clamp(floor(uv*size),vec2(0.),size-1.)+.5)/size;
+    float z=texture2D(depthTex,sampleUv).r;
+    vec4 p=invProjection*vec4(sampleUv*2.-1.,z*2.-1.,1.);
     return p.xyz/p.w;
    }
    void main(){
@@ -69,7 +72,7 @@ function ArenaAO(T,renderer,enabled){
    if(!s.fragmentShader.includes('#include <aomap_fragment>'))return;
    Object.assign(s.uniforms,state);
    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-    uniform sampler2D arenaAO,arenaDepth;uniform vec2 arenaSize,arenaFull,arenaNearFar;
+    uniform sampler2D arenaAO;uniform highp sampler2D arenaDepth;uniform vec2 arenaSize,arenaFull,arenaNearFar;
     uniform float arenaStrength;
     float arenaLinear(float z){
      return arenaNearFar.x*arenaNearFar.y/(arenaNearFar.y-z*(arenaNearFar.y-arenaNearFar.x));
@@ -88,13 +91,22 @@ function ArenaAO(T,renderer,enabled){
       sum+=a*texture2D(arenaAO,uv).r;weight+=a;
      }
      return mix(1.,sum/max(weight,.0001),arenaStrength*smoothstep(.02,.2,weight));
+    }
+    float arenaBakedContact(){
+     if(arenaStrength<=0.)return 1.;
+     vec2 uv=gl_FragCoord.xy/arenaFull;
+     float dz=abs(arenaLinear(texture2D(arenaDepth,uv).r)-arenaLinear(gl_FragCoord.z));
+     // The shared atlas supplies high-frequency detail. Only add the
+     // broader dynamic contact when the nearest depth sample agrees.
+     float confidence=1.-smoothstep(.07,.22,dz);
+     return mix(1.,texture2D(arenaAO,uv).r,arenaStrength*confidence*.8);
     }`).replace('#include <aomap_fragment>',`#include <aomap_fragment>
-    float contactAO=arenaContact();
     #ifdef USE_AOMAP
     // Avoid counting the same static crevice twice. Stronger of baked and dynamic.
+    float contactAO=arenaBakedContact();
     reflectedLight.indirectDiffuse*=min(ambientOcclusion,contactAO)/max(.001,ambientOcclusion);
     #else
-    reflectedLight.indirectDiffuse*=contactAO;
+    reflectedLight.indirectDiffuse*=arenaContact();
     #endif`);
   }
   compile.arenaOriginal=old;compile.arenaKey=oldKey;
