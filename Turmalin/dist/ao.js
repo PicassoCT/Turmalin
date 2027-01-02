@@ -15,11 +15,14 @@ function ArenaAO(T,renderer,enabled){
  const pass=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,
   vertexShader:`varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
   fragmentShader:`
-   varying vec2 coord;uniform sampler2D depthTex;uniform vec2 size;
+   varying vec2 coord;uniform highp sampler2D depthTex;uniform vec2 size;
    uniform mat4 invProjection;uniform float projectionScale,radius;
    vec3 positionAt(vec2 uv){
-    float z=texture2D(depthTex,clamp(uv,vec2(0.),vec2(1.))).r;
-    vec4 p=invProjection*vec4(uv*2.-1.,z*2.-1.,1.);
+    // Nearest-filtered depth belongs to the texel center, not the
+    // requested off-center ray coordinate. Reconstruct the same ray.
+    vec2 sampleUv=(clamp(floor(uv*size),vec2(0.),size-1.)+.5)/size;
+    float z=texture2D(depthTex,sampleUv).r;
+    vec4 p=invProjection*vec4(sampleUv*2.-1.,z*2.-1.,1.);
     return p.xyz/p.w;
    }
    void main(){
@@ -69,7 +72,7 @@ function ArenaAO(T,renderer,enabled){
    if(!s.fragmentShader.includes('#include <aomap_fragment>'))return;
    Object.assign(s.uniforms,state);
    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-    uniform sampler2D arenaAO,arenaDepth;uniform vec2 arenaSize,arenaFull,arenaNearFar;
+    uniform sampler2D arenaAO;uniform highp sampler2D arenaDepth;uniform vec2 arenaSize,arenaFull,arenaNearFar;
     uniform float arenaStrength;
     float arenaLinear(float z){
      return arenaNearFar.x*arenaNearFar.y/(arenaNearFar.y-z*(arenaNearFar.y-arenaNearFar.x));
