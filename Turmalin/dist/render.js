@@ -46,7 +46,7 @@ function overview(w,dt,u){
 }
 const renderer=new T.WebGLRenderer({canvas,antialias:!(settings.adaptive&&seats>30),powerPreference:'high-performance'});
 renderer.autoClear=false;
-const ao=ArenaAO(T,renderer,settings.ao===true);
+const ao=ArenaAO(T,renderer,settings.ao===true&&settings.aoDynamic!==false);
 const sky=0x233440;
 scene.background=new T.Color(sky);scene.fog=new T.FogExp2(sky,.0108);
 let qualityFactor=settings.adaptive&&seats>30?(world.cells.length>1800?.64:.8):1,period=0,framesMeasured=0,slowFrames=0,headroom=0;
@@ -1372,7 +1372,7 @@ const glyph=plateMaterial(vaultShader);
 const brass=0x9c7951;
 // The Max shell and four orbital assemblies share their geometry across the arena.
 const C=Sim.Room.cross;
-const shellAO=ao&&C&&CubeShellAO(T,Sim.Room.parts.TM_Shell);
+const shellAO=settings.ao===true&&renderer.capabilities.isWebGL2&&C&&CubeShellAO(T,Sim.Room.parts.TM_Shell);
 function imported(name,centerY=0){
  const [verts,sets]=Sim.Room.parts[name],pos=[],colors=[],emit=[];
  for(let [m,ids] of sets){

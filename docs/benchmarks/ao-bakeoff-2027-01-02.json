@@ -1,0 +1,85 @@
+{
+  "driver": {
+    "vendor": "Mesa",
+    "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+    "version": "OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1",
+    "glsl": "OpenGL ES GLSL ES 3.20"
+  },
+  "rooms": 300,
+  "proxy_actors": 50,
+  "shell_triangles": 1488,
+  "results": [
+    {
+      "resolution": "1280x720",
+      "mode": "off",
+      "n": 21,
+      "depth_ms": 0.0,
+      "mask_ms": 0.0,
+      "receiver_ms": 39.869,
+      "total_ms": 39.869
+    },
+    {
+      "resolution": "1280x720",
+      "mode": "reference",
+      "n": 21,
+      "depth_ms": 22.573,
+      "mask_ms": 5.322,
+      "receiver_ms": 57.422,
+      "total_ms": 91.777
+    },
+    {
+      "resolution": "1280x720",
+      "mode": "hybrid",
+      "n": 21,
+      "depth_ms": 18.891,
+      "mask_ms": 1.306,
+      "receiver_ms": 71.838,
+      "total_ms": 91.116
+    },
+    {
+      "resolution": "1280x720",
+      "mode": "baked-only",
+      "n": 21,
+      "depth_ms": 0.0,
+      "mask_ms": 0.0,
+      "receiver_ms": 59.525,
+      "total_ms": 59.525
+    },
+    {
+      "resolution": "1920x1080",
+      "mode": "off",
+      "n": 21,
+      "depth_ms": 0.0,
+      "mask_ms": 0.0,
+      "receiver_ms": 50.433,
+      "total_ms": 50.433
+    },
+    {
+      "resolution": "1920x1080",
+      "mode": "reference",
+      "n": 21,
+      "depth_ms": 23.408,
+      "mask_ms": 10.313,
+      "receiver_ms": 80.406,
+      "total_ms": 114.577
+    },
+    {
+      "resolution": "1920x1080",
+      "mode": "hybrid",
+      "n": 21,
+      "depth_ms": 17.813,
+      "mask_ms": 1.939,
+      "receiver_ms": 86.088,
+      "total_ms": 104.45
+    },
+    {
+      "resolution": "1920x1080",
+      "mode": "baked-only",
+      "n": 21,
+      "depth_ms": 0.0,
+      "mask_ms": 0.0,
+      "receiver_ms": 73.186,
+      "total_ms": 73.186
+    }
+  ]
+}

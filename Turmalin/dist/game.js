@@ -14,7 +14,7 @@ const icons={
 };
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+icons[k]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
-const opts={name:'Rook',form:0,role:0,count:10,skill:1,fov:78,sens:1,motion:true,quality:1,adaptive:true,pbr:true,normals:true,ao:false,sound:true,commentary:true,music:true};
+const opts={name:'Rook',form:0,role:0,count:10,skill:1,fov:78,sens:1,motion:true,quality:1,adaptive:true,pbr:true,normals:true,ao:false,aoDynamic:true,sound:true,commentary:true,music:true};
 try{Object.assign(opts,JSON.parse(localStorage.turmalin||'{}'))}catch{}
 function save(){try{localStorage.turmalin=JSON.stringify(opts)}catch{}$('callsign').textContent=opts.name;$('sound').innerHTML=icon(opts.sound?'on':'off')}
 save();
@@ -505,15 +505,16 @@ function settings(exit){
  <label>Adaptive detail · 30 FPS <input type="checkbox" id="adaptive" ${opts.adaptive?'checked':''}></label>
  <label>PBR shading <input type="checkbox" id="pbr" ${opts.pbr?'checked':''}></label>
  <label>Normal maps <input type="checkbox" id="normals" ${opts.normals?'checked':''}></label>
- <label>Ambient occlusion (baked + SSAO) <input type="checkbox" id="ao" ${opts.ao?'checked':''}></label>
+ ${select('aoMode','Ambient occlusion',['Off','Baked shell only','Hybrid (baked + SSAO)'],opts.ao?(opts.aoDynamic!==false?2:1):0)}
  <label>Camera motion <input type="checkbox" id="motion" ${opts.motion?'checked':''}></label>
  <label>Sound effects <input type="checkbox" id="audio" ${opts.sound?'checked':''}></label>
  <label>Menu &amp; shaft music <input type="checkbox" id="music" ${opts.music?'checked':''}></label>
  <label>Arena commentator <input type="checkbox" id="commentary" ${opts.commentary?'checked':''}></label>`+button('apply','Apply')+(!w?button('testFps','Benchmark   ·   50 players',true):''),exit);
  if(!w)$('testFps').onclick=()=>{$('apply').click();beginTest()};
  $('apply').onclick=()=>{
- let materials=opts.adaptive!==$('adaptive').checked||opts.pbr!==$('pbr').checked||opts.normals!==$('normals').checked||opts.ao!==$('ao').checked;
- Object.assign(opts,{adaptive:$('adaptive').checked,pbr:$('pbr').checked,normals:$('normals').checked,ao:$('ao').checked,sens:+$('sens').value,fov:+$('fov').value,motion:$('motion').checked,sound:$('audio').checked,music:$('music').checked,commentary:$('commentary').checked,quality:[.6,.8,1][+$('quality').value]});
+ const aoMode=+$('aoMode').value,aoModeChanged=opts.ao!==(aoMode>0)||(opts.ao&&opts.aoDynamic!==(aoMode===2));
+ let materials=opts.adaptive!==$('adaptive').checked||opts.pbr!==$('pbr').checked||opts.normals!==$('normals').checked||aoModeChanged;
+ Object.assign(opts,{adaptive:$('adaptive').checked,pbr:$('pbr').checked,normals:$('normals').checked,ao:aoMode>0,aoDynamic:aoMode===2,sens:+$('sens').value,fov:+$('fov').value,motion:$('motion').checked,sound:$('audio').checked,music:$('music').checked,commentary:$('commentary').checked,quality:[.6,.8,1][+$('quality').value]});
  save();menuMusic();if(!w&&materials)theatre.discard();if(arena&&materials){arena.dispose();arena=Arena(view,w,opts)}else if(arena)arena.resize();if(exit)exit();else panel.close()
  }}
 $('settings').onclick=()=>settings();
@@ -1949,7 +1950,7 @@ function endTest(cancel=false){
  ['Frames at or below 30 FPS',fails+' / '+n],
  ['Final render size',size],['Lowest render scale',Math.round(b.minScale*opts.quality*100)+'%']
  ];
- modal(fails?'Below target':'Above 30 FPS','<p>50 players · 3,144 rooms · 15 seconds</p><dl>'+rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')+'</dl><p>'+(opts.pbr?'PBR':'Phong')+' · Normal maps '+(opts.normals?'on':'off')+' · AO '+(opts.ao?'baked + SSAO':'off')+' · Adaptive detail '+(opts.adaptive?'on':'off')+'</p>'+button('repeatBench','Run again')+button('timings','Save frame report',true)+button('doneBench','Main menu',true),()=>panel.close(),'Performance   /   The Shaft');
+ modal(fails?'Below target':'Above 30 FPS','<p>50 players · 3,144 rooms · 15 seconds</p><dl>'+rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')+'</dl><p>'+(opts.pbr?'PBR':'Phong')+' · Normal maps '+(opts.normals?'on':'off')+' · AO '+(opts.ao?(opts.aoDynamic!==false?'baked + SSAO':'baked only'):'off')+' · Adaptive detail '+(opts.adaptive?'on':'off')+'</p>'+button('repeatBench','Run again')+button('timings','Save frame report',true)+button('doneBench','Main menu',true),()=>panel.close(),'Performance   /   The Shaft');
  const samples=b.frames;
  $('timings').onclick=()=>exportTimings(samples);
  $('doneBench').onclick=()=>panel.close();$('repeatBench').onclick=beginTest
